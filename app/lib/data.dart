@@ -2,6 +2,10 @@ import 'models.dart';
 
 /// Sample demo data. This is not real salon data yet — a backend with real
 /// salons, real location and live updates is the next step.
+///
+/// The latitude/longitude values below are APPROXIMATE SAMPLE coordinates
+/// around Aurangabad, Bihar (a small town), used for GPS distance and the
+/// Directions link until real salon locations come from the backend.
 List<Salon> sampleSalons() {
   return [
     Salon(
@@ -15,6 +19,13 @@ List<Salon> sampleSalons() {
       isOpen: true,
       currentNumber: 7,
       lastToken: 11,
+      photoUrl: '',
+      openTime: '9:00 AM',
+      closeTime: '9:00 PM',
+      barbers: const ['Ramesh', 'Suresh', 'Amit'],
+      latitude: 24.7521,
+      longitude: 84.3743,
+      upiId: '',
       services: const [
         SalonService(name: 'Haircut', price: 150, minutes: 20),
         SalonService(name: 'Beard Trim', price: 80, minutes: 10),
@@ -33,6 +44,13 @@ List<Salon> sampleSalons() {
       isOpen: true,
       currentNumber: 3,
       lastToken: 5,
+      photoUrl: '',
+      openTime: '9:00 AM',
+      closeTime: '9:00 PM',
+      barbers: const ['Vikash', 'Rohit'],
+      latitude: 24.7502,
+      longitude: 84.3711,
+      upiId: '',
       services: const [
         SalonService(name: 'Haircut', price: 120, minutes: 20),
         SalonService(name: 'Beard Trim', price: 60, minutes: 10),
@@ -50,6 +68,13 @@ List<Salon> sampleSalons() {
       isOpen: true,
       currentNumber: 12,
       lastToken: 12,
+      photoUrl: '',
+      openTime: '9:00 AM',
+      closeTime: '9:00 PM',
+      barbers: const ['Deepak', 'Manoj', 'Karan'],
+      latitude: 24.7550,
+      longitude: 84.3780,
+      upiId: '',
       services: const [
         SalonService(name: 'Haircut', price: 100, minutes: 15),
         SalonService(name: 'Beard Trim', price: 50, minutes: 10),
@@ -67,6 +92,13 @@ List<Salon> sampleSalons() {
       isOpen: false,
       currentNumber: 0,
       lastToken: 0,
+      photoUrl: '',
+      openTime: '9:00 AM',
+      closeTime: '9:00 PM',
+      barbers: const ['Sanjay', 'Pankaj'],
+      latitude: 24.7480,
+      longitude: 84.3690,
+      upiId: '',
       services: const [
         SalonService(name: 'Haircut', price: 180, minutes: 25),
         SalonService(name: 'Beard Trim', price: 100, minutes: 10),
@@ -84,6 +116,13 @@ List<Salon> sampleSalons() {
       isOpen: true,
       currentNumber: 5,
       lastToken: 9,
+      photoUrl: '',
+      openTime: '9:00 AM',
+      closeTime: '9:00 PM',
+      barbers: const ['Arun', 'Nitesh'],
+      latitude: 24.7530,
+      longitude: 84.3800,
+      upiId: '',
       services: const [
         SalonService(name: 'Haircut', price: 140, minutes: 20),
         SalonService(name: 'Beard Trim', price: 70, minutes: 10),
@@ -101,6 +140,13 @@ List<Salon> sampleSalons() {
       isOpen: false,
       currentNumber: 0,
       lastToken: 0,
+      photoUrl: '',
+      openTime: '10:00 AM',
+      closeTime: '8:00 PM',
+      barbers: const ['Raju', 'Chotu'],
+      latitude: 24.7460,
+      longitude: 84.3660,
+      upiId: '',
       services: const [
         SalonService(name: 'Haircut', price: 90, minutes: 15),
         SalonService(name: 'Beard Trim', price: 50, minutes: 10),
@@ -108,3 +154,71 @@ List<Salon> sampleSalons() {
     ),
   ];
 }
+
+/// A few sample written reviews shown on the salon detail page in demo mode.
+Map<String, List<Review>> sampleReviews() {
+  return {
+    'royal-look': const [
+      Review(
+        name: 'Rahul',
+        stars: 5,
+        text: 'Best haircut in the area. Ramesh knows exactly what suits you.',
+      ),
+      Review(
+        name: 'Ankit',
+        stars: 4,
+        text: 'Good service, a little waiting on Sundays but worth it.',
+      ),
+    ],
+    'style-point': const [
+      Review(
+        name: 'Vivek',
+        stars: 5,
+        text: 'Clean shop and quick beard trim. Fair price.',
+      ),
+    ],
+    'new-fashion': const [
+      Review(
+        name: 'Saurabh',
+        stars: 4,
+        text: 'Head massage is very relaxing. Will come again.',
+      ),
+    ],
+    'classic-cuts': const [
+      Review(
+        name: 'Mohit',
+        stars: 5,
+        text: 'Old style barber, very careful work. Best hair spa here.',
+      ),
+    ],
+    'smart-look': const [
+      Review(
+        name: 'Kunal',
+        stars: 4,
+        text: 'Good haircut, staff is friendly.',
+      ),
+    ],
+    'golden-scissors': const [
+      Review(
+        name: 'Aman',
+        stars: 4,
+        text: 'Cheap and decent haircut for daily use.',
+      ),
+    ],
+  };
+}
+
+/// Demo names used to fill the queue of already-waiting customers in the
+/// local demo store, so the owner panel has a booking list to show.
+const List<String> demoCustomerNames = [
+  'Rahul',
+  'Amit',
+  'Vikash',
+  'Rohit',
+  'Deepak',
+  'Sanjay',
+  'Kunal',
+  'Ankit',
+  'Mohit',
+  'Saurabh',
+];

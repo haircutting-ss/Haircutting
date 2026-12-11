@@ -1,14 +1,32 @@
 import 'package:flutter/material.dart';
 
+import 'api_client.dart';
+import 'notifications.dart';
 import 'screens.dart';
 import 'store.dart';
 
-void main() {
-  runApp(const HaircuttingApp());
+/// Backend base URL, passed at build/run time:
+///   flutter run --dart-define API_BASE_URL=http://localhost:8000
+/// Empty means offline demo mode — the local demo store is used.
+const apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: '');
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final notifications = NotificationService();
+  await notifications.init();
+  final store = HaircuttingStore(
+    api: ApiClient(baseUrl: apiBaseUrl),
+    notifications: notifications,
+  );
+  await store.init();
+  runApp(HaircuttingApp(store: store));
 }
 
 class HaircuttingApp extends StatelessWidget {
-  const HaircuttingApp({super.key});
+  const HaircuttingApp({super.key, this.store});
+
+  /// When null, [HomeShell] creates its own store (used by widget tests).
+  final HaircuttingStore? store;
 
   @override
   Widget build(BuildContext context) {
@@ -30,21 +48,32 @@ class HaircuttingApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const HomeShell(),
+      home: HomeShell(store: store),
     );
   }
 }
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key});
+  const HomeShell({super.key, this.store});
+
+  final HaircuttingStore? store;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
 class _HomeShellState extends State<HomeShell> {
-  final HaircuttingStore _store = HaircuttingStore();
+  late final HaircuttingStore _store;
   int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _store = widget.store ?? HaircuttingStore();
+    // Restores a booking saved on the device. Already done in main() when
+    // the store came from there; calling it again is harmless.
+    _store.init();
+  }
 
   @override
   void dispose() {
@@ -54,44 +83,55 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      SalonListScreen(store: _store, onBooked: () => setState(() => _tab = 1)),
-      MyBookingScreen(store: _store),
-      SalonPanelScreen(store: _store),
-    ];
+    return ListenableBuilder(
+      listenable: _store,
+      builder: (context, _) {
+        final ownerSalon = _store.ownerSalon;
+        final pages = [
+          SalonListScreen(store: _store, onBooked: () => setState(() => _tab = 1)),
+          MyBookingScreen(store: _store),
+          // The salon panel is only reachable after owner login, and it
+          // shows only that owner's salon.
+          if (_store.isOwnerLoggedIn && ownerSalon != null)
+            SalonPanelScreen(store: _store, salon: ownerSalon)
+          else
+            OwnerLoginScreen(store: _store),
+        ];
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Row(
-          children: [
-            Icon(Icons.content_cut, color: copper),
-            SizedBox(width: 8),
-            Text('Haircutting'),
-          ],
-        ),
-      ),
-      body: IndexedStack(index: _tab, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (index) => setState(() => _tab = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.storefront_outlined),
-            selectedIcon: Icon(Icons.storefront),
-            label: 'Salons',
+        return Scaffold(
+          appBar: AppBar(
+            title: const Row(
+              children: [
+                Icon(Icons.content_cut, color: copper),
+                SizedBox(width: 8),
+                Text('Haircutting'),
+              ],
+            ),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.confirmation_number_outlined),
-            selectedIcon: Icon(Icons.confirmation_number),
-            label: 'My Number',
+          body: IndexedStack(index: _tab, children: pages),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _tab,
+            onDestinationSelected: (index) => setState(() => _tab = index),
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.storefront_outlined),
+                selectedIcon: Icon(Icons.storefront),
+                label: 'Salons',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.confirmation_number_outlined),
+                selectedIcon: Icon(Icons.confirmation_number),
+                label: 'My Number',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.admin_panel_settings_outlined),
+                selectedIcon: Icon(Icons.admin_panel_settings),
+                label: 'Salon Panel',
+              ),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.admin_panel_settings_outlined),
-            selectedIcon: Icon(Icons.admin_panel_settings),
-            label: 'Salon Panel',
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

@@ -1,0 +1,61 @@
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+/// Wraps flutter_local_notifications. Real plugin wiring: the plugin is
+/// initialised once from main(), and [showTurnNext] posts a real local
+/// notification when the customer's turn is next.
+///
+/// If initialisation fails (for example on a device without notification
+/// support), [_ready] stays false and [showTurnNext] silently does nothing —
+/// the app never crashes because of notifications.
+class NotificationService {
+  final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
+
+  bool _ready = false;
+
+  /// True after [init] succeeded.
+  bool get isReady => _ready;
+
+  Future<void> init() async {
+    try {
+      const androidSettings = AndroidInitializationSettings(
+        '@mipmap/ic_launcher',
+      );
+      await _plugin.initialize(
+        settings: const InitializationSettings(android: androidSettings),
+      );
+      await _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >()
+          ?.requestNotificationsPermission();
+      _ready = true;
+    } catch (_) {
+      _ready = false;
+    }
+  }
+
+  /// Shows "Your turn is next" for [salonName]. No-op until [init] succeeds.
+  Future<void> showTurnNext({required String salonName}) async {
+    if (!_ready) return;
+    try {
+      const details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          'queue',
+          'Queue updates',
+          channelDescription: 'Tells you when your turn is next.',
+          importance: Importance.high,
+          priority: Priority.high,
+        ),
+      );
+      await _plugin.show(
+        id: 0,
+        title: 'Your turn is next',
+        body: 'Please head to $salonName, your number is coming up.',
+        notificationDetails: details,
+      );
+    } catch (_) {
+      // Notifications must never break booking or the queue.
+    }
+  }
+}

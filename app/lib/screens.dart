@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'models.dart';
 import 'store.dart';
@@ -40,6 +41,55 @@ class OpenBadge extends StatelessWidget {
   }
 }
 
+/// Round salon photo. Sample salons have no photo, so a tasteful coloured
+/// circle with the salon's initial is shown instead. No AI images are used.
+class SalonAvatar extends StatelessWidget {
+  const SalonAvatar({super.key, required this.salon, this.radius = 26});
+
+  final Salon salon;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    if (salon.photoUrl.isNotEmpty) {
+      return ClipOval(
+        child: Image.network(
+          salon.photoUrl,
+          width: radius * 2,
+          height: radius * 2,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _InitialCircle(salon: salon, radius: radius),
+        ),
+      );
+    }
+    return _InitialCircle(salon: salon, radius: radius);
+  }
+}
+
+class _InitialCircle extends StatelessWidget {
+  const _InitialCircle({required this.salon, required this.radius});
+
+  final Salon salon;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final initial = salon.name.isNotEmpty ? salon.name[0] : 'H';
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: copper.withValues(alpha: 0.15),
+      child: Text(
+        initial,
+        style: TextStyle(
+          color: copper,
+          fontSize: radius * 0.9,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
 class RatingText extends StatelessWidget {
   const RatingText({super.key, required this.salon});
 
@@ -67,6 +117,36 @@ String queueText(Salon salon) {
   return 'Now serving ${salon.currentNumber} · ${salon.waiting} waiting';
 }
 
+/// Opens Google Maps directions to the salon. Shows a message when the
+/// salon has no coordinates or Maps cannot be opened.
+Future<void> openDirections(BuildContext context, Salon salon) async {
+  final lat = salon.latitude;
+  final lng = salon.longitude;
+  if (lat == null || lng == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('No location saved for this salon.')),
+    );
+    return;
+  }
+  final uri = Uri.parse(
+    'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng',
+  );
+  try {
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open Maps.')),
+      );
+    }
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open Maps.')),
+      );
+    }
+  }
+}
+
 class SalonListScreen extends StatefulWidget {
   const SalonListScreen({
     super.key,
@@ -86,6 +166,16 @@ class _SalonListScreenState extends State<SalonListScreen> {
   bool _openOnly = false;
 
   @override
+  void initState() {
+    super.initState();
+    // Ask for location once so distances are real GPS distances when the
+    // user allows it. Denied permission just keeps the sample distances.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => widget.store.refreshLocation(),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: widget.store,
@@ -97,7 +187,12 @@ class _SalonListScreenState extends State<SalonListScreen> {
           return salon.name.toLowerCase().contains(q) ||
               salon.area.toLowerCase().contains(q) ||
               salon.services.any((s) => s.name.toLowerCase().contains(q));
-        }).toList()..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
+        }).toList()
+          ..sort(
+            (a, b) => widget.store
+                .distanceKmTo(a)
+                .compareTo(widget.store.distanceKmTo(b)),
+          );
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -167,6 +262,8 @@ class _SalonListScreenState extends State<SalonListScreen> {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            SalonAvatar(salon: salon),
+                            const SizedBox(width: 12),
                             Expanded(
                               child: Text(
                                 salon.name,
@@ -179,7 +276,7 @@ class _SalonListScreenState extends State<SalonListScreen> {
                             OpenBadge(isOpen: salon.isOpen),
                           ],
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 10),
                         Row(
                           children: [
                             const Icon(
@@ -189,14 +286,37 @@ class _SalonListScreenState extends State<SalonListScreen> {
                             ),
                             const SizedBox(width: 4),
                             Text(
-                              '${salon.area} · ${salon.distanceKm.toStringAsFixed(1)} km',
+                              '${salon.area} · ${widget.store.distanceKmTo(salon).toStringAsFixed(1)} km',
                               style: const TextStyle(color: Colors.black54),
                             ),
                             const Spacer(),
                             RatingText(salon: salon),
                           ],
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.schedule_outlined,
+                              size: 16,
+                              color: Colors.black54,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              salon.hoursText,
+                              style: const TextStyle(color: Colors.black54),
+                            ),
+                            const Spacer(),
+                            Text(
+                              'From ₹${salon.cheapestPrice}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: copper,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
                         Row(
                           children: [
                             const Icon(
@@ -206,14 +326,6 @@ class _SalonListScreenState extends State<SalonListScreen> {
                             ),
                             const SizedBox(width: 4),
                             Text(salon.phone),
-                            const Spacer(),
-                            Text(
-                              'From ₹${salon.cheapestPrice}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: copper,
-                              ),
-                            ),
                           ],
                         ),
                         const SizedBox(height: 10),
@@ -262,6 +374,80 @@ class SalonDetailScreen extends StatefulWidget {
 
 class _SalonDetailScreenState extends State<SalonDetailScreen> {
   SalonService? _selected;
+  String? _barber;
+  String? _slot;
+  final _nameController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _reviewNameController = TextEditingController();
+  final _reviewTextController = TextEditingController();
+  int _reviewStars = 5;
+  String? _formError;
+  bool _booking = false;
+  bool _reviewPosted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.loadReviews(widget.salon);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _reviewNameController.dispose();
+    _reviewTextController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _book() async {
+    final nameError = validateCustomerName(_nameController.text);
+    final phoneError = validateCustomerPhone(_phoneController.text);
+    final error = nameError ?? phoneError;
+    if (error != null) {
+      setState(() => _formError = error);
+      return;
+    }
+    setState(() {
+      _formError = null;
+      _booking = true;
+    });
+    final booking = await widget.store.bookOnline(
+      widget.salon,
+      _selected!,
+      customerName: _nameController.text,
+      customerPhone: _phoneController.text,
+      barber: _barber ?? '',
+      timeSlot: _slot ?? '',
+    );
+    if (!mounted) return;
+    setState(() => _booking = false);
+    if (booking == null) {
+      setState(() => _formError = 'This salon is closed right now.');
+      return;
+    }
+    Navigator.of(context).pop();
+    widget.onBooked();
+  }
+
+  Future<void> _postReview() async {
+    final text = _reviewTextController.text.trim();
+    if (text.isEmpty) {
+      setState(() => _formError = 'Please write your review first.');
+      return;
+    }
+    await widget.store.postReview(
+      widget.salon,
+      stars: _reviewStars,
+      text: text,
+      name: _reviewNameController.text,
+    );
+    if (!mounted) return;
+    setState(() {
+      _reviewPosted = true;
+      _reviewTextController.clear();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -270,6 +456,10 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
       builder: (context, _) {
         final salon = widget.salon;
         _selected ??= salon.services.first;
+        _barber ??= salon.barbers.isNotEmpty ? salon.barbers.first : '';
+        _slot ??= bookingTimeSlots.first;
+        final reviews = widget.store.reviewsFor(salon);
+
         return Scaffold(
           appBar: AppBar(title: Text(salon.name)),
           body: ListView(
@@ -277,25 +467,47 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
             children: [
               Row(
                 children: [
-                  RatingText(salon: salon),
-                  const SizedBox(width: 16),
-                  Text(
-                    '${salon.area} · ${salon.distanceKm.toStringAsFixed(1)} km',
-                    style: const TextStyle(color: Colors.black54),
+                  SalonAvatar(salon: salon, radius: 30),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        RatingText(salon: salon),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${salon.area} · ${widget.store.distanceKmTo(salon).toStringAsFixed(1)} km',
+                          style: const TextStyle(color: Colors.black54),
+                        ),
+                      ],
+                    ),
                   ),
-                  const Spacer(),
                   OpenBadge(isOpen: salon.isOpen),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Icon(Icons.schedule_outlined, size: 18),
+                  const SizedBox(width: 6),
+                  Text('Open ${salon.hoursText}'),
+                ],
+              ),
+              const SizedBox(height: 6),
               Row(
                 children: [
                   const Icon(Icons.phone_outlined, size: 18),
                   const SizedBox(width: 6),
                   SelectableText(salon.phone),
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: () => openDirections(context, salon),
+                    icon: const Icon(Icons.directions_outlined, size: 18),
+                    label: const Text('Directions'),
+                  ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -354,18 +566,82 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                     onTap: () => setState(() => _selected = service),
                   ),
                 ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
+              const Text(
+                'Choose a barber',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final barber in salon.barbers)
+                    ChoiceChip(
+                      label: Text(barber),
+                      selected: _barber == barber,
+                      onSelected: (_) => setState(() => _barber = barber),
+                    ),
+                  if (salon.barbers.isEmpty)
+                    const Text('No barber list yet.'),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Choose a time slot',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final slot in bookingTimeSlots)
+                    ChoiceChip(
+                      label: Text(slot),
+                      selected: _slot == slot,
+                      onSelected: (_) => setState(() => _slot = slot),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Your details',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _nameController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Your name',
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Phone number',
+                  hintText: '10-digit mobile number',
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (_formError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _formError!,
+                  style: const TextStyle(color: Color(0xFFB3261E)),
+                ),
+              ],
+              const SizedBox(height: 16),
               FilledButton(
-                onPressed: salon.isOpen
-                    ? () {
-                        final navigator = Navigator.of(context);
-                        final booking = widget.store.book(salon, _selected!);
-                        if (booking != null) {
-                          navigator.pop();
-                          widget.onBooked();
-                        }
-                      }
-                    : null,
+                onPressed: salon.isOpen && !_booking ? _book : null,
                 style: FilledButton.styleFrom(
                   backgroundColor: ink,
                   padding: const EdgeInsets.symmetric(vertical: 16),
@@ -374,7 +650,11 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                   ),
                 ),
                 child: Text(
-                  salon.isOpen ? 'Book my number' : 'Salon is closed',
+                  _booking
+                      ? 'Booking...'
+                      : salon.isOpen
+                      ? 'Book my number'
+                      : 'Salon is closed',
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -382,15 +662,145 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Pay at the salon. No advance payment.',
+              Text(
+                salon.upiId.isNotEmpty
+                    ? 'Pay at the salon. No advance payment. UPI ID: ${salon.upiId}'
+                    : 'Pay at the salon. No advance payment.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.black54),
+                style: const TextStyle(color: Colors.black54),
               ),
+              const SizedBox(height: 24),
+              const Text(
+                'Reviews',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              if (reviews.isEmpty)
+                const Text(
+                  'No reviews yet. Be the first to write one.',
+                  style: TextStyle(color: Colors.black54),
+                ),
+              for (final review in reviews)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  elevation: 0,
+                  color: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: const BorderSide(color: Color(0xFFE7DFD3)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              review.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Row(
+                              children: [
+                                for (var i = 1; i <= 5; i++)
+                                  Icon(
+                                    i <= review.stars
+                                        ? Icons.star
+                                        : Icons.star_border,
+                                    size: 16,
+                                    color: const Color(0xFFE3A008),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        if (review.text.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(review.text),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              const Text(
+                'Write a review',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 8),
+              _StarPicker(
+                stars: _reviewStars,
+                onChanged: (value) => setState(() => _reviewStars = value),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _reviewNameController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Your name',
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _reviewTextController,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Your review',
+                  hintText: 'How was your haircut?',
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: _postReview,
+                child: const Text('Post review'),
+              ),
+              if (_reviewPosted)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Thanks for your review.',
+                    style: TextStyle(color: Color(0xFF1E7A46)),
+                  ),
+                ),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+class _StarPicker extends StatelessWidget {
+  const _StarPicker({required this.stars, required this.onChanged});
+
+  final int stars;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (var i = 1; i <= 5; i++)
+          IconButton(
+            iconSize: 32,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(),
+            onPressed: () => onChanged(i),
+            icon: Icon(
+              i <= stars ? Icons.star : Icons.star_border,
+              color: const Color(0xFFE3A008),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -420,18 +830,32 @@ class _QueueStat extends StatelessWidget {
   }
 }
 
-class MyBookingScreen extends StatelessWidget {
+class MyBookingScreen extends StatefulWidget {
   const MyBookingScreen({super.key, required this.store});
 
   final HaircuttingStore store;
 
   @override
+  State<MyBookingScreen> createState() => _MyBookingScreenState();
+}
+
+class _MyBookingScreenState extends State<MyBookingScreen> {
+  int _stars = 5;
+  final _reviewTextController = TextEditingController();
+
+  @override
+  void dispose() {
+    _reviewTextController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: store,
+      listenable: widget.store,
       builder: (context, _) {
-        final booking = store.booking;
-        final salon = store.bookedSalon;
+        final booking = widget.store.booking;
+        final salon = widget.store.bookedSalon;
         if (booking == null || salon == null) {
           return const Center(
             child: Padding(
@@ -457,13 +881,13 @@ class MyBookingScreen extends StatelessWidget {
           );
         }
 
-        final status = store.isDone
+        final status = widget.store.isDone
             ? 'Done. Thank you!'
-            : store.isMyTurn
+            : widget.store.isMyTurn
             ? 'Your turn now. Please go in.'
-            : store.peopleAhead() == 0
+            : widget.store.peopleAhead() == 0
             ? 'You are next after the current customer.'
-            : '${store.peopleAhead()} people ahead of you.';
+            : '${widget.store.peopleAhead()} people ahead of you.';
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -494,6 +918,21 @@ class MyBookingScreen extends StatelessWidget {
                     booking.serviceName,
                     style: const TextStyle(color: Colors.white70),
                   ),
+                  if (booking.barber.isNotEmpty)
+                    Text(
+                      'Barber: ${booking.barber}',
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+                  if (booking.timeSlot.isNotEmpty)
+                    Text(
+                      'Slot: ${booking.timeSlot}',
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+                  if (booking.customerName.isNotEmpty)
+                    Text(
+                      booking.customerName,
+                      style: const TextStyle(color: Colors.white70),
+                    ),
                   const SizedBox(height: 16),
                   const Text(
                     'YOUR NUMBER',
@@ -543,47 +982,63 @@ class MyBookingScreen extends StatelessWidget {
                     ),
                     _InfoRow(
                       label: 'People ahead',
-                      value: '${store.peopleAhead()}',
+                      value: '${widget.store.peopleAhead()}',
                     ),
                     _InfoRow(
                       label: 'Estimated wait',
-                      value: store.isDone || store.isMyTurn
+                      value: widget.store.isDone || widget.store.isMyTurn
                           ? '—'
-                          : 'About ${store.estimatedWaitMinutes()} minutes',
+                          : 'About ${widget.store.estimatedWaitMinutes()} minutes',
                     ),
                     _InfoRow(label: 'Salon phone', value: salon.phone),
+                    _InfoRow(label: 'Hours', value: salon.hoursText),
                   ],
                 ),
               ),
             ),
-            if (store.isDone) ...[
+            if (widget.store.isDone) ...[
               const SizedBox(height: 20),
               const Text(
                 'How was your haircut?',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 8),
-              if (store.ratingGiven)
+              if (widget.store.ratingGiven)
                 const Text('Thanks for your rating.')
-              else
-                Row(
-                  children: [
-                    for (var stars = 1; stars <= 5; stars++)
-                      IconButton(
-                        iconSize: 36,
-                        onPressed: () => store.giveRating(stars),
-                        icon: const Icon(
-                          Icons.star_border,
-                          color: Color(0xFFE3A008),
-                        ),
-                      ),
-                  ],
+              else ...[
+                _StarPicker(
+                  stars: _stars,
+                  onChanged: (value) => setState(() => _stars = value),
                 ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _reviewTextController,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Write a few words (optional)',
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                FilledButton(
+                  onPressed: () => widget.store.giveRating(
+                    _stars,
+                    text: _reviewTextController.text,
+                    name: booking.customerName,
+                  ),
+                  style: FilledButton.styleFrom(backgroundColor: ink),
+                  child: const Text('Submit rating'),
+                ),
+              ],
             ],
             const SizedBox(height: 20),
             OutlinedButton(
-              onPressed: store.cancelBooking,
-              child: Text(store.isDone ? 'Clear booking' : 'Cancel booking'),
+              onPressed: widget.store.cancelBooking,
+              child: Text(
+                widget.store.isDone ? 'Clear booking' : 'Cancel booking',
+              ),
             ),
           ],
         );
@@ -613,49 +1068,174 @@ class _InfoRow extends StatelessWidget {
   }
 }
 
-class SalonPanelScreen extends StatefulWidget {
-  const SalonPanelScreen({super.key, required this.store});
+class OwnerLoginScreen extends StatefulWidget {
+  const OwnerLoginScreen({super.key, required this.store});
 
   final HaircuttingStore store;
+
+  @override
+  State<OwnerLoginScreen> createState() => _OwnerLoginScreenState();
+}
+
+class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
+  final _usernameController = TextEditingController();
+  final _passwordController = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _login() async {
+    setState(() {
+      _error = null;
+      _busy = true;
+    });
+    final ok = await widget.store.loginOwner(
+      _usernameController.text,
+      _passwordController.text,
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!ok) {
+      setState(() => _error = 'Wrong username or password. Please try again.');
+    }
+    // On success the store notifies and HomeShell swaps in the panel.
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+      children: [
+        const Icon(Icons.admin_panel_settings_outlined, size: 56, color: copper),
+        const SizedBox(height: 12),
+        const Text(
+          'Salon owner login',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Log in to manage your salon queue. Your username is your salon id.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.black54),
+        ),
+        const SizedBox(height: 24),
+        TextField(
+          controller: _usernameController,
+          decoration: const InputDecoration(
+            labelText: 'Username (salon id)',
+            hintText: 'e.g. royal-look',
+            filled: true,
+            fillColor: Colors.white,
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _passwordController,
+          obscureText: true,
+          decoration: const InputDecoration(
+            labelText: 'Password',
+            filled: true,
+            fillColor: Colors.white,
+            border: OutlineInputBorder(),
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _error!,
+            style: const TextStyle(color: Color(0xFFB3261E)),
+          ),
+        ],
+        const SizedBox(height: 16),
+        FilledButton(
+          onPressed: _busy ? null : _login,
+          style: FilledButton.styleFrom(
+            backgroundColor: ink,
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          child: Text(
+            _busy ? 'Logging in...' : 'Log in',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class SalonPanelScreen extends StatefulWidget {
+  const SalonPanelScreen({
+    super.key,
+    required this.store,
+    required this.salon,
+  });
+
+  final HaircuttingStore store;
+
+  /// Only the logged-in owner's salon is ever passed here.
+  final Salon salon;
 
   @override
   State<SalonPanelScreen> createState() => _SalonPanelScreenState();
 }
 
 class _SalonPanelScreenState extends State<SalonPanelScreen> {
-  String? _salonId;
+  @override
+  void initState() {
+    super.initState();
+    widget.store.refreshOwnerBookings();
+  }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: widget.store,
       builder: (context, _) {
-        _salonId ??= widget.store.salons.first.id;
-        final salon = widget.store.salonById(_salonId!);
+        final salon = widget.salon;
+        final bookings =
+            widget.store.todayBookings
+                .where((b) => b.salonId == salon.id)
+                .toList()
+              ..sort((a, b) => a.token.compareTo(b.token));
+        final current = bookings.where(
+          (b) => b.token == salon.currentNumber && b.status == 'waiting',
+        );
+
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
-            const Text(
-              'Salon panel',
-              style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    salon.name,
+                    style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: widget.store.logoutOwner,
+                  child: const Text('Log out'),
+                ),
+              ],
             ),
             const SizedBox(height: 4),
             const Text(
               'For the salon owner. One tap on Next and every customer sees the new number live.',
               style: TextStyle(color: Colors.black54),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final s in widget.store.salons)
-                  ChoiceChip(
-                    label: Text(s.name),
-                    selected: s.id == salon.id,
-                    onSelected: (_) => setState(() => _salonId = s.id),
-                  ),
-              ],
             ),
             const SizedBox(height: 16),
             SwitchListTile(
@@ -689,7 +1269,7 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
             const SizedBox(height: 20),
             FilledButton(
               onPressed: salon.isOpen && !salon.queueEmpty
-                  ? () => widget.store.nextNumber(salon)
+                  ? () => widget.store.queueActionOnline(salon, 'next')
                   : null,
               style: FilledButton.styleFrom(
                 backgroundColor: copper,
@@ -713,9 +1293,143 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.black54),
             ),
+            const SizedBox(height: 24),
+            const Text(
+              "Today's bookings",
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 10),
+            if (bookings.isEmpty)
+              const Text(
+                'No bookings yet today.',
+                style: TextStyle(color: Colors.black54),
+              ),
+            for (final b in bookings)
+              Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                elevation: 0,
+                color: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: const BorderSide(color: Color(0xFFE7DFD3)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            backgroundColor: copper.withValues(alpha: 0.15),
+                            child: Text(
+                              '${b.token}',
+                              style: const TextStyle(
+                                color: copper,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  b.customerName.isEmpty
+                                      ? 'Customer'
+                                      : b.customerName,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  [
+                                    b.serviceName,
+                                    if (b.barber.isNotEmpty)
+                                      'Barber: ${b.barber}',
+                                    if (b.timeSlot.isNotEmpty)
+                                      'Slot: ${b.timeSlot}',
+                                  ].join(' · '),
+                                  style: const TextStyle(
+                                    color: Colors.black54,
+                                  ),
+                                ),
+                                if (b.customerPhone.isNotEmpty)
+                                  Text(
+                                    b.customerPhone,
+                                    style: const TextStyle(
+                                      color: Colors.black54,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          _BookingStatusChip(status: b.status),
+                        ],
+                      ),
+                      if (current.any((c) => c.token == b.token)) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => widget.store
+                                    .queueActionOnline(salon, 'skip'),
+                                child: const Text('Skip'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => widget.store
+                                    .queueActionOnline(salon, 'no-show'),
+                                child: const Text('No-show'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
           ],
         );
       },
+    );
+  }
+}
+
+class _BookingStatusChip extends StatelessWidget {
+  const _BookingStatusChip({required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = switch (status) {
+      'done' => 'Done',
+      'skipped' => 'Skipped',
+      'no-show' => 'No-show',
+      _ => 'Waiting',
+    };
+    final color = switch (status) {
+      'done' => const Color(0xFF1E7A46),
+      'skipped' => const Color(0xFF8A6D00),
+      'no-show' => const Color(0xFFB3261E),
+      _ => copper,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(color: color, fontWeight: FontWeight.w700),
+      ),
     );
   }
 }
