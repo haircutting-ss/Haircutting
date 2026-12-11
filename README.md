@@ -15,38 +15,65 @@ customer can give a star rating.
 - `website/` — static website with the same features (`index.html`,
   `styles.css`, `app.js`). Open `website/index.html` in a browser, or serve
   the folder with any static host.
+- `server/` — FastAPI + SQLite backend (`main.py`). Start it with
+  `uvicorn main:app --reload --port 8000` from `server/` (see
+  `server/README.md`). It stores salons, bookings, the live queue, reviews
+  and owner logins. Without it, the app and website still work in offline
+  demo mode with sample data.
 
 ## Features
 
 - Nearby salon list with distance, rating, phone number, Open/Closed badge,
-  current number being served, and how many people are waiting.
+  opening/closing times, current number being served, and how many people
+  are waiting.
 - Search by salon, area or service, plus an "Open only" filter.
-- Salon page with services and prices. Closed salons cannot be booked.
-- Booking gives a token number. Live queue screen shows your number, the
-  number being served, people ahead of you, and estimated wait.
-- Salon panel with one big **Next** button and an Open/Closed switch.
-- Star rating after your turn is done.
-- Payment is at the salon. No advance payment.
+- Salon page with services and prices, barbers, opening times, a photo
+  (or an initial badge when there is no photo), written reviews, and a
+  Directions link. Closed salons cannot be booked.
+- Booking asks for your name and phone, a time slot and a barber, and gives
+  a token number. Your booking is saved on the device, so it survives
+  closing and reopening the app. The live queue screen shows your number,
+  the number being served, people ahead of you, and estimated wait. When
+  your turn is 2 numbers away, the app shows a local notification.
+- Owner login (username = salon id, demo password `demo1234`): each salon
+  owner sees only their own salon panel, with today's booking list and
+  **Next / Skip / No-show** buttons.
+- Star rating with a written review after your turn is done.
+- Payment is at the salon. No advance payment, no payment gateway. If a
+  salon sets a UPI ID, it is shown at booking time.
+- Real GPS distance in the app when location permission is granted;
+  sample distances otherwise.
 
-## Run the app
+## Connecting the app / website to the backend
+
+Start the server first (see `server/README.md`), then run the app with
+the server address:
 
 ```bash
 cd app
-flutter pub get
-flutter run
+flutter run --dart-define API_BASE_URL=http://localhost:8000
 ```
+
+For the website, set `API_BASE_URL` at the top of `website/app.js`.
+With no backend configured, both fall back to the local demo store.
 
 ## Honest status
 
-This first version uses **local sample salon data** on the device. There is
-no backend yet, so the queue is live only within the same device, distances
-are sample values (no real GPS yet), and there are no notifications yet.
+This version has a real backend, but it is still a first version: the
+salon data is sample data (no real salons yet), distances in the sample
+data are approximate, and the queue is only shared across phones when
+everyone points at the same running server. There is no push
+notification service yet (only a local notification on the device), and
+no Android APK could be built in this environment because no Android
+SDK is installed here — the app is verified by `flutter analyze` and
+`flutter test` only. Run `flutter build apk --debug` on a machine with
+the Android SDK to make the APK.
 
 ## Next steps
 
-1. Backend so salons, bookings and the live queue are shared across phones
-   in real time.
-2. Real location (GPS) for true nearby salons and distances.
-3. Notifications when your turn is near (for example, 2 numbers left).
-4. Salon owner login, so each salon manages only its own queue.
-5. Real salon onboarding: name, photo, services, prices, timings.
+1. Real salon onboarding: real names, photos, services, prices, timings.
+2. Run the backend on a server so all phones share one live queue.
+3. Push notifications when your turn is near (needs a notification
+   service account).
+4. Payment: only if a salon wants advance payment — needs a merchant
+   account with a payment gateway.

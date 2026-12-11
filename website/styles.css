@@ -273,3 +273,74 @@ button.card:hover { border-color: var(--copper); }
   color: var(--muted);
   font-size: 14px;
 }
+
+.demo-note {
+  display: inline-block;
+  background: #fdf3e3;
+  border: 1px solid var(--gold);
+  color: #7a5200;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  margin: 0 0 14px;
+}
+
+/* Salon photo, or a coloured circle with the salon initial when empty. */
+.card-top { display: flex; gap: 12px; align-items: flex-start; }
+.card-top .card-head { flex: 1; }
+.avatar, .photo {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--green);
+  color: var(--cream);
+  font-size: 26px;
+  font-weight: 800;
+}
+.detail-head { display: flex; gap: 14px; align-items: flex-start; }
+.detail-head .avatar, .detail-head .photo { width: 72px; height: 72px; font-size: 34px; }
+.detail-head h1 { font-size: 24px; }
+
+.salon-card { cursor: pointer; }
+.salon-card:focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }
+
+.directions { color: var(--copper); font-weight: 700; }
+
+/* Booking and review forms. */
+.form { display: grid; gap: 12px; }
+.form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.form input, .form select, .form textarea {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  font-size: 16px;
+  width: 100%;
+}
+.form textarea { resize: vertical; }
+
+.error {
+  color: var(--red);
+  font-weight: 600;
+  margin: 10px 0 0;
+}
+
+.review { margin-bottom: 10px; }
+.review p { margin: 8px 0 0; }
+
+.booking-row { margin-bottom: 10px; }
+.booking-row .actions { justify-content: flex-start; }
+.ghost.small { width: auto; margin-top: 0; padding: 8px 16px; }
