@@ -15,16 +15,17 @@ People open the app, see nearby salons with rating, phone number and Open/Closed
 1. Open the app or website and browse nearby salons with distance, rating, phone number, Open/Closed badge, opening/closing times, the current number being served, and how many people are waiting.
 2. Search by salon, area or service, or use the "Open only" filter.
 3. Open a salon page to see services and prices, barbers, opening times, a photo (or an initial badge when there is no photo), written reviews, and a Directions link. Closed salons cannot be booked.
-4. Book with your name and phone, a time slot and a barber, and get a token number. Your booking is saved on the device, so it survives closing and reopening the app.
+4. Book with your name, phone, service and barber — token only, no confusing time slot — and get your token number. Your booking is saved on the device, so it survives closing and reopening the app.
 5. Watch the live queue from home: your number, the number being served, people ahead of you, and the estimated wait. When your turn is 2 numbers away, the app shows a local notification.
-6. Pay at the salon — no advance payment, no payment gateway. If a salon sets a UPI ID, it is shown at booking time.
+6. Pay at the salon by default. If a salon sets a UPI ID, you may optionally send a small ₹20 token advance by UPI link and show it at the salon — the salon confirms it; there is no payment gateway.
 7. After your turn is done, leave a star rating with a written review.
 
 ### For salon owners
 
 1. Log in with the owner login (username = salon id; demo credentials are in the local server setup). Each owner sees only their own salon panel.
 2. See today's booking list for your salon.
-3. Tap **Next / Skip / No-show** as customers are served — every waiting customer's queue updates.
+3. Tap **Next / Skip / No-show** (per barber) as customers are served — every waiting customer's queue updates within seconds.
+4. See today's report: bookings, done, no-shows, cancelled, estimated earnings, busiest hour and repeat customers, plus WhatsApp links for customers whose turn is near and for regulars who have not visited in 25+ days.
 
 ## Features
 
@@ -33,21 +34,27 @@ People open the app, see nearby salons with rating, phone number and Open/Closed
 - Nearby salon list with distance, rating, phone number, Open/Closed badge, opening/closing times, current number being served, and how many people are waiting
 - Search by salon, area or service, plus an "Open only" filter
 - Salon page with services and prices, barbers, opening times, photo or initial badge, written reviews, and a Directions link; closed salons cannot be booked
-- Booking with name, phone, time slot and barber, with a token number saved on the device
+- Token booking with name, phone, service and barber, saved on the device; cancel removes you from the server queue too
+- Barber-wise live queue: now serving, waiting and estimated wait for the barber you chose
+- Hindi / English toggle on the website and in the app
 - Live queue screen with your number, the number being served, people ahead, and estimated wait
-- Local notification when your turn is 2 numbers away
-- Star rating with a written review after your turn is done
+- Notification when your turn is 2 numbers away (browser notification on the website, local notification in the app); the queue auto-refreshes every few seconds
+- Star rating with a written review — only after your booking is marked done, one review per booking
 - Real GPS distance in the app when location permission is granted; sample distances otherwise
 
 ### Salon owner
 
+- **Add your salon** self-registration (name, area, phone, services, barbers, timings, optional UPI ID)
 - Owner login where each salon owner sees only their own salon panel
-- Today's booking list
-- **Next / Skip / No-show** controls that move the live queue for everyone
+- Today's booking list with **Next / Skip / No-show** per barber
+- Edit services, prices, timings, open/closed and UPI ID from the panel
+- Today's report: total, done, no-show, cancelled, estimated earnings, busiest hour, repeat customers
+- WhatsApp deep-links with a ready message for waiting customers and 25+ day repeat reminders (you press send — nothing is sent automatically)
 
 ### Shared
 
-- Payment is at the salon — no advance payment and no payment gateway; a salon's UPI ID is shown at booking time if it sets one
+- Payment is at the salon by default; an optional ₹20 UPI token-advance link appears if the salon sets a UPI ID (no payment gateway, salon confirms)
+- One active booking per phone per salon, phone validation and rate limits against fake bookings and fake reviews
 - The app and website work in offline demo mode with sample data when no backend is configured
 - With the backend running, salons, bookings, the live queue, reviews and owner logins are stored server-side
 
@@ -56,18 +63,19 @@ People open the app, see nearby salons with rating, phone number and Open/Closed
 | Part | Technology | Notes |
 | --- | --- | --- |
 | Mobile app (`app/`) | Flutter (Dart), Android | The main product |
-| Website (`website/`) | Static HTML, CSS and JavaScript | `index.html`, `styles.css`, `app.js` — same features as the app |
+| Website (`website/`) | Static HTML, CSS and JavaScript | `index.html`, `styles.css`, `app.js`, `config.js` (API URL) — same features as the app, GitHub Pages workflow included |
 | Backend (`server/`) | FastAPI (Python) + SQLite | `main.py`; stores salons, bookings, the live queue, reviews and owner logins |
-| Tests | API tests in `server/tests/test_api.py`; app verified with `flutter analyze` and `flutter test` | See Current status for APK note |
+| Tests | `server/smoke_test.py` — 37 API checks (register, booking, cancel, barber queue, reviews, report, rate limits) | Run it before deploying |
 
 ## Project structure
 
 ```text
 Haircutting/
 ├── app/        # Flutter app (Android) — the main product
-├── website/    # Static website: index.html, styles.css, app.js
+├── website/    # Static website: index.html, styles.css, app.js, config.js
 ├── server/     # FastAPI + SQLite backend: main.py, README.md,
-│               # requirements.txt, render.yaml, tests/test_api.py
+│               # requirements.txt, render.yaml, Procfile, smoke_test.py
+├── .github/    # GitHub Pages deploy workflow for website/
 └── README.md
 ```
 
@@ -75,7 +83,7 @@ Haircutting/
 
 ### Website
 
-Open `website/index.html` in a browser, or serve the `website/` folder with any static host. To connect it to the backend, set `API_BASE_URL` at the top of `website/app.js`.
+Open `website/index.html` in a browser, or serve the `website/` folder with any static host. To connect it to the backend, set the API URL in `website/config.js` (one line). Pushing to `main` deploys `website/` to GitHub Pages via `.github/workflows/pages.yml` (enable Pages → GitHub Actions in repo settings once).
 
 ### Backend
 
@@ -101,16 +109,17 @@ flutter run --dart-define API_BASE_URL=http://localhost:8000
 
 This version has a real backend, but it is still a first version:
 
-- The salon data is sample data — no real salons yet, and distances in the sample data are approximate
-- The backend is not hosted yet, so the queue is only shared across phones when everyone points at the same running server
-- There is no push notification service yet — only a local notification on the device
+- The salon data is sample data — no real salons yet, and distances in the sample data are approximate. Real salons can now register themselves, but none have yet
+- The backend is deploy-ready (Render `render.yaml` / Oracle steps in `server/README.md`) but not hosted yet, so the queue is only shared across phones once it is deployed and `website/config.js` points at it
+- WhatsApp is a deep-link with a ready message — automatic WhatsApp API messages need a paid provider
+- There is no push notification service yet — browser/local notification only
 - No Android APK release yet: no APK could be built in the development environment because no Android SDK is installed there; the app is verified by `flutter analyze` and `flutter test` only. Run `flutter build apk --debug` on a machine with the Android SDK to make the APK
-- Payment is at the salon — no advance payment and no payment gateway
+- No payment gateway — pay at the salon, or the optional ₹20 UPI advance link the salon confirms manually
 
 ## Roadmap
 
-- Real salon onboarding: real names, photos, services, prices and timings
-- Run the backend on a server so all phones share one live queue
-- Push notifications when your turn is near (needs a notification service account)
+- Deploy the backend (Render/Oracle) and point `website/config.js` at it so all phones share one live queue
+- Onboard 5–10 real salons with real photos, services, prices and timings
+- Automatic WhatsApp/push notifications (needs a paid provider / notification service account)
 - Android APK release
-- Online payment, only if a salon wants advance payment — needs a merchant account with a payment gateway
+- Online payment gateway, only if salons want confirmed advance payment
