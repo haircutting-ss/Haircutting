@@ -207,6 +207,9 @@ TileLayer _osmTiles() {
     urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     userAgentPackageName: 'com.haircuttingss.haircutting_app',
     maxZoom: 19,
+    // OSM tiles stop at z19; without maxNativeZoom flutter_map asks the
+    // server for z20+ tiles that do not exist when the user zooms in.
+    maxNativeZoom: 19,
   );
 }
 
@@ -234,6 +237,11 @@ Widget _attribution() {
 /// subscription via [stopLocation].
 mixin _LiveLocation<T extends StatefulWidget> on State<T> {
   StreamSubscription<Position>? _positionSub;
+
+  /// Bumped on every start/stop. A startLocation call that was overtaken
+  /// by a newer call (or by dispose) must not subscribe a second GPS
+  /// stream that nobody can cancel any more.
+  int _locationGeneration = 0;
   LatLng? userPoint;
   LocationAccess access = LocationAccess.unavailable;
   bool locationChecked = false;
@@ -242,8 +250,9 @@ mixin _LiveLocation<T extends StatefulWidget> on State<T> {
   void onUserMoved(LatLng point);
 
   Future<void> startLocation({required bool request}) async {
+    final generation = ++_locationGeneration;
     final result = await ensureLocationAccess(request: request);
-    if (!mounted) return;
+    if (!mounted || generation != _locationGeneration) return;
     setState(() {
       access = result;
       locationChecked = true;
@@ -255,13 +264,19 @@ mixin _LiveLocation<T extends StatefulWidget> on State<T> {
       final first = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
         ),
       );
-      if (mounted) _apply(first);
+      if (mounted && generation == _locationGeneration) _apply(first);
     } catch (_) {
       // Stream below may still deliver; keep whatever we have.
     }
+    // The screen may have been closed (or startLocation called again)
+    // while the first fix was in flight. Subscribing now would leak a
+    // GPS stream that dispose() already ran past.
+    if (!mounted || generation != _locationGeneration) return;
     await _positionSub?.cancel();
+    if (!mounted || generation != _locationGeneration) return;
     _positionSub = Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.high,
@@ -278,6 +293,7 @@ mixin _LiveLocation<T extends StatefulWidget> on State<T> {
   }
 
   void _apply(Position position) {
+    if (!mounted) return; // setState below must never run after dispose.
     locationStore.updateUserPosition(position);
     final point = LatLng(position.latitude, position.longitude);
     setState(() {
@@ -289,6 +305,7 @@ mixin _LiveLocation<T extends StatefulWidget> on State<T> {
   }
 
   void stopLocation() {
+    _locationGeneration++; // Invalidate any startLocation in flight.
     _positionSub?.cancel();
     _positionSub = null;
   }
@@ -337,9 +354,12 @@ class _DirectionsCardState extends State<DirectionsCard>
   void onUserMoved(LatLng point) {
     final salonPoint = _salonPoint(widget.salon);
     if (salonPoint == null || _fitted) return;
-    _fitted = true;
     try {
-      _mapController.fitCamera(
+      // fitCamera returns false when the map is not attached yet; only
+      // then keep _fitted false so the next GPS fix retries the fit
+      // (the old code marked it fitted before trying, so an early fix
+      // left the preview salon-centred forever).
+      _fitted = _mapController.fitCamera(
         CameraFit.bounds(
           bounds: LatLngBounds.fromPoints([point, salonPoint]),
           padding: const EdgeInsets.all(42),
@@ -356,9 +376,11 @@ class _DirectionsCardState extends State<DirectionsCard>
     // Check only — no surprise permission dialog. If permission was
     // already given earlier, the blue dot appears on its own; otherwise
     // the card shows a "show my location" button.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => startLocation(request: false),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Guard: a card removed before the first frame must not start GPS
+      // (or show a permission dialog) for a dead screen.
+      if (mounted) startLocation(request: false);
+    });
   }
 
   @override
@@ -491,7 +513,7 @@ class _DirectionsCardState extends State<DirectionsCard>
                                   strokeWidth: 3.5,
                                   color: _copper,
                                   pattern: StrokePattern.dashed(
-                                    segments: const [8, 7],
+                                    segments: const [8.0, 7.0],
                                   ),
                                 ),
                               ],
@@ -645,6 +667,7 @@ class _DirectionScreenState extends State<DirectionScreen>
   bool _roadRoute = false;
   bool _routeLoading = false;
   bool _fitted = false;
+  bool _routeFitted = false;
   LatLng? _lastRouteFrom;
   DateTime? _lastRouteAt;
   int _fetchSeq = 0;
@@ -657,9 +680,9 @@ class _DirectionScreenState extends State<DirectionScreen>
     super.initState();
     // The user explicitly opened directions: asking permission here is
     // expected. Denied states still show the salon + Google button.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => startLocation(request: true),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) startLocation(request: true);
+    });
   }
 
   @override
@@ -691,7 +714,12 @@ class _DirectionScreenState extends State<DirectionScreen>
     }
   }
 
-  void _fitToRoute() {
+  /// [force] is for the recenter button. Automatic fits happen once for
+  /// the first user fix and once when the road route first loads; the
+  /// old code re-fit on every route refetch, snapping the map back
+  /// while the user was panning it.
+  void _fitToRoute({bool force = false}) {
+    if (!force && _routeFitted) return;
     final salonPoint = _salonPoint(widget.salon);
     if (salonPoint == null) return;
     final points = <LatLng>[
@@ -701,12 +729,13 @@ class _DirectionScreenState extends State<DirectionScreen>
     ];
     if (points.length < 2) return;
     try {
-      _mapController.fitCamera(
+      final fitted = _mapController.fitCamera(
         CameraFit.bounds(
           bounds: LatLngBounds.fromPoints(points),
           padding: const EdgeInsets.fromLTRB(48, 48, 48, 48),
         ),
       );
+      if (fitted && _routePoints.length >= 2) _routeFitted = true;
     } catch (_) {
       // Map not ready; initial centre still shows the salon.
     }
@@ -737,14 +766,19 @@ class _DirectionScreenState extends State<DirectionScreen>
       final decoded = jsonDecode(response.body) as Map<String, dynamic>;
       final routes = decoded['routes'] as List<dynamic>? ?? const [];
       if (routes.isEmpty) throw Exception('no route');
-      final route = routes.first as Map<String, dynamic>;
-      final geometry = route['geometry'] as Map<String, dynamic>?;
+      final firstRoute = routes.first;
+      if (firstRoute is! Map) throw Exception('bad route');
+      final route = firstRoute.map((k, v) => MapEntry(k.toString(), v));
+      final geometryRaw = route['geometry'];
+      final geometry = geometryRaw is Map
+          ? geometryRaw.map((k, v) => MapEntry(k.toString(), v))
+          : null;
       final coords = geometry?['coordinates'] as List<dynamic>? ?? const [];
       final points = <LatLng>[];
       for (final pair in coords) {
         if (pair is List && pair.length >= 2) {
-          final lng = (pair[0] as num?)?.toDouble();
-          final lat = (pair[1] as num?)?.toDouble();
+          final lng = pair[0] is num ? (pair[0] as num).toDouble() : null;
+          final lat = pair[1] is num ? (pair[1] as num).toDouble() : null;
           if (lat != null && lng != null) points.add(LatLng(lat, lng));
         }
       }
@@ -752,13 +786,18 @@ class _DirectionScreenState extends State<DirectionScreen>
 
       final steps = <_RouteStep>[];
       final legs = route['legs'] as List<dynamic>? ?? const [];
-      if (legs.isNotEmpty) {
-        final leg = legs.first as Map<String, dynamic>;
+      if (legs.isNotEmpty && legs.first is Map) {
+        final leg = (legs.first as Map).map(
+          (k, v) => MapEntry(k.toString(), v),
+        );
         final rawSteps = leg['steps'] as List<dynamic>? ?? const [];
-        for (final raw in rawSteps) {
-          if (raw is! Map<String, dynamic>) continue;
-          final maneuver =
-              raw['maneuver'] as Map<String, dynamic>? ?? const {};
+        for (final rawStep in rawSteps) {
+          if (rawStep is! Map) continue;
+          final raw = rawStep.map((k, v) => MapEntry(k.toString(), v));
+          final maneuverRaw = raw['maneuver'];
+          final maneuver = maneuverRaw is Map
+              ? maneuverRaw.map((k, v) => MapEntry(k.toString(), v))
+              : const <String, dynamic>{};
           final type = maneuver['type'] as String? ?? '';
           final modifier = maneuver['modifier'] as String? ?? '';
           final road = raw['name'] as String? ?? '';
@@ -921,7 +960,7 @@ class _DirectionScreenState extends State<DirectionScreen>
                                   pattern: _roadRoute
                                       ? const StrokePattern.solid()
                                       : StrokePattern.dashed(
-                                          segments: const [10, 8],
+                                          segments: const [10.0, 8.0],
                                         ),
                                 ),
                               ],
@@ -947,7 +986,7 @@ class _DirectionScreenState extends State<DirectionScreen>
                           foregroundColor: _userBlue,
                           onPressed: () {
                             if (userPoint != null) {
-                              _fitToRoute();
+                              _fitToRoute(force: true);
                             } else {
                               startLocation(request: true);
                             }

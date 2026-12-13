@@ -606,6 +606,7 @@ Future<(LocationAccess, double?, double?)> captureOwnerLocation() async {
     final position = await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.high,
+        timeLimit: Duration(seconds: 15),
       ),
     );
     return (access, position.latitude, position.longitude);
@@ -663,6 +664,7 @@ class _SalonListScreenState extends State<SalonListScreen> {
   /// "Meri location" tap: ask permission, then distances + sorting use
   /// real GPS. Denied states get a clear message, sample distances stay.
   Future<void> _useMyLocation() async {
+    if (_locating) return; // Double-tap must not stack permission dialogs.
     setState(() => _locating = true);
     final access = await widget.store.refreshLocation();
     if (!mounted) return;
@@ -1270,6 +1272,7 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
   String? _formError;
   bool _booking = false;
   bool _reviewPosted = false;
+  bool _postingReview = false;
 
   @override
   void initState() {
@@ -1287,6 +1290,9 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
   }
 
   Future<void> _book() async {
+    if (_booking) return; // Double-tap must not book two tokens.
+    final selected = _selected;
+    if (selected == null) return;
     final nameError = validateCustomerName(
       _nameController.text,
       hindi: widget.store.hindi,
@@ -1306,7 +1312,7 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
     });
     final booking = await widget.store.bookOnline(
       widget.salon,
-      _selected!,
+      selected,
       customerName: _nameController.text,
       customerPhone: _phoneController.text,
       barber: _barber,
@@ -1326,6 +1332,7 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
   }
 
   Future<void> _postReview() async {
+    if (_postingReview) return;
     final text = _reviewTextController.text.trim();
     if (text.isEmpty) {
       setState(
@@ -1335,6 +1342,7 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
       );
       return;
     }
+    setState(() => _postingReview = true);
     final accepted = await widget.store.postReview(
       widget.salon,
       stars: _reviewStars,
@@ -1343,6 +1351,7 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
     );
     if (!mounted) return;
     setState(() {
+      _postingReview = false;
       _reviewPosted = accepted;
       if (accepted) _reviewTextController.clear();
       if (!accepted) {
@@ -1361,7 +1370,19 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
         final salon = widget.salon;
         final store = widget.store;
         final strings = store.strings;
-        _selected ??= salon.services.isEmpty ? null : salon.services.first;
+        // A server refresh replaces salon.services with new objects, so
+        // a previously selected service may no longer be in the list
+        // (no chip looked selected, yet booking used the stale object).
+        // Re-select by name, else fall back to the first service.
+        if (salon.services.isEmpty) {
+          _selected = null;
+        } else if (_selected == null ||
+            !salon.services.contains(_selected)) {
+          _selected = salon.services.firstWhere(
+            (s) => s.name == _selected?.name,
+            orElse: () => salon.services.first,
+          );
+        }
         final reviews = store.reviewsFor(salon);
         // Barber-wise numbers when the backend sends them, else salon-level.
         // 'any' shows the salon-level queue; a named barber shows theirs.
@@ -1759,7 +1780,7 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
               ),
               const SizedBox(height: 10),
               OutlinedButton(
-                onPressed: _postReview,
+                onPressed: _postingReview ? null : _postReview,
                 child: Text(store.hindi ? 'रिव्यू भेजो' : 'Post review'),
               ),
               ],
@@ -2425,6 +2446,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
   bool _capturingLocation = false;
 
   Future<void> _captureRegisterLocation() async {
+    if (_capturingLocation) return;
     setState(() => _capturingLocation = true);
     final (access, lat, lng) = await captureOwnerLocation();
     if (!mounted) return;
@@ -2456,6 +2478,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
   }
 
   Future<void> _register() async {
+    if (_registerBusy) return;
     setState(() {
       _registerBusy = true;
       _registerMessage = null;
@@ -2506,6 +2529,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
   }
 
   Future<void> _login() async {
+    if (_busy) return;
     setState(() {
       _error = null;
       _busy = true;
@@ -2727,6 +2751,24 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
   /// '' means all barbers / salon-level queue.
   String _barber = '';
   bool _capturingLocation = false;
+
+  /// True while a NEXT/skip/no-show request is in flight. Without this a
+  /// double-tap online sends two queue actions and skips a customer.
+  bool _queueBusy = false;
+
+  Future<void> _queueAction(String action) async {
+    if (_queueBusy) return;
+    setState(() => _queueBusy = true);
+    try {
+      await widget.store.queueActionOnline(
+        widget.salon,
+        action,
+        barber: _barber,
+      );
+    } finally {
+      if (mounted) setState(() => _queueBusy = false);
+    }
+  }
   String? _locationMessage;
   final _photoController = TextEditingController();
   String? _photoMessage;
@@ -2766,6 +2808,7 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
   }
 
   Future<void> _captureSalonLocation() async {
+    if (_capturingLocation) return;
     setState(() {
       _capturingLocation = true;
       _locationMessage = null;
@@ -2798,9 +2841,11 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
       _photoController.text = photo;
     }
     // Starts 5-second live polling + loads bookings and today's report.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => widget.store.setOwnerPanelOpen(true),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // If the panel was closed before the first frame, dispose() has
+      // already run; opening polling now would leak the 5s timer.
+      if (mounted) widget.store.setOwnerPanelOpen(true);
+    });
   }
 
   @override
@@ -2853,6 +2898,10 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
         final store = widget.store;
         final strings = store.strings;
         final report = store.ownerReport ?? store.localReport(salon);
+        // If a refresh removed the selected barber, fall back to all.
+        if (_barber.isNotEmpty && !salon.barbers.contains(_barber)) {
+          _barber = '';
+        }
         final barberQueue = _barber.isEmpty
             ? null
             : salon.queueForBarber(_barber);
@@ -2949,7 +2998,9 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      salon.latitude == null
+                      // Both coordinates must exist; latitude alone made
+                      // longitude! throw for a half-set backend location.
+                      salon.latitude == null || salon.longitude == null
                           ? (store.hindi
                                 ? 'अभी कोई pin नहीं है — ग्राहक रास्ता नहीं देख पाएँगे।'
                                 : 'No pin yet — customers cannot see directions.')
@@ -3166,9 +3217,8 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
             const SizedBox(height: 20),
             PressScale(
               child: FilledButton(
-              onPressed: salon.isOpen && !queueEmpty
-                  ? () =>
-                        store.queueActionOnline(salon, 'next', barber: _barber)
+              onPressed: salon.isOpen && !queueEmpty && !_queueBusy
+                  ? () => _queueAction('next')
                   : null,
               style: FilledButton.styleFrom(
                 backgroundColor: copper,
@@ -3416,11 +3466,9 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
                                   style: OutlinedButton.styleFrom(
                                     minimumSize: const Size(0, 48),
                                   ),
-                                  onPressed: () => store.queueActionOnline(
-                                    salon,
-                                    'skip',
-                                    barber: _barber,
-                                  ),
+                                  onPressed: _queueBusy
+                                      ? null
+                                      : () => _queueAction('skip'),
                                   child: Text(
                                     store.hindi ? 'छोड़ो' : 'Skip',
                                     maxLines: 1,
@@ -3434,11 +3482,9 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
                                   style: OutlinedButton.styleFrom(
                                     minimumSize: const Size(0, 48),
                                   ),
-                                  onPressed: () => store.queueActionOnline(
-                                    salon,
-                                    'no-show',
-                                    barber: _barber,
-                                  ),
+                                  onPressed: _queueBusy
+                                      ? null
+                                      : () => _queueAction('no-show'),
                                   child: Text(
                                     store.hindi ? 'आया नहीं' : 'No-show',
                                     maxLines: 1,

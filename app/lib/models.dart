@@ -1,3 +1,48 @@
+/// Tolerant JSON readers: the backend (or an old saved booking) may send
+/// a number where a string is expected, "1" for a bool, etc. A hard
+/// `as String?` cast throws on that and takes the whole list down, so
+/// every fromJson below goes through these instead.
+String _jsonString(Object? value, [String fallback = '']) =>
+    value == null ? fallback : value.toString();
+
+int _jsonInt(Object? value, [int fallback = 0]) {
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '') ?? fallback;
+}
+
+double _jsonDouble(Object? value, [double fallback = 0]) {
+  if (value is num) return value.toDouble();
+  return double.tryParse(value?.toString() ?? '') ?? fallback;
+}
+
+double? _jsonDoubleOrNull(Object? value) {
+  if (value is num) return value.toDouble();
+  return double.tryParse(value?.toString() ?? '');
+}
+
+bool _jsonBool(Object? value, [bool fallback = false]) {
+  if (value is bool) return value;
+  if (value is num) return value != 0;
+  if (value is String) {
+    if (value.toLowerCase() == 'true' || value == '1') return true;
+    if (value.toLowerCase() == 'false' || value == '0') return false;
+  }
+  return fallback;
+}
+
+List<Map<String, dynamic>> _jsonMapList(Object? value) {
+  if (value is! List) return const [];
+  return value
+      .whereType<Map>()
+      .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
+      .toList();
+}
+
+List<String> _jsonStringList(Object? value) {
+  if (value is! List) return const [];
+  return value.map((e) => e.toString()).toList();
+}
+
 /// Barber choice meaning "any barber — whoever is free first". Sent to
 /// POST /api/bookings as-is; the backend auto-assigns the least busy
 /// barber and returns the assigned name in the booking. Offline, the
@@ -74,9 +119,9 @@ class SalonService {
 
   factory SalonService.fromJson(Map<String, dynamic> json) {
     return SalonService(
-      name: json['name'] as String? ?? '',
-      price: (json['price'] as num?)?.toInt() ?? 0,
-      minutes: (json['minutes'] as num?)?.toInt() ?? 20,
+      name: _jsonString(json['name']),
+      price: _jsonInt(json['price']),
+      minutes: _jsonInt(json['minutes'], 20),
     );
   }
 
@@ -104,10 +149,10 @@ class BarberQueue {
 
   factory BarberQueue.fromJson(Map<String, dynamic> json) {
     return BarberQueue(
-      barber: json['barber'] as String? ?? '',
-      nowServing: (json['now_serving'] as num?)?.toInt() ?? 0,
-      waiting: (json['waiting'] as num?)?.toInt() ?? 0,
-      nextToken: (json['next_token'] as num?)?.toInt() ?? 0,
+      barber: _jsonString(json['barber']),
+      nowServing: _jsonInt(json['now_serving']),
+      waiting: _jsonInt(json['waiting']),
+      nextToken: _jsonInt(json['next_token']),
     );
   }
 
@@ -263,41 +308,32 @@ class Salon {
 
   factory Salon.fromJson(Map<String, dynamic> json) {
     return Salon(
-      id: json['id'] as String? ?? '',
-      name: json['name'] as String? ?? '',
-      area: json['area'] as String? ?? '',
-      distanceKm: (json['distance_km'] as num?)?.toDouble() ?? 0,
-      rating: (json['rating'] as num?)?.toDouble() ?? 0,
-      reviewCount: (json['review_count'] as num?)?.toInt() ?? 0,
-      phone: json['phone'] as String? ?? '',
-      isOpen: json['is_open'] as bool? ?? true,
-      currentNumber: (json['current_number'] as num?)?.toInt() ?? 0,
-      lastToken: (json['last_token'] as num?)?.toInt() ?? 0,
-      services:
-          (json['services'] as List<dynamic>? ?? [])
-              .map(
-                (s) => SalonService.fromJson(s as Map<String, dynamic>),
-              )
-              .toList(),
-      photoUrl: json['photo_url'] as String? ?? '',
-      openTime: json['open_time'] as String? ?? '9:00 AM',
-      closeTime: json['close_time'] as String? ?? '9:00 PM',
-      barbers:
-          (json['barbers'] as List<dynamic>? ?? [])
-              .map((b) => b.toString())
-              .toList(),
-      latitude: (json['latitude'] as num?)?.toDouble(),
-      longitude: (json['longitude'] as num?)?.toDouble(),
-      upiId: json['upi_id'] as String? ?? '',
-      whatsapp:
-          json['whatsapp'] as String? ??
-          json['whatsapp_number'] as String? ??
-          '',
-      barberQueues:
-          (json['barber_queues'] as List<dynamic>? ?? [])
-              .whereType<Map<String, dynamic>>()
-              .map(BarberQueue.fromJson)
-              .toList(),
+      id: _jsonString(json['id']),
+      name: _jsonString(json['name']),
+      area: _jsonString(json['area']),
+      distanceKm: _jsonDouble(json['distance_km']),
+      rating: _jsonDouble(json['rating']),
+      reviewCount: _jsonInt(json['review_count']),
+      phone: _jsonString(json['phone']),
+      isOpen: _jsonBool(json['is_open'], true),
+      currentNumber: _jsonInt(json['current_number']),
+      lastToken: _jsonInt(json['last_token']),
+      services: _jsonMapList(json['services'])
+          .map(SalonService.fromJson)
+          .toList(),
+      photoUrl: _jsonString(json['photo_url']),
+      openTime: _jsonString(json['open_time'], '9:00 AM'),
+      closeTime: _jsonString(json['close_time'], '9:00 PM'),
+      barbers: _jsonStringList(json['barbers']),
+      latitude: _jsonDoubleOrNull(json['latitude']),
+      longitude: _jsonDoubleOrNull(json['longitude']),
+      upiId: _jsonString(json['upi_id']),
+      whatsapp: _jsonString(
+        json['whatsapp'] ?? json['whatsapp_number'],
+      ),
+      barberQueues: _jsonMapList(json['barber_queues'])
+          .map(BarberQueue.fromJson)
+          .toList(),
     );
   }
 
@@ -374,21 +410,21 @@ class Booking {
   factory Booking.fromJson(Map<String, dynamic> json) {
     // The assigned barber normally comes back in 'barber'; accept
     // 'assigned_barber' too so the name shows either way.
-    final rawBarber = json['barber'] as String? ?? '';
+    final rawBarber = _jsonString(json['barber']);
     final barber = (rawBarber.isEmpty || rawBarber == anyBarber)
-        ? (json['assigned_barber'] as String? ?? rawBarber)
+        ? _jsonString(json['assigned_barber'], rawBarber)
         : rawBarber;
     return Booking(
-      id: json['id']?.toString() ?? '',
-      salonId: json['salon_id'] as String? ?? '',
-      serviceName: json['service_name'] as String? ?? '',
-      token: (json['token'] as num?)?.toInt() ?? 0,
-      customerName: json['customer_name'] as String? ?? '',
-      customerPhone: json['customer_phone'] as String? ?? '',
+      id: _jsonString(json['id']),
+      salonId: _jsonString(json['salon_id']),
+      serviceName: _jsonString(json['service_name']),
+      token: _jsonInt(json['token']),
+      customerName: _jsonString(json['customer_name']),
+      customerPhone: _jsonString(json['customer_phone']),
       barber: barber,
-      timeSlot: json['time_slot'] as String? ?? '',
-      status: json['status'] as String? ?? 'waiting',
-      autoAssigned: json['auto_assigned'] as bool? ?? false,
+      timeSlot: _jsonString(json['time_slot']),
+      status: _jsonString(json['status'], 'waiting'),
+      autoAssigned: _jsonBool(json['auto_assigned']),
     );
   }
 
@@ -415,9 +451,9 @@ class Review {
 
   factory Review.fromJson(Map<String, dynamic> json) {
     return Review(
-      name: json['name'] as String? ?? '',
-      stars: (json['stars'] as num?)?.toInt() ?? 5,
-      text: json['text'] as String? ?? '',
+      name: _jsonString(json['name']),
+      stars: _jsonInt(json['stars'], 5),
+      text: _jsonString(json['text']),
     );
   }
 

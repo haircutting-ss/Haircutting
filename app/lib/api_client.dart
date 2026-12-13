@@ -30,7 +30,7 @@ class OwnerSession {
 /// Pass the URL with --dart-define API_BASE_URL=http://localhost:8000
 class ApiClient {
   ApiClient({String baseUrl = ''})
-    : baseUrl = baseUrl.trim().replaceAll(RegExp(r'/$'), '');
+    : baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
 
   /// Base URL of the backend, '' means offline demo mode.
   final String baseUrl;
@@ -54,6 +54,8 @@ class ApiClient {
           .get(Uri.parse('$baseUrl$path'), headers: _headers)
           .timeout(const Duration(seconds: 10));
       return _decode(response);
+    } on ApiException {
+      rethrow; // _decode already made a clear message; do not re-wrap it.
     } catch (e) {
       throw ApiException('Could not reach the server: $e');
     }
@@ -69,6 +71,8 @@ class ApiClient {
           )
           .timeout(const Duration(seconds: 10));
       return _decode(response);
+    } on ApiException {
+      rethrow; // _decode already made a clear message; do not re-wrap it.
     } catch (e) {
       throw ApiException('Could not reach the server: $e');
     }
@@ -84,9 +88,30 @@ class ApiClient {
           )
           .timeout(const Duration(seconds: 10));
       return _decode(response);
+    } on ApiException {
+      rethrow; // _decode already made a clear message; do not re-wrap it.
     } catch (e) {
       throw ApiException('Could not reach the server: $e');
     }
+  }
+
+  /// Response-shape guards: a bare `data as List` cast throws a TypeError
+  /// (not ApiException) when the server sends an error object with 200.
+  Map<String, dynamic> _asMap(dynamic data) {
+    if (data is Map) {
+      return data.map((k, v) => MapEntry(k.toString(), v));
+    }
+    throw ApiException('Unexpected server reply (expected an object).');
+  }
+
+  List<Map<String, dynamic>> _asMapList(dynamic data) {
+    if (data is List) {
+      return data
+          .whereType<Map>()
+          .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
+          .toList();
+    }
+    throw ApiException('Unexpected server reply (expected a list).');
   }
 
   dynamic _decode(http.Response response) {
@@ -110,15 +135,12 @@ class ApiClient {
 
   Future<List<Salon>> fetchSalons() async {
     final data = await _get('/api/salons');
-    final list = data as List<dynamic>;
-    return list
-        .map((item) => Salon.fromJson(item as Map<String, dynamic>))
-        .toList();
+    return _asMapList(data).map(Salon.fromJson).toList();
   }
 
   Future<Salon> fetchSalon(String id) async {
-    final data = await _get('/api/salons/$id');
-    return Salon.fromJson(data as Map<String, dynamic>);
+    final data = await _get('/api/salons/${Uri.encodeComponent(id)}');
+    return Salon.fromJson(_asMap(data));
   }
 
   Future<Booking> createBooking({
@@ -139,26 +161,27 @@ class ApiClient {
       'customer_phone': customerPhone,
       if (timeSlot.isNotEmpty) 'time_slot': timeSlot,
     });
-    return Booking.fromJson(data as Map<String, dynamic>);
+    return Booking.fromJson(_asMap(data));
   }
 
   Future<Booking> fetchBooking(String id) async {
-    final data = await _get('/api/bookings/$id');
-    return Booking.fromJson(data as Map<String, dynamic>);
+    final data = await _get('/api/bookings/${Uri.encodeComponent(id)}');
+    return Booking.fromJson(_asMap(data));
   }
 
   /// Cancels a booking. Phone proves it is the customer's own booking.
   Future<void> cancelBooking(String id, String phone) async {
-    await _post('/api/bookings/$id/cancel', {'phone': phone});
+    await _post('/api/bookings/${Uri.encodeComponent(id)}/cancel', {
+      'phone': phone,
+    });
   }
 
   /// Owner-only: today's bookings for one salon.
   Future<List<Booking>> fetchSalonBookings(String salonId) async {
-    final data = await _get('/api/salons/$salonId/bookings');
-    final list = data as List<dynamic>;
-    return list
-        .map((item) => Booking.fromJson(item as Map<String, dynamic>))
-        .toList();
+    final data = await _get(
+      '/api/salons/${Uri.encodeComponent(salonId)}/bookings',
+    );
+    return _asMapList(data).map(Booking.fromJson).toList();
   }
 
   /// Owner-only queue action: 'next', 'skip' or 'no-show'. [barber] is
@@ -168,33 +191,34 @@ class ApiClient {
     String action, {
     String barber = '',
   }) async {
-    await _post('/api/salons/$salonId/$action', {
+    await _post('/api/salons/${Uri.encodeComponent(salonId)}/$action', {
       if (barber.isNotEmpty) 'barber': barber,
     });
   }
 
   /// Owner-only: today's report (totals, earnings estimate, busy hour).
   Future<SalonReport> fetchReport(String salonId) async {
-    final data = await _get('/api/salons/$salonId/report');
-    return SalonReport.fromJson(data as Map<String, dynamic>);
+    final data = await _get(
+      '/api/salons/${Uri.encodeComponent(salonId)}/report',
+    );
+    return SalonReport.fromJson(_asMap(data));
   }
 
   /// Registers a new salon. Returns the created salon when the server
   /// sends one back, otherwise null.
   Future<Salon?> registerSalon(Map<String, dynamic> body) async {
     final data = await _post('/api/salons/register', body);
-    if (data is Map<String, dynamic> && (data['id'] ?? '').toString().isNotEmpty) {
-      return Salon.fromJson(data);
+    if (data is Map && (data['id'] ?? '').toString().isNotEmpty) {
+      return Salon.fromJson(_asMap(data));
     }
     return null;
   }
 
   Future<List<Review>> fetchReviews(String salonId) async {
-    final data = await _get('/api/salons/$salonId/reviews');
-    final list = data as List<dynamic>;
-    return list
-        .map((item) => Review.fromJson(item as Map<String, dynamic>))
-        .toList();
+    final data = await _get(
+      '/api/salons/${Uri.encodeComponent(salonId)}/reviews',
+    );
+    return _asMapList(data).map(Review.fromJson).toList();
   }
 
   /// Review for a finished booking only: [bookingId] + [phone] prove it.
@@ -206,14 +230,17 @@ class ApiClient {
     String bookingId = '',
     String phone = '',
   }) async {
-    final data = await _post('/api/salons/$salonId/reviews', {
-      'booking_id': bookingId,
-      'phone': phone,
-      'stars': stars,
-      'text': text,
-      'name': name,
-    });
-    return Review.fromJson(data as Map<String, dynamic>);
+    final data = await _post(
+      '/api/salons/${Uri.encodeComponent(salonId)}/reviews',
+      {
+        'booking_id': bookingId,
+        'phone': phone,
+        'stars': stars,
+        'text': text,
+        'name': name,
+      },
+    );
+    return Review.fromJson(_asMap(data));
   }
 
   Future<OwnerSession> login(String username, String password) async {
@@ -221,10 +248,10 @@ class ApiClient {
       'username': username,
       'password': password,
     });
-    final map = data as Map<String, dynamic>;
+    final map = _asMap(data);
     final session = OwnerSession(
-      token: map['token'] as String? ?? '',
-      salonId: map['salon_id'] as String? ?? '',
+      token: map['token']?.toString() ?? '',
+      salonId: map['salon_id']?.toString() ?? '',
     );
     if (session.token.isEmpty || session.salonId.isEmpty) {
       throw ApiException('Login failed: unexpected server reply.');
@@ -235,6 +262,6 @@ class ApiClient {
 
   /// Owner-only: update salon details, e.g. {'is_open': true}.
   Future<void> updateSalon(String salonId, Map<String, dynamic> body) async {
-    await _put('/api/salons/$salonId', body);
+    await _put('/api/salons/${Uri.encodeComponent(salonId)}', body);
   }
 }

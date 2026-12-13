@@ -223,6 +223,9 @@ class HaircuttingStore extends ChangeNotifier {
   AppThemeMode themeMode = AppThemeMode.system;
 
   Timer? _pollTimer;
+  bool _polling = false;
+  bool _disposed = false;
+  Future<void>? _initFuture;
   bool _ownerPanelOpen = false;
   String? _notifiedFor;
 
@@ -279,12 +282,29 @@ class HaircuttingStore extends ChangeNotifier {
 
   Salon salonById(String id) => salons.firstWhere((s) => s.id == id);
 
-  Salon? get bookedSalon =>
-      booking == null ? null : salonById(booking!.salonId);
+  Salon? salonByIdOrNull(String id) {
+    for (final salon in salons) {
+      if (salon.id == id) return salon;
+    }
+    return null;
+  }
+
+  /// Null when there is no booking OR its salon is no longer in the list
+  /// (saved booking from another backend / removed salon). The old code
+  /// used salonById() here, so that case threw StateError inside build.
+  Salon? get bookedSalon {
+    final current = booking;
+    return current == null ? null : salonByIdOrNull(current.salonId);
+  }
 
   /// Loads the booking saved on the device (if any) and, when a backend is
-  /// configured, refreshes the salon list from it. Safe to call at startup.
-  Future<void> init() async {
+  /// configured, refreshes the salon list from it. Startup load. main(), HaircuttingApp and HomeShell all call this;
+  /// only the first call does the work, repeats return the same future
+  /// (three racing loads could re-fetch salons and clobber a booking
+  /// made in between).
+  Future<void> init() => _initFuture ??= _init();
+
+  Future<void> _init() async {
     booking = await _persistence.loadBooking();
     if (booking != null) ratingGiven = false;
     try {
@@ -358,6 +378,18 @@ class HaircuttingStore extends ChangeNotifier {
   }
 
   Future<void> _poll() async {
+    // A slow network can outlast the 5s timer; overlapping polls would
+    // race on booking/todayBookings. Skip a tick while one is running.
+    if (_polling || _disposed) return;
+    _polling = true;
+    try {
+      await _pollOnce();
+    } finally {
+      _polling = false;
+    }
+  }
+
+  Future<void> _pollOnce() async {
     await refreshFromServer();
     final current = booking;
     if (current != null && current.id.isNotEmpty) {
@@ -380,7 +412,16 @@ class HaircuttingStore extends ChangeNotifier {
   }
 
   @override
+  void notifyListeners() {
+    // Async work (poll, refresh, init) can finish after dispose;
+    // ChangeNotifier.notifyListeners asserts in that case in debug.
+    if (_disposed) return;
+    super.notifyListeners();
+  }
+
+  @override
   void dispose() {
+    _disposed = true;
     _pollTimer?.cancel();
     _pollTimer = null;
     super.dispose();
@@ -464,7 +505,9 @@ class HaircuttingStore extends ChangeNotifier {
   void _seedDemoBookings() {
     var index = 0;
     for (final salon in salons) {
-      if (salon.currentNumber == 0) continue;
+      // services[...] below would divide by zero for a salon with no
+      // services (possible from the backend).
+      if (salon.currentNumber == 0 || salon.services.isEmpty) continue;
       for (var token = salon.currentNumber; token <= salon.lastToken; token++) {
         final name = demoCustomerNames[index % demoCustomerNames.length];
         index++;
@@ -773,9 +816,13 @@ class HaircuttingStore extends ChangeNotifier {
       salon.lastToken = 0;
     }
     if (api.isOnline && isOwnerLoggedIn) {
-      api
-          .updateSalon(salon.id, {'is_open': open})
-          .catchError((_) => null);
+      // catchError((_) => null) on a Future<void> is type-fragile;
+      // then/onError is the safe fire-and-forget form (as in giveRating).
+      unawaited(
+        api
+            .updateSalon(salon.id, {'is_open': open})
+            .then((_) {}, onError: (_) {}),
+      );
     }
     notifyListeners();
   }
@@ -798,8 +845,9 @@ class HaircuttingStore extends ChangeNotifier {
     if (b == null || bookedSalon == null) return 0;
     if (myCurrentNumber == 0) {
       // Nobody serving yet: the barber queue's waiting count includes me.
-      final queue =
-          b.barber.isEmpty ? null : bookedSalon!.queueForBarber(b.barber);
+      final queue = b.barber.isEmpty
+          ? null
+          : bookedSalon?.queueForBarber(b.barber);
       final waiting = queue?.waiting ?? 1;
       return waiting > 0 ? waiting - 1 : 0;
     }
@@ -823,10 +871,13 @@ class HaircuttingStore extends ChangeNotifier {
 
   /// Rough wait in minutes: the person being served plus everyone ahead.
   int estimatedWaitMinutes() {
-    if (booking == null || isMyTurn || isDone) return 0;
-    final salon = bookedSalon!;
+    final current = booking;
+    final salon = bookedSalon;
+    if (current == null || salon == null || isMyTurn || isDone) return 0;
+    // A salon with no services (backend) made services.first throw here.
+    if (salon.services.isEmpty) return 0;
     final service = salon.services.firstWhere(
-      (s) => s.name == booking!.serviceName,
+      (s) => s.name == current.serviceName,
       orElse: () => salon.services.first,
     );
     return (peopleAhead() + 1) * service.minutes;
@@ -1100,6 +1151,9 @@ class HaircuttingStore extends ChangeNotifier {
       userPosition = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
+          // Without a limit this can hang forever indoors and the
+          // "My location" spinner never stops.
+          timeLimit: Duration(seconds: 15),
         ),
       );
     } catch (_) {

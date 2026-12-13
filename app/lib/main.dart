@@ -40,8 +40,17 @@ class _HaircuttingAppState extends State<HaircuttingApp> {
     super.initState();
     _store = widget.store ?? HaircuttingStore();
     // Loads saved booking, language and theme. Already done in main()
-    // when the store came from there; calling it again is harmless.
+    // when the store came from there; init() itself ignores repeats.
     _store.init();
+  }
+
+  @override
+  void dispose() {
+    // Only dispose a store this widget created. A store passed in from
+    // main() is owned by the caller; disposing it here (and again in
+    // HomeShell) would leave a disposed ChangeNotifier in use.
+    if (widget.store == null) _store.dispose();
+    super.dispose();
   }
 
   @override
@@ -94,7 +103,10 @@ ThemeData _appTheme({required bool dark}) {
     brightness: dark ? Brightness.dark : Brightness.light,
     scaffoldBackgroundColor: scaffold,
     colorScheme: scheme,
-    appBarTheme: AppBarTheme(
+    // *ThemeData classes (Flutter 3.32+/3.35+): AppBarTheme and
+    // InputDecorationTheme are now InheritedWidgets, not ThemeData
+    // values, same change that made cardTheme take CardThemeData.
+    appBarTheme: AppBarThemeData(
       backgroundColor: scaffold,
       foregroundColor: onSurface,
       elevation: 0,
@@ -106,7 +118,7 @@ ThemeData _appTheme({required bool dark}) {
       ),
     ),
     cardTheme: CardThemeData(color: surface),
-    inputDecorationTheme: InputDecorationTheme(
+    inputDecorationTheme: InputDecorationThemeData(
       filled: true,
       fillColor: surface,
     ),
@@ -161,7 +173,9 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
-    _store.dispose();
+    // Same ownership rule as HaircuttingApp: never dispose a store that
+    // was passed in (it outlives this shell and double-dispose asserts).
+    if (widget.store == null) _store.dispose();
     super.dispose();
   }
 
@@ -172,7 +186,12 @@ class _HomeShellState extends State<HomeShell> {
       builder: (context, _) {
         final ownerSalon = _store.ownerSalon;
         final pages = [
-          SalonListScreen(store: _store, onBooked: () => setState(() => _tab = 1)),
+          SalonListScreen(
+            store: _store,
+            onBooked: () {
+              if (mounted) setState(() => _tab = 1);
+            },
+          ),
           MyBookingScreen(store: _store),
           // The salon panel is only reachable after owner login, and it
           // shows only that owner's salon.
