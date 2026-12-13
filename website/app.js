@@ -46,7 +46,7 @@ const STRINGS = {
     open: 'Open', closed: 'Closed', closedNow: 'Closed now',
     walkIn: 'No one waiting — walk in',
     from: 'From', directions: 'Directions',
-    sampleLocation: 'Directions (sample location)',
+    sampleLocation: 'sample location',
     queueWaiting: 'waiting',
     chooseService: 'Choose a service',
     chooseBarber: 'Choose a barber',
@@ -149,6 +149,65 @@ const STRINGS = {
     footerLive: 'Connected to the live backend. Salons, queue and reviews are real.',
     barberQueueLine: '{barber}: now serving {now} · {waiting} waiting · about {mins} min wait',
     bookBar: 'Book',
+    back: '← Back',
+    nearMe: '📍 Near me — use my location',
+    nearMeLocating: 'Finding your location…',
+    nearMeOn: 'Sorted by real distance from you. Location stays in your browser.',
+    nearMeDenied: 'Location permission was denied, so sample distances are shown.',
+    nearMeFailed: 'Could not get your location, so sample distances are shown.',
+    nearMeUnsupported: 'This browser does not support location, so sample distances are shown.',
+    fromYou: 'from you',
+    directionTitle: 'Directions',
+    directionBtn: '🧭 Directions — see the way',
+    liveLocationBtn: '📍 Show my live location',
+    liveLocationOn: 'Live location on — the blue dot moves with you.',
+    locating: 'Finding your location… please allow permission.',
+    geoDenied: 'Location permission was denied. The salon pin is still on the map, and Google Maps directions will still work. You can allow location in your browser settings and try again.',
+    geoTimeout: 'Location is taking too long. The salon pin is still on the map — please try again.',
+    geoUnavailable: 'Your location is not available right now (GPS may be off). The salon pin is still on the map.',
+    geoUnsupported: 'This browser does not support location. The salon pin is still on the map.',
+    retryLocation: 'Try location again',
+    awayLive: '{dist} away · updates as you move',
+    distanceLabel: 'Distance',
+    etaLabel: 'Time to reach',
+    walking: 'Walking',
+    driving: 'Driving',
+    routeSteps: 'Route steps',
+    routeLoading: 'Finding the road route…',
+    routeStraightNote: 'Road route not found — showing straight-line distance instead.',
+    routeFootFallback: 'Walking route not available, so the driving route is shown.',
+    openGoogleMaps: 'Get Directions in Google Maps',
+    expandMap: '⛶ View route map',
+    shrinkMap: '✕ Close big map',
+    privacyNote: 'Your location stays only in your browser — it is never sent to our server.',
+    sampleLocationNote: 'Sample location: the backend is not connected yet, so this pin is an approximate demo location, not the real salon.',
+    mapFailed: 'The map could not load (network issue). You can still open directions in Google Maps below.',
+    noSalonLocation: 'This salon has not shared its map location yet.',
+    arrivedNear: 'You are very close to the salon!',
+    stepDepart: 'Start from your location',
+    stepArrive: 'Arrive at the salon',
+    stepTurnLeft: 'Turn left',
+    stepTurnRight: 'Turn right',
+    stepSlightLeft: 'Keep slightly left',
+    stepSlightRight: 'Keep slightly right',
+    stepSharpLeft: 'Take a sharp left',
+    stepSharpRight: 'Take a sharp right',
+    stepStraight: 'Go straight',
+    stepContinue: 'Continue',
+    stepRoundabout: 'At the roundabout, take exit {n}',
+    stepMerge: 'Merge',
+    stepForkLeft: 'At the fork, keep left',
+    stepForkRight: 'At the fork, keep right',
+    stepOnto: 'onto {road}',
+    stepOnRoad: 'on {road}',
+    minutesShort: '{n} min',
+    hoursMinutes: '{h} h {m} min',
+    useMyLocation: '📍 Use my current location',
+    locationPublicNote: 'Only when you press this button will your current location be captured. It will be shown publicly on your salon page so customers can find you — press it only when you are at the salon.',
+    locationCaptured: 'Location captured: {lat}, {lng}. This will be public on your salon page.',
+    locationSavedAlready: 'Saved salon location: {lat}, {lng} (public on your salon page). Press the button at the salon to update it.',
+    locationCaptureFailed: 'Could not capture location. Please allow permission and try again at the salon.',
+    queueProgress: 'Queue progress',
   },
   hi: {
     tabSalons: 'सैलून', tabBooking: 'मेरा नंबर', tabPanel: 'सैलून पैनल',
@@ -175,7 +234,7 @@ const STRINGS = {
     open: 'खुला है', closed: 'बंद है', closedNow: 'अभी बंद है',
     walkIn: 'कोई इंतज़ार में नहीं — सीधे आ जाओ',
     from: 'शुरू', directions: 'रास्ता देखो',
-    sampleLocation: 'रास्ता देखो (सैंपल लोकेशन)',
+    sampleLocation: 'सैंपल लोकेशन',
     queueWaiting: 'इंतज़ार में',
     chooseService: 'सर्विस चुनो',
     chooseBarber: 'नाई चुनो',
@@ -278,6 +337,65 @@ const STRINGS = {
     footerLive: 'लाइव बैकएंड से जुड़ा है। सैलून, कतार और रिव्यू असली हैं।',
     barberQueueLine: '{barber}: अभी {now} चल रहा · {waiting} इंतज़ार में · लगभग {mins} मिनट लगेंगे',
     bookBar: 'बुक करो',
+    back: '← वापस',
+    nearMe: '📍 मेरी location से पास वाले',
+    nearMeLocating: 'आपकी location ढूँढ रहे हैं…',
+    nearMeOn: 'आपसे असली दूरी के हिसाब से क्रम लगा है। Location सिर्फ़ आपके browser में रहती है।',
+    nearMeDenied: 'Location की अनुमति नहीं मिली, इसलिए सैंपल दूरी दिखाई जा रही है।',
+    nearMeFailed: 'आपकी location नहीं मिली, इसलिए सैंपल दूरी दिखाई जा रही है।',
+    nearMeUnsupported: 'इस browser में location नहीं चलती, इसलिए सैंपल दूरी दिखाई जा रही है।',
+    fromYou: 'आपसे',
+    directionTitle: 'रास्ता',
+    directionBtn: '🧭 रास्ता देखो — Direction',
+    liveLocationBtn: '📍 मेरी live location दिखाओ',
+    liveLocationOn: 'Live location चालू है — नीला बिंदु आपके साथ चलता है।',
+    locating: 'आपकी location ढूँढ रहे हैं… कृपया अनुमति दो।',
+    geoDenied: 'Location की अनुमति नहीं मिली। सैलून का pin फिर भी map पर है, और Google Maps से रास्ता फिर भी खुलेगा। Browser settings में location चालू करके फिर कोशिश करो।',
+    geoTimeout: 'Location मिलने में समय लग रहा है। सैलून का pin map पर है — फिर कोशिश करो।',
+    geoUnavailable: 'अभी आपकी location नहीं मिल रही (GPS बंद हो सकता है)। सैलून का pin map पर है।',
+    geoUnsupported: 'इस browser में location नहीं चलती। सैलून का pin map पर है।',
+    retryLocation: 'फिर location try करो',
+    awayLive: '{dist} दूर · चलते ही update होता है',
+    distanceLabel: 'दूरी',
+    etaLabel: 'पहुँचने का समय',
+    walking: 'पैदल',
+    driving: 'गाड़ी से',
+    routeSteps: 'रास्ते के steps',
+    routeLoading: 'सड़क वाला रास्ता ढूँढ रहे हैं…',
+    routeStraightNote: 'सड़क वाला route नहीं मिला — सीधी दूरी दिखाई गई है।',
+    routeFootFallback: 'पैदल route नहीं मिला, इसलिए गाड़ी वाला route दिखाया है।',
+    openGoogleMaps: 'Google Maps में रास्ता खोलो',
+    expandMap: '⛶ बड़ा route map देखो',
+    shrinkMap: '✕ बड़ा map बंद करो',
+    privacyNote: 'आपकी location सिर्फ़ आपके browser में रहती है — server पर कभी नहीं जाती।',
+    sampleLocationNote: 'सैंपल location: backend अभी जुड़ा नहीं है, इसलिए यह pin अंदाज़न demo location है, असली सैलून नहीं।',
+    mapFailed: 'Map load नहीं हुआ (network की दिक्कत)। नीचे Google Maps में रास्ता फिर भी खोल सकते हो।',
+    noSalonLocation: 'इस सैलून ने अभी अपनी map location नहीं दी है।',
+    arrivedNear: 'आप सैलून के बिल्कुल पास हैं!',
+    stepDepart: 'अपनी location से शुरू करो',
+    stepArrive: 'सैलून पहुँच गए',
+    stepTurnLeft: 'बाएँ मुड़ो',
+    stepTurnRight: 'दाएँ मुड़ो',
+    stepSlightLeft: 'हल्का बाएँ रहो',
+    stepSlightRight: 'हल्का दाएँ रहो',
+    stepSharpLeft: 'तेज़ बाएँ मुड़ो',
+    stepSharpRight: 'तेज़ दाएँ मुड़ो',
+    stepStraight: 'सीधे जाओ',
+    stepContinue: 'आगे बढ़ते रहो',
+    stepRoundabout: 'गोल चक्कर से {n} नंबर निकास लो',
+    stepMerge: 'मुख्य सड़क में मिलो',
+    stepForkLeft: 'दो राहे पर बाएँ रहो',
+    stepForkRight: 'दो राहे पर दाएँ रहो',
+    stepOnto: '{road} पर',
+    stepOnRoad: '{road} पर',
+    minutesShort: '{n} मिनट',
+    hoursMinutes: '{h} घंटा {m} मिनट',
+    useMyLocation: '📍 मेरी current location use करो',
+    locationPublicNote: 'सिर्फ़ यह button दबाने पर आपकी current location ली जाएगी। यह आपके salon page पर सबको दिखेगी ताकि ग्राहक आपको ढूँढ सकें — button तभी दबाओ जब आप सैलून पर हो।',
+    locationCaptured: 'Location मिल गई: {lat}, {lng}। यह आपके salon page पर public होगी।',
+    locationSavedAlready: 'सेव की हुई salon location: {lat}, {lng} (salon page पर public है)। बदलने के लिए सैलून पर जाकर button दबाओ।',
+    locationCaptureFailed: 'Location नहीं मिली। अनुमति देकर सैलून पर फिर कोशिश करो।',
+    queueProgress: 'कतार की प्रगति',
   },
 };
 
@@ -291,11 +409,28 @@ function t(key, vars) {
   return text;
 }
 
+// Hero headline rises word by word. Re-split only when the text changes
+// (language switch), so polling re-renders never restart the animation.
+function splitHeroTitle() {
+  const el = document.querySelector('.hero-title');
+  if (!el) return;
+  const text = t('heroTitle');
+  if (el.dataset.splitText === text) return;
+  el.dataset.splitText = text;
+  el.innerHTML = text.split(' ').map((word, i) =>
+    '<span class="hero-word" style="animation-delay:' + (i * 90) + 'ms">' +
+    esc(word) + '</span>').join(' ');
+}
+
 function applyStaticStrings() {
   document.documentElement.lang = lang === 'hi' ? 'hi' : 'en';
   document.querySelectorAll('[data-i18n]').forEach((el) => {
+    if (el.classList.contains('hero-title')) return; // handled by splitHeroTitle
     el.textContent = t(el.dataset.i18n);
   });
+  splitHeroTitle();
+  const nearMsg = $('near-me-msg');
+  if (nearMsg) nearMsg.textContent = nearMeMessageKey ? t(nearMeMessageKey) : '';
   document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
     el.placeholder = t(el.dataset.i18nPlaceholder);
   });
@@ -307,7 +442,8 @@ function applyStaticStrings() {
 // ---------------------------------------------------------------------------
 // Sample demo data. This is not real salon data — a backend with real
 // salons, real location and live updates is the next step.
-// lat/lng are approximate sample locations, not real salon addresses.
+// lat/lng are approximate sample locations near Aurangabad, Bihar (same
+// sample coordinates as the app and backend), not real salon addresses.
 // ---------------------------------------------------------------------------
 const sampleSalons = [
   {
@@ -315,7 +451,7 @@ const sampleSalons = [
     distanceKm: 0.4, rating: 4.6, reviewCount: 212, phone: '+91 98765 43210',
     isOpen: true, currentNumber: 7, lastToken: 11,
     openTime: '10:00', closeTime: '21:00',
-    lat: 25.5941, lng: 85.1376, photoUrl: '', upiId: 'royallook@upi',
+    lat: 24.7521, lng: 84.3743, photoUrl: '', upiId: 'royallook@upi',
     barbers: ['Ramesh Kumar', 'Imran Khan', 'Sunil Verma'],
     barberQueues: [
       { barber: 'Ramesh Kumar', nowServing: 4, waiting: 2, nextToken: 7 },
@@ -338,7 +474,7 @@ const sampleSalons = [
     distanceKm: 0.8, rating: 4.3, reviewCount: 148, phone: '+91 98765 43211',
     isOpen: true, currentNumber: 3, lastToken: 5,
     openTime: '09:30', closeTime: '21:30',
-    lat: 25.5982, lng: 85.1410, photoUrl: '', upiId: '',
+    lat: 24.7502, lng: 84.3711, photoUrl: '', upiId: '',
     barbers: ['Arjun Singh', 'Mohd. Salim'],
     barberQueues: [],
     services: [
@@ -356,7 +492,7 @@ const sampleSalons = [
     distanceKm: 1.2, rating: 4.1, reviewCount: 96, phone: '+91 98765 43212',
     isOpen: true, currentNumber: 12, lastToken: 12,
     openTime: '09:00', closeTime: '20:00',
-    lat: 25.5905, lng: 85.1298, photoUrl: '', upiId: '',
+    lat: 24.7550, lng: 84.3780, photoUrl: '', upiId: '',
     barbers: ['Prakash Jha', 'Deepak Yadav', 'Anil Sharma'],
     barberQueues: [],
     services: [
@@ -373,7 +509,7 @@ const sampleSalons = [
     distanceKm: 1.6, rating: 4.8, reviewCount: 324, phone: '+91 98765 43213',
     isOpen: false, currentNumber: 0, lastToken: 0,
     openTime: '10:00', closeTime: '20:30',
-    lat: 25.6010, lng: 85.1455, photoUrl: '', upiId: '',
+    lat: 24.7480, lng: 84.3690, photoUrl: '', upiId: '',
     barbers: ['Rajesh Gupta', 'Karan Mehta'],
     barberQueues: [],
     services: [
@@ -391,7 +527,7 @@ const sampleSalons = [
     distanceKm: 2.1, rating: 4.4, reviewCount: 187, phone: '+91 98765 43214',
     isOpen: true, currentNumber: 5, lastToken: 9,
     openTime: '10:00', closeTime: '21:00',
-    lat: 25.5968, lng: 85.1332, photoUrl: '', upiId: '',
+    lat: 24.7530, lng: 84.3800, photoUrl: '', upiId: '',
     barbers: ['Vivek Tiwari', 'Suresh Prasad', 'Rahul Verma'],
     barberQueues: [],
     services: [
@@ -408,7 +544,7 @@ const sampleSalons = [
     distanceKm: 2.8, rating: 3.9, reviewCount: 74, phone: '+91 98765 43215',
     isOpen: false, currentNumber: 0, lastToken: 0,
     openTime: '09:00', closeTime: '19:30',
-    lat: 25.5880, lng: 85.1501, photoUrl: '', upiId: '',
+    lat: 24.7460, lng: 84.3660, photoUrl: '', upiId: '',
     barbers: ['Harish Chandra', 'Nitesh Kumar'],
     barberQueues: [],
     services: [
@@ -435,6 +571,15 @@ let ownerReport = null; // report from backend, when connected
 let currentView = 'salons';
 let notifiedForBookingId = null; // browser Notification sent once per booking
 let listLoading = true;
+// Live location is kept only in this tab's memory — never sent to a server.
+let userLocation = null; // { lat, lng, accuracy }
+let nearMeActive = false;
+let nearMeMessageKey = '';
+let justBooked = false; // token pop + confetti, once, right after booking
+let regLocation = null; // owner-captured salon location (register form)
+let editLocation = null; // owner-captured salon location (edit form)
+const reducedMotion = () =>
+  window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const $ = (id) => document.getElementById(id);
 
@@ -464,6 +609,20 @@ const apiPut = (path, body, token) => apiRequest('PUT', path, body || {}, token)
 
 const liveBackend = () => Boolean(API_BASE_URL && backendConnected);
 
+// A coordinate is valid only as a finite number inside its range.
+// (0, 0) is treated as "not set" by the caller pairing lat+lng.
+function parseCoord(value, limit) {
+  if (value == null || value === '') return null;
+  const num = Number(value);
+  if (!Number.isFinite(num) || Math.abs(num) > limit) return null;
+  return num;
+}
+function salonCoords(salon) {
+  if (!salon || salon.lat == null || salon.lng == null) return null;
+  if (salon.lat === 0 && salon.lng === 0) return null;
+  return { lat: salon.lat, lng: salon.lng };
+}
+
 // The API may use snake_case; normalise a salon object to the shape the
 // site uses. Missing fields fall back to sensible defaults.
 function normaliseSalon(s) {
@@ -480,8 +639,10 @@ function normaliseSalon(s) {
     lastToken: s.last_token != null ? s.last_token : (s.lastToken || 0),
     openTime: s.open_time || s.openTime || '10:00',
     closeTime: s.close_time || s.closeTime || '21:00',
-    lat: s.lat != null ? s.lat : (s.latitude != null ? s.latitude : null),
-    lng: s.lng != null ? s.lng : (s.longitude != null ? s.longitude : null),
+    // Backend may send lat/lng or latitude/longitude, as numbers or strings.
+    lat: parseCoord(s.lat != null ? s.lat : s.latitude, 90),
+    lng: parseCoord(
+      s.lng != null ? s.lng : (s.longitude != null ? s.longitude : s.lon), 180),
     photoUrl: s.photo_url || s.photoUrl || '',
     upiId: s.upi_id || s.upiId || '',
     barbers: (s.barbers || []).map((b) => typeof b === 'string' ? b : b.name),
@@ -588,8 +749,89 @@ function hoursText(salon) {
 }
 
 function mapsUrl(salon) {
-  if (salon.lat == null || salon.lng == null) return null;
-  return 'https://www.google.com/maps?q=' + salon.lat + ',' + salon.lng;
+  const dest = salonCoords(salon);
+  if (!dest) return null;
+  return googleDirectionsUrl(dest, userLocation);
+}
+
+// Google Maps directions deep link. Origin only when we really have it.
+function googleDirectionsUrl(dest, origin) {
+  let url = 'https://www.google.com/maps/dir/?api=1';
+  if (origin) url += '&origin=' + origin.lat + ',' + origin.lng;
+  url += '&destination=' + dest.lat + ',' + dest.lng + '&travelmode=driving';
+  return url;
+}
+
+// Great-circle distance in km between two {lat,lng} points.
+function haversineKm(a, b) {
+  const R = 6371;
+  const toRad = (deg) => deg * Math.PI / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) *
+    Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+// Real GPS distance when the user asked for "near me", else sample distance.
+function displayDistanceKm(salon) {
+  const coords = salonCoords(salon);
+  if (nearMeActive && userLocation && coords) {
+    return haversineKm(userLocation, coords);
+  }
+  return salon.distanceKm;
+}
+function distanceText(salon) {
+  return displayDistanceKm(salon).toFixed(1) + ' km' +
+    (nearMeActive && userLocation && salonCoords(salon)
+      ? ' ' + t('fromYou') : '');
+}
+function formatDistanceKm(km) {
+  if (km < 1) return Math.max(10, Math.round(km * 1000 / 10) * 10) + ' m';
+  return km.toFixed(1) + ' km';
+}
+function formatEtaMinutes(mins) {
+  const total = Math.max(1, Math.round(mins));
+  if (total < 60) return t('minutesShort', { n: total });
+  return t('hoursMinutes', { h: Math.floor(total / 60), m: total % 60 });
+}
+
+// Animated queue progress bar (transform only). Fill starts at scaleX(0)
+// and is eased to its value on the next frame by animateProgressBars().
+function progressBarHtml(fraction) {
+  const pct = Math.max(0, Math.min(1, fraction || 0));
+  return '<div class="queue-progress" role="progressbar" aria-label="' +
+    t('queueProgress') + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
+    Math.round(pct * 100) + '"><span class="queue-progress-fill" data-progress="' +
+    pct + '"></span></div>';
+}
+function queueFraction(salon) {
+  if (!salon.isOpen || !salon.lastToken) return 0;
+  return salon.currentNumber / salon.lastToken;
+}
+function animateProgressBars(root) {
+  (root || document).querySelectorAll('.queue-progress-fill').forEach((fill) => {
+    const target = 'scaleX(' + fill.dataset.progress + ')';
+    if (reducedMotion()) { fill.style.transform = target; return; }
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      fill.style.transform = target;
+    }));
+  });
+}
+
+// Count a number up/down to its new value (hero queue numbers).
+function animateCount(el, from, to) {
+  if (!el || reducedMotion() || from === to) { if (el) el.textContent = to; return; }
+  const start = performance.now();
+  const duration = 650;
+  const tick = (now) => {
+    const p = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = Math.round(from + (to - from) * eased);
+    if (p < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }
 
 // Deterministic premium cover gradient per salon (no fake photo URLs).
@@ -641,14 +883,22 @@ function waLink(phone, message) {
 }
 
 function showView(name) {
+  if (currentView === 'direction' && name !== 'direction') teardownDirection();
   currentView = name;
-  for (const view of ['salons', 'detail', 'booking', 'panel', 'register']) {
+  for (const view of ['salons', 'detail', 'direction', 'booking', 'panel', 'register']) {
     $('view-' + view).hidden = view !== name;
   }
   document.querySelectorAll('.tab').forEach((tab) => {
-    tab.classList.toggle('active', tab.dataset.view === name);
+    const activeFor = name === 'detail' || name === 'direction' ? 'salons' : name;
+    tab.classList.toggle('active', tab.dataset.view === activeFor);
   });
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  const section = $('view-' + name);
+  if (section && !reducedMotion()) {
+    section.classList.remove('view-enter');
+    void section.offsetWidth; // restart the fade-slide
+    section.classList.add('view-enter');
+  }
+  window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
 }
 
 // Keep typed form values across re-renders (live polling, language switch).
@@ -677,27 +927,52 @@ function userIsTyping() {
 // ---------------------------------------------------------------------------
 // Hero live-queue glass card + salon list
 // ---------------------------------------------------------------------------
+let heroSignature = '';
+let heroPrevNumbers = null;
 function renderHeroQueue() {
   const el = $('hero-queue');
   if (!el) return;
   const open = salons.filter((s) => s.isOpen && !queueEmpty(s))
-    .sort((a, b) => a.distanceKm - b.distanceKm);
+    .sort((a, b) => displayDistanceKm(a) - displayDistanceKm(b));
   const salon = open[0] || salons.find((s) => s.isOpen) || salons[0];
-  if (!salon) { el.innerHTML = ''; return; }
+  if (!salon) { el.innerHTML = ''; heroSignature = ''; return; }
+  const numbers = [
+    queueEmpty(salon) ? null : salon.currentNumber,
+    waiting(salon),
+    salon.isOpen ? salon.lastToken + 1 : null,
+  ];
+  const signature = [salon.id, lang, distanceText(salon), hoursText(salon),
+    numbers.join(','), queueFraction(salon).toFixed(3)].join('|');
+  if (signature === heroSignature) return; // polling: nothing changed
+  const prev = heroPrevNumbers;
+  heroSignature = signature;
+  heroPrevNumbers = numbers;
   el.innerHTML =
     '<div class="hq-label"><span class="live-dot"></span>' + t('liveNow') + '</div>' +
     '<div class="hq-salon">' + esc(salon.name) + '</div>' +
-    '<div class="hq-area">' + esc(salon.area) + ' · ' + salon.distanceKm.toFixed(1) +
-      ' km · ' + hoursText(salon) + '</div>' +
+    '<div class="hq-area">' + esc(salon.area) + ' · ' + distanceText(salon) +
+      ' · ' + hoursText(salon) + '</div>' +
     '<div class="hq-numbers">' +
-      '<div><div class="value gold">' + (queueEmpty(salon) ? '—' : salon.currentNumber) +
+      '<div><div class="value gold" data-hq="0">' + (numbers[0] == null ? '—' : numbers[0]) +
         '</div><div class="label">' + t('nowServing') + '</div></div>' +
-      '<div><div class="value">' + waiting(salon) +
+      '<div><div class="value" data-hq="1">' + numbers[1] +
         '</div><div class="label">' + t('waiting') + '</div></div>' +
-      '<div><div class="value">' + (salon.isOpen ? salon.lastToken + 1 : '—') +
+      '<div><div class="value" data-hq="2">' + (numbers[2] == null ? '—' : numbers[2]) +
         '</div><div class="label">' + t('nextToken') + '</div></div>' +
     '</div>' +
+    progressBarHtml(queueFraction(salon)) +
     '<p class="hq-note">' + t('heroQueueNote') + '</p>';
+  animateProgressBars(el);
+  // When a queue number changes, count to the new value with a soft pop.
+  if (prev) {
+    numbers.forEach((value, i) => {
+      if (value == null || prev[i] == null || value === prev[i]) return;
+      const cell = el.querySelector('[data-hq="' + i + '"]');
+      if (!cell) return;
+      cell.classList.add('count-pop');
+      animateCount(cell, prev[i], value);
+    });
+  }
 }
 
 function queueLineHtml(salon) {
@@ -729,12 +1004,35 @@ function skeletonHtml() {
   return cards;
 }
 
+let listSignature = '';
+let cardObserver = null;
+function revealCards(root) {
+  const cards = root.querySelectorAll('.salon-card');
+  if (reducedMotion() || !('IntersectionObserver' in window)) {
+    cards.forEach((card) => card.classList.add('in'));
+    return;
+  }
+  if (cardObserver) cardObserver.disconnect();
+  cardObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('in');
+        cardObserver.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.12, rootMargin: '0px 0px -30px 0px' });
+  cards.forEach((card) => cardObserver.observe(card));
+}
+
 function renderList() {
   renderHeroQueue();
   const listEl = $('salon-list');
   if (listLoading) {
-    $('empty-list').hidden = true;
-    listEl.innerHTML = skeletonHtml();
+    if (listSignature !== 'loading') {
+      listSignature = 'loading';
+      $('empty-list').hidden = true;
+      listEl.innerHTML = skeletonHtml();
+    }
     return;
   }
   const query = $('search').value.trim().toLowerCase();
@@ -747,24 +1045,35 @@ function renderList() {
         salon.area.toLowerCase().includes(query) ||
         salon.services.some((s) => s.name.toLowerCase().includes(query));
     })
-    .sort((a, b) => a.distanceKm - b.distanceKm);
+    .sort((a, b) => displayDistanceKm(a) - displayDistanceKm(b));
+
+  // Skip the rebuild when nothing visible changed, so scroll-reveal and
+  // hover states survive the 5-second live polling.
+  const signature = [lang, query, openOnly, nearMeActive,
+    userLocation ? userLocation.lat.toFixed(4) + ',' + userLocation.lng.toFixed(4) : '',
+    list.map((s) => [s.id, s.isOpen, s.currentNumber, s.lastToken,
+      distanceText(s)].join(':')).join('|')].join('#');
+  if (signature === listSignature) return;
+  listSignature = signature;
 
   $('empty-list').hidden = list.length > 0;
-  listEl.innerHTML = list.map((salon) => {
+  listEl.innerHTML = list.map((salon, index) => {
     const cheapest = salon.services.length
       ? Math.min(...salon.services.map((s) => s.price)) : 0;
-    const directions = mapsUrl(salon);
-    return '<article class="card salon-card" tabindex="0" data-salon="' + esc(salon.id) + '">' +
+    const hasCoords = Boolean(salonCoords(salon));
+    return '<article class="card salon-card reveal" tabindex="0" data-salon="' +
+      esc(salon.id) + '" style="transition-delay:' + ((index % 6) * 70) + 'ms">' +
       coverHtml(salon) +
       '<div class="card-body">' +
         '<h2>' + esc(salon.name) + '</h2>' +
         '<div class="row"><span class="meta">' + esc(salon.area) + ' · ' +
-          salon.distanceKm.toFixed(1) + ' km</span>' +
+          distanceText(salon) + '</span>' +
           '<span class="price">' + t('from') + ' &#8377;' + cheapest + '</span></div>' +
         '<div class="row"><span class="meta">' + esc(salon.phone) + ' · ' +
           hoursText(salon) + '</span>' +
-          (directions
-            ? '<a class="directions" href="' + directions + '" target="_blank" rel="noopener">' + t('directions') + '</a>'
+          (hasCoords
+            ? '<button class="directions" type="button" data-direction="' +
+              esc(salon.id) + '">' + t('directions') + ' →</button>'
             : '') +
         '</div>' +
         queueLineHtml(salon) +
@@ -773,13 +1082,19 @@ function renderList() {
 
   document.querySelectorAll('[data-salon]').forEach((el) => {
     el.addEventListener('click', (event) => {
-      if (event.target.closest('a')) return;
+      if (event.target.closest('a, button')) return;
       openDetail(el.dataset.salon);
     });
     el.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') openDetail(el.dataset.salon);
+      if (event.key === 'Enter' && !event.target.closest('button')) {
+        openDetail(el.dataset.salon);
+      }
     });
   });
+  listEl.querySelectorAll('[data-direction]').forEach((btn) => {
+    btn.addEventListener('click', () => openDirection(btn.dataset.direction, 'salons'));
+  });
+  revealCards(listEl);
 }
 
 function statsHtml(nowServing, waitingCount, nextToken, thirdLabel) {
@@ -801,6 +1116,9 @@ function detailStatsHtml(salon) {
       salon.services[0];
     const mins = service ? (bq.waiting + 1) * service.minutes : 0;
     return statsHtml(bq.nowServing || '—', bq.waiting, bq.nextToken || '—') +
+      '<div class="detail-progress">' +
+      progressBarHtml(bq.nextToken > 1 ? bq.nowServing / (bq.nextToken - 1) : 0) +
+      '</div>' +
       '<p class="barber-queue-note"><strong>' +
       t('barberQueueLine', {
         barber: esc(bq.barber), now: bq.nowServing,
@@ -810,7 +1128,8 @@ function detailStatsHtml(salon) {
   return statsHtml(
     queueEmpty(salon) ? '—' : salon.currentNumber,
     waiting(salon),
-    salon.isOpen ? salon.lastToken + 1 : '—');
+    salon.isOpen ? salon.lastToken + 1 : '—') +
+    '<div class="detail-progress">' + progressBarHtml(queueFraction(salon)) + '</div>';
 }
 
 // ---------------------------------------------------------------------------
@@ -823,7 +1142,7 @@ function openDetail(id) {
   selectedServiceName = salon.services[0] ? salon.services[0].name : '';
   selectedBarber = salon.barbers[0] || '';
   reviewStars = 0;
-  renderDetail();
+  renderDetail(true);
   showView('detail');
   loadReviews(id);
 }
@@ -847,11 +1166,18 @@ async function loadReviews(salonId) {
   }
 }
 
-function renderDetail() {
+let detailSignature = '';
+function renderDetail(force) {
   const salon = salonById(selectedSalonId);
   if (!salon) return;
+  const signature = [salon.id, lang, backendConnected, selectedServiceName,
+    selectedBarber, salon.isOpen, salon.currentNumber, salon.lastToken,
+    distanceText(salon), (salon.reviews || []).length,
+    JSON.stringify(salon.barberQueues || [])].join('|');
+  if (!force && signature === detailSignature) return;
+  detailSignature = signature;
   const keep = captureFormValues($('detail'));
-  const directions = mapsUrl(salon);
+  const hasCoords = Boolean(salonCoords(salon));
   const service = salon.services.find((s) => s.name === selectedServiceName) ||
     salon.services[0];
 
@@ -862,14 +1188,16 @@ function renderDetail() {
         : '<span class="initial" aria-hidden="true">' + esc(salon.name.charAt(0)) + '</span>') +
       '<div class="detail-cover-text">' + badge(salon) + ' ' + ratingBadge(salon) +
         '<h1>' + esc(salon.name) + '</h1>' +
-        '<div class="meta">' + esc(salon.area) + ' · ' + salon.distanceKm.toFixed(1) +
-          ' km · ' + hoursText(salon) + '<br>' +
+        '<div class="meta">' + esc(salon.area) + ' · ' + distanceText(salon) +
+          ' · ' + hoursText(salon) + '<br>' +
           '<a href="tel:' + esc(salon.phone.replace(/ /g, '')) + '">' + esc(salon.phone) + '</a>' +
-          (directions
-            ? ' · <a href="' + directions + '" target="_blank" rel="noopener">' +
-              (backendConnected ? t('directions') : t('sampleLocation')) + '</a>'
-            : '') +
         '</div></div></div>' +
+    (hasCoords
+      ? '<button id="detail-direction" class="direction-cta" type="button">' +
+        t('directionBtn') +
+        (backendConnected ? '' : ' <span class="cta-sub">(' + t('sampleLocation') + ')</span>') +
+        '</button>'
+      : '') +
     '<div class="detail-grid">' +
       '<div class="detail-main">' +
         detailStatsHtml(salon) +
@@ -931,6 +1259,11 @@ function renderDetail() {
       renderDetail();
     });
   });
+  const directionBtn = $('detail-direction');
+  if (directionBtn) {
+    directionBtn.addEventListener('click', () => openDirection(salon.id, 'detail'));
+  }
+  animateProgressBars($('detail'));
   const bookBtn = $('book');
   if (bookBtn) bookBtn.addEventListener('click', book);
   const stickyBtn = $('sticky-book');
@@ -1027,9 +1360,12 @@ async function book() {
   ratingGiven = false;
   reviewStars = 0;
   notifiedForBookingId = null;
+  justBooked = true;
   askNotificationPermission();
   renderAll();
   showView('booking');
+  launchConfetti();
+  justBooked = false;
   if (liveBackend()) loadSalons().then(renderAll);
 }
 
@@ -1098,9 +1434,36 @@ function maybeNotify(salon) {
   } catch (err) { /* ignore */ }
 }
 
-function renderBooking() {
+// Small hand-made gold confetti burst on booking success (no library).
+function launchConfetti() {
+  if (reducedMotion()) return;
+  const host = $('booking');
+  if (!host) return;
+  const layer = document.createElement('div');
+  layer.className = 'confetti-layer';
+  layer.setAttribute('aria-hidden', 'true');
+  const colors = ['#d9a84e', '#b07a3f', '#f0d9a8', '#fff3d6', '#8f5f2c'];
+  for (let i = 0; i < 42; i++) {
+    const piece = document.createElement('span');
+    piece.className = 'confetti-piece' + (i % 3 === 0 ? ' round' : '');
+    piece.style.left = (4 + Math.random() * 92) + '%';
+    piece.style.background = colors[i % colors.length];
+    piece.style.animationDelay = (Math.random() * 0.35) + 's';
+    piece.style.setProperty('--drift', (Math.random() * 140 - 70) + 'px');
+    piece.style.setProperty('--spin', (360 + Math.random() * 540) + 'deg');
+    layer.appendChild(piece);
+  }
+  host.appendChild(layer);
+  setTimeout(() => layer.remove(), 2800);
+}
+
+let bookingSignature = '';
+function renderBooking(force) {
   const el = $('booking');
   if (!booking) {
+    const sig = 'none|' + lang;
+    if (!force && sig === bookingSignature) return;
+    bookingSignature = sig;
     el.innerHTML = '<div class="empty"><p class="empty-title">' + t('noBookingYet') +
       '</p><p class="empty-sub">' + t('noBookingSub') + '</p></div>';
     return;
@@ -1112,6 +1475,10 @@ function renderBooking() {
   const done = isDone();
   const ahead = peopleAhead();
   const queue = bookingQueue(salon);
+  const signature = [booking.id, booking.status, lang, ahead, queue.nowServing,
+    done, ratingGiven, reviewStars, backendConnected].join('|');
+  if (!force && !justBooked && signature === bookingSignature) return;
+  bookingSignature = signature;
 
   let status;
   if (cancelled) status = t('statusCancelled');
@@ -1161,7 +1528,8 @@ function renderBooking() {
             : t('alertBody', { n: ahead, salon: esc(salon.name) })) + '</p>' +
         '</div></div>'
       : '') +
-    '<div class="token-card">' +
+    '<div class="token-card' + (justBooked ? ' pop' : '') + '">' +
+      (justBooked ? '<span class="token-shine" aria-hidden="true"></span>' : '') +
       '<div class="salon">' + esc(salon.name) + '</div>' +
       '<div class="service-name">' + esc(booking.serviceName) +
         (booking.barber ? ' · ' + esc(booking.barber) : '') + '</div>' +
@@ -1170,7 +1538,17 @@ function renderBooking() {
       '<div class="token">' + booking.token + '</div>' +
       '<div class="status">' + status + '</div>' +
     '</div>' +
+    (!cancelled && salonCoords(salon)
+      ? '<button id="booking-direction" class="direction-cta" type="button">' +
+        t('directionBtn') +
+        (backendConnected ? '' : ' <span class="cta-sub">(' + t('sampleLocation') + ')</span>') +
+        '</button>'
+      : '') +
     '<div class="card info">' +
+      (!cancelled && !done && booking.token
+        ? '<div class="booking-progress">' +
+          progressBarHtml(queue.nowServing / booking.token) + '</div>'
+        : '') +
       '<div class="row"><span class="label">' + t('nowServing') +
         (booking.barber && barberQueue(salon, booking.barber)
           ? ' (' + esc(booking.barber) + ')' : '') + '</span>' +
@@ -1209,6 +1587,12 @@ function renderBooking() {
   });
   const submitBtn = $('submit-review');
   if (submitBtn) submitBtn.addEventListener('click', submitReview);
+  const bookingDirectionBtn = $('booking-direction');
+  if (bookingDirectionBtn) {
+    bookingDirectionBtn.addEventListener('click',
+      () => openDirection(salon.id, 'booking'));
+  }
+  animateProgressBars(el);
   $('cancel').addEventListener('click', cancelBooking);
 }
 
@@ -1395,6 +1779,18 @@ function renderPanel() {
         '<label>' + t('upiId') +
           '<input id="edit-upi" type="text" value="' + esc(salon.upiId) +
           '" placeholder="' + t('upiIdPh') + '"></label>' +
+        '<div class="geo-capture">' +
+          '<button id="edit-geo" class="geo-btn" type="button">' + t('useMyLocation') + '</button>' +
+          '<p class="geo-note">' + t('locationPublicNote') + '</p>' +
+          '<p id="edit-geo-status" class="geo-status" role="status">' +
+            (editLocation
+              ? t('locationCaptured', {
+                  lat: editLocation.lat.toFixed(5), lng: editLocation.lng.toFixed(5) })
+              : salonCoords(salon)
+                ? t('locationSavedAlready', {
+                    lat: salon.lat.toFixed(5), lng: salon.lng.toFixed(5) })
+                : '') + '</p>' +
+        '</div>' +
         '<label>' + t('services') + '</label>' +
         '<div class="form" id="edit-services">' +
           serviceRowsHtml(editServices, 'edit-svc') + '</div>' +
@@ -1409,6 +1805,7 @@ function renderPanel() {
 
   $('logout').addEventListener('click', () => {
     owner = null;
+    editLocation = null;
     panelBookings = [];
     ownerReport = null;
     editServiceCount = 0;
@@ -1424,6 +1821,19 @@ function renderPanel() {
   });
   document.querySelectorAll('[data-noshow]').forEach((btn) => {
     btn.addEventListener('click', () => ownerNoShow(salon, btn.dataset.noshow));
+  });
+  $('edit-geo').addEventListener('click', () => {
+    captureSalonLocation((coords) => {
+      editLocation = coords;
+      const status = $('edit-geo-status');
+      if (status) {
+        status.textContent = t('locationCaptured', {
+          lat: coords.lat.toFixed(5), lng: coords.lng.toFixed(5) });
+      }
+    }, () => {
+      const status = $('edit-geo-status');
+      if (status) status.textContent = t('locationCaptureFailed');
+    });
   });
   $('edit-add-service').addEventListener('click', () => {
     editServiceCount += 1;
@@ -1605,6 +2015,9 @@ async function saveSalonEdit(salon) {
     is_open: $('edit-is-open').checked,
     upi_id: $('edit-upi').value.trim(),
     services,
+    // Only sent when the owner pressed "use my current location".
+    ...(editLocation
+      ? { latitude: editLocation.lat, longitude: editLocation.lng } : {}),
   };
   const btn = $('edit-save');
   btn.disabled = true;
@@ -1628,7 +2041,9 @@ async function saveSalonEdit(salon) {
     salon.isOpen = payload.is_open;
     salon.upiId = payload.upi_id;
     salon.services = services;
+    if (editLocation) { salon.lat = editLocation.lat; salon.lng = editLocation.lng; }
   }
+  editLocation = null;
   editServiceCount = 0;
   renderAll();
   const saved = $('edit-saved');
@@ -1797,6 +2212,15 @@ function renderRegister() {
           '<input id="reg-pass" type="password" placeholder="' + t('regPasswordPh') +
           '" autocomplete="new-password"></label>' +
       '</div>' +
+      '<div class="geo-capture">' +
+        '<button id="reg-geo" class="geo-btn" type="button">' + t('useMyLocation') + '</button>' +
+        '<p class="geo-note">' + t('locationPublicNote') + '</p>' +
+        '<p id="reg-geo-status" class="geo-status" role="status">' +
+          (regLocation
+            ? t('locationCaptured', {
+                lat: regLocation.lat.toFixed(5), lng: regLocation.lng.toFixed(5) })
+            : '') + '</p>' +
+      '</div>' +
       '<div class="form-grid-2">' +
         '<label>' + t('openingTime') +
           '<input id="reg-open" type="time" value="10:00"></label>' +
@@ -1816,6 +2240,19 @@ function renderRegister() {
       '<button id="reg-submit" class="primary" type="button">' + t('regSubmit') + '</button>' +
     '</div>';
   restoreFormValues(keep);
+  $('reg-geo').addEventListener('click', () => {
+    captureSalonLocation((coords) => {
+      regLocation = coords;
+      const status = $('reg-geo-status');
+      if (status) {
+        status.textContent = t('locationCaptured', {
+          lat: coords.lat.toFixed(5), lng: coords.lng.toFixed(5) });
+      }
+    }, () => {
+      const status = $('reg-geo-status');
+      if (status) status.textContent = t('locationCaptureFailed');
+    });
+  });
   $('reg-add-service').addEventListener('click', () => {
     regServiceCount += 1;
     renderRegister();
@@ -1861,6 +2298,9 @@ async function submitRegister() {
       services,
       barbers,
       upi_id: $('reg-upi').value.trim(),
+      // Only sent when the owner pressed "use my current location".
+      ...(regLocation
+        ? { latitude: regLocation.lat, longitude: regLocation.lng } : {}),
     });
     const salonId = data.salon_id || data.salonId ||
       (data.salon && data.salon.id) || data.id;
@@ -1882,6 +2322,510 @@ async function submitRegister() {
     btn.textContent = t('regSubmit');
     showError('reg-error', t('errRegFailed'));
   }
+}
+
+// ---------------------------------------------------------------------------
+// Directions: Leaflet + OpenStreetMap map, live user dot, OSRM road route.
+// The user's location is used only inside this browser tab — it is never
+// sent to our server. (Route lookup sends the two points to the public
+// OSRM router; Google Maps opens only when the user taps that button.)
+// ---------------------------------------------------------------------------
+const dirState = {
+  salonId: null, returnView: 'salons', map: null,
+  salonMarker: null, userMarker: null, routeCasing: null, routeLine: null,
+  watchId: null, mode: 'foot', route: null, routeNoteKey: '',
+  statusKey: '', errorKey: '', lastRouteAt: 0, lastRouteFrom: null,
+  routeBusy: false, fitted: false, expanded: false, liveOn: false,
+  routeLang: '',
+};
+
+function geoErrorKey(err) {
+  if (!err) return 'geoUnavailable';
+  if (err.code === 1) return 'geoDenied'; // PERMISSION_DENIED
+  if (err.code === 3) return 'geoTimeout'; // TIMEOUT
+  return 'geoUnavailable'; // POSITION_UNAVAILABLE
+}
+
+// Owner salon-location capture: runs only from the owner's button press.
+function captureSalonLocation(onOk, onErr) {
+  if (!navigator.geolocation) { onErr(); return; }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => onOk({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+    () => onErr(),
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+}
+
+function openDirection(salonId, returnView) {
+  const salon = salonById(salonId);
+  if (!salon) return;
+  if (String(dirState.salonId) !== String(salonId)) {
+    teardownDirection();
+    dirState.salonId = salonId;
+    dirState.route = null;
+    dirState.routeNoteKey = '';
+    dirState.statusKey = '';
+    dirState.errorKey = '';
+    dirState.fitted = false;
+  }
+  dirState.returnView = returnView || 'salons';
+  renderDirection();
+  showView('direction');
+  // Leaflet needs the container visible to size itself correctly.
+  if (dirState.map) setTimeout(() => dirState.map.invalidateSize(), 60);
+  // Location already granted earlier this session (near-me / directions):
+  // resume the live dot without asking again.
+  if (userLocation && !dirState.liveOn) startLiveLocation();
+}
+
+function teardownDirection() {
+  stopLiveLocation();
+  if (dirState.map) { dirState.map.remove(); dirState.map = null; }
+  dirState.salonMarker = null;
+  dirState.userMarker = null;
+  dirState.routeCasing = null;
+  dirState.routeLine = null;
+  dirState.expanded = false;
+  dirState.liveOn = false;
+  document.body.classList.remove('map-expanded');
+}
+
+function salonPinIcon() {
+  return L.divIcon({
+    className: 'pin-wrap',
+    html: '<div class="salon-pin"><svg viewBox="0 0 24 24" width="17" height="17" ' +
+      'fill="none" stroke="#fff7e8" stroke-width="2.2" stroke-linecap="round">' +
+      '<circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle>' +
+      '<line x1="20" y1="4" x2="8.12" y2="15.88"></line>' +
+      '<line x1="14.47" y1="14.48" x2="20" y2="20"></line>' +
+      '<line x1="8.12" y1="8.12" x2="12" y2="12"></line></svg></div>',
+    iconSize: [42, 50], iconAnchor: [21, 48], popupAnchor: [0, -46],
+  });
+}
+function userDotIcon() {
+  return L.divIcon({
+    className: 'pin-wrap',
+    html: '<div class="user-dot-wrap"><span class="user-halo"></span>' +
+      '<span class="user-dot"></span></div>',
+    iconSize: [40, 40], iconAnchor: [20, 20],
+  });
+}
+
+function renderDirection() {
+  const salon = salonById(dirState.salonId);
+  const el = $('direction');
+  if (!salon || !el) return;
+  const coords = salonCoords(salon);
+  const leafletReady = typeof L !== 'undefined';
+  if (dirState.map) { dirState.map.remove(); dirState.map = null; }
+  dirState.salonMarker = null;
+  dirState.userMarker = null;
+  dirState.routeCasing = null;
+  dirState.routeLine = null;
+
+  el.innerHTML =
+    '<div class="direction-head">' +
+      '<div><p class="hero-kicker" style="margin-bottom:6px">' + t('directionTitle') + '</p>' +
+      '<h1>' + esc(salon.name) + '</h1>' +
+      '<p class="direction-meta">' + esc(salon.area) + ' · ' + distanceText(salon) +
+        ' · ' + hoursText(salon) + ' · ' +
+        (salon.isOpen
+          ? t('nowServing') + ' ' + (queueEmpty(salon) ? '—' : salon.currentNumber) +
+            ' · ' + waiting(salon) + ' ' + t('queueWaiting')
+          : t('closedNow')) + '</p></div>' +
+      badge(salon) +
+    '</div>' +
+    '<div class="directions-card">' +
+      '<div class="dir-mode-row" role="group" aria-label="' + t('directionTitle') + '">' +
+        '<button type="button" class="dir-mode' + (dirState.mode === 'foot' ? ' active' : '') +
+          '" data-dir-mode="foot">🚶 ' + t('walking') + '</button>' +
+        '<button type="button" class="dir-mode' + (dirState.mode === 'driving' ? ' active' : '') +
+          '" data-dir-mode="driving">🚗 ' + t('driving') + '</button>' +
+      '</div>' +
+      (coords
+        ? '<div id="dir-map-wrap" class="dir-map-wrap' +
+            (dirState.expanded ? ' expanded' : '') + '">' +
+            (leafletReady
+              ? '<div id="dir-map" class="dir-map"></div>' +
+                '<button type="button" id="dir-expand" class="dir-expand">' +
+                (dirState.expanded ? t('shrinkMap') : t('expandMap')) + '</button>'
+              : '<div class="dir-map dir-map-failed"><p>' + t('mapFailed') + '</p></div>') +
+            '<div id="dir-away" class="dir-away" hidden></div>' +
+          '</div>'
+        : '<p class="info-note">' + t('noSalonLocation') + '</p>') +
+      '<div class="dir-summary">' +
+        '<div><div class="dir-summary-value" id="dir-distance">—</div>' +
+          '<div class="dir-summary-label">' + t('distanceLabel') + '</div></div>' +
+        '<div><div class="dir-summary-value" id="dir-eta">—</div>' +
+          '<div class="dir-summary-label">' + t('etaLabel') + '</div></div>' +
+      '</div>' +
+      '<p id="dir-status" class="dir-status" role="status"></p>' +
+      '<p id="dir-error" class="error dir-error" role="alert" hidden></p>' +
+      '<p id="dir-route-note" class="dir-route-note" hidden></p>' +
+      '<div class="dir-actions">' +
+        '<button id="dir-live-btn" class="primary dir-live-btn" type="button">' +
+          (dirState.errorKey ? t('retryLocation') : t('liveLocationBtn')) + '</button>' +
+        (coords
+          ? '<a id="dir-google" class="dir-google-btn" target="_blank" rel="noopener" href="' +
+            googleDirectionsUrl(coords, userLocation) + '">' + t('openGoogleMaps') + '</a>'
+          : '') +
+      '</div>' +
+      '<div id="dir-steps"></div>' +
+      '<p class="dir-privacy">🔒 ' + t('privacyNote') + '</p>' +
+      (backendConnected ? '' : '<p class="dir-sample-note">' + t('sampleLocationNote') + '</p>') +
+    '</div>';
+
+  el.querySelectorAll('[data-dir-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (dirState.mode === btn.dataset.dirMode) return;
+      dirState.mode = btn.dataset.dirMode;
+      dirState.route = null;
+      dirState.routeNoteKey = '';
+      renderDirection();
+      if (dirState.map) setTimeout(() => dirState.map.invalidateSize(), 60);
+      if (userLocation) fetchRoute();
+    });
+  });
+  const expandBtn = $('dir-expand');
+  if (expandBtn) expandBtn.addEventListener('click', toggleMapExpand);
+  const liveBtn = $('dir-live-btn');
+  if (liveBtn) liveBtn.addEventListener('click', () => {
+    stopLiveLocation();
+    startLiveLocation();
+  });
+
+  if (coords && leafletReady) {
+    dirState.map = L.map('dir-map', { zoomControl: true })
+      .setView([coords.lat, coords.lng], 15);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" ' +
+        'target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+    }).addTo(dirState.map);
+    dirState.salonMarker = L.marker([coords.lat, coords.lng], { icon: salonPinIcon() })
+      .addTo(dirState.map)
+      .bindPopup('<strong>' + esc(salon.name) + '</strong><br>' + esc(salon.area));
+    if (userLocation) {
+      updateUserMarker();
+      fitBoth(); // fresh map: always frame both pins
+      dirState.fitted = true;
+    }
+    if (dirState.route) drawRouteLine();
+  }
+  updateDirectionTexts();
+}
+
+function toggleMapExpand() {
+  dirState.expanded = !dirState.expanded;
+  const wrap = $('dir-map-wrap');
+  if (wrap) wrap.classList.toggle('expanded', dirState.expanded);
+  document.body.classList.toggle('map-expanded', dirState.expanded);
+  const btn = $('dir-expand');
+  if (btn) btn.textContent = dirState.expanded ? t('shrinkMap') : t('expandMap');
+  if (dirState.map) {
+    setTimeout(() => dirState.map.invalidateSize(), 80);
+    setTimeout(() => dirState.map.invalidateSize(), 380);
+  }
+}
+
+function startLiveLocation() {
+  if (!navigator.geolocation) {
+    dirState.errorKey = 'geoUnsupported';
+    dirState.statusKey = '';
+    updateDirectionTexts();
+    return;
+  }
+  dirState.errorKey = '';
+  dirState.statusKey = userLocation ? 'liveLocationOn' : 'locating';
+  updateDirectionTexts();
+  dirState.watchId = navigator.geolocation.watchPosition(
+    onDirectionPosition, onDirectionError,
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
+}
+function stopLiveLocation() {
+  if (dirState.watchId != null && navigator.geolocation) {
+    navigator.geolocation.clearWatch(dirState.watchId);
+  }
+  dirState.watchId = null;
+}
+
+function onDirectionPosition(pos) {
+  userLocation = {
+    lat: pos.coords.latitude, lng: pos.coords.longitude,
+    accuracy: pos.coords.accuracy,
+  };
+  dirState.liveOn = true;
+  dirState.errorKey = '';
+  const salon = salonById(dirState.salonId);
+  const coords = salonCoords(salon);
+  const straightKm = coords ? haversineKm(userLocation, coords) : null;
+  dirState.statusKey = straightKm != null && straightKm < 0.05
+    ? 'arrivedNear' : 'liveLocationOn';
+  if (currentView !== 'direction') return;
+  updateUserMarker();
+  if (!dirState.fitted) { fitBoth(); dirState.fitted = true; }
+  updateDirectionTexts();
+  // Re-route only when the user moved 80 m+ or 30 s passed — not on
+  // every GPS tick.
+  const movedKm = dirState.lastRouteFrom
+    ? haversineKm(dirState.lastRouteFrom, userLocation) : Infinity;
+  const staleMs = Date.now() - dirState.lastRouteAt;
+  if (!dirState.routeBusy &&
+      (!dirState.route || dirState.routeLang !== lang ||
+        movedKm >= 0.08 || staleMs >= 30000)) {
+    fetchRoute();
+  }
+}
+
+function onDirectionError(err) {
+  dirState.errorKey = geoErrorKey(err);
+  dirState.statusKey = '';
+  if (currentView === 'direction') updateDirectionTexts();
+}
+
+function updateUserMarker() {
+  if (!dirState.map || !userLocation) return;
+  const latlng = [userLocation.lat, userLocation.lng];
+  if (dirState.userMarker) dirState.userMarker.setLatLng(latlng);
+  else {
+    dirState.userMarker = L.marker(latlng, { icon: userDotIcon(), zIndexOffset: 500 })
+      .addTo(dirState.map);
+  }
+}
+
+function fitBoth() {
+  const salon = salonById(dirState.salonId);
+  const coords = salonCoords(salon);
+  if (!dirState.map || !coords) return;
+  if (userLocation) {
+    dirState.map.fitBounds(
+      [[userLocation.lat, userLocation.lng], [coords.lat, coords.lng]],
+      { padding: [56, 56], maxZoom: 16 });
+  } else {
+    dirState.map.setView([coords.lat, coords.lng], 15);
+  }
+}
+
+function updateDirectionTexts() {
+  const salon = salonById(dirState.salonId);
+  if (!salon) return;
+  const coords = salonCoords(salon);
+  const status = $('dir-status');
+  if (status) status.textContent = dirState.statusKey ? t(dirState.statusKey) : '';
+  const error = $('dir-error');
+  if (error) {
+    error.textContent = dirState.errorKey ? t(dirState.errorKey) : '';
+    error.hidden = !dirState.errorKey;
+  }
+  const liveBtn = $('dir-live-btn');
+  if (liveBtn) {
+    liveBtn.textContent = dirState.errorKey ? t('retryLocation') : t('liveLocationBtn');
+  }
+  const away = $('dir-away');
+  if (away) {
+    if (userLocation && coords) {
+      away.hidden = false;
+      away.textContent = '📍 ' + t('awayLive', {
+        dist: formatDistanceKm(haversineKm(userLocation, coords)) });
+    } else away.hidden = true;
+  }
+  const google = $('dir-google');
+  if (google && coords) google.href = googleDirectionsUrl(coords, userLocation);
+  renderRouteInfo();
+}
+
+function renderRouteInfo() {
+  const salon = salonById(dirState.salonId);
+  const distEl = $('dir-distance');
+  const etaEl = $('dir-eta');
+  const noteEl = $('dir-route-note');
+  const stepsEl = $('dir-steps');
+  if (!salon || !distEl) return;
+  const route = dirState.route;
+  if (route) {
+    distEl.textContent = formatDistanceKm(route.distanceKm);
+    etaEl.textContent = formatEtaMinutes(route.durationMin);
+  } else if (userLocation && salonCoords(salon)) {
+    distEl.textContent = formatDistanceKm(
+      haversineKm(userLocation, salonCoords(salon)));
+    etaEl.textContent = '—';
+  } else {
+    distEl.textContent = distanceText(salon);
+    etaEl.textContent = '—';
+  }
+  if (noteEl) {
+    noteEl.textContent = dirState.routeNoteKey ? t(dirState.routeNoteKey) : '';
+    noteEl.hidden = !dirState.routeNoteKey;
+  }
+  if (stepsEl) {
+    stepsEl.innerHTML = route && route.steps.length
+      ? '<h2 class="dir-steps-title">' + t('routeSteps') + '</h2>' +
+        '<ol class="dir-steps-list">' + route.steps.map((step) =>
+          '<li><span class="step-text">' + esc(step.text) + '</span>' +
+          (step.distanceKm >= 0.01
+            ? '<span class="step-dist">' + formatDistanceKm(step.distanceKm) + '</span>'
+            : '') + '</li>').join('') + '</ol>'
+      : '';
+  }
+}
+
+// One OSRM lookup. Throws on any failure so the caller can fall back.
+async function osrmRoute(profile, from, to) {
+  const url = 'https://router.project-osrm.org/route/v1/' + profile + '/' +
+    from.lng + ',' + from.lat + ';' + to.lng + ',' + to.lat +
+    '?overview=full&geometries=geojson&steps=true';
+  const controller = 'AbortController' in window ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 9000) : null;
+  try {
+    const res = await fetch(url, controller ? { signal: controller.signal } : {});
+    if (!res.ok) throw new Error('OSRM ' + res.status);
+    const data = await res.json();
+    if (!data || data.code !== 'Ok' || !data.routes || !data.routes.length) {
+      throw new Error('OSRM no route');
+    }
+    const route = data.routes[0];
+    const steps = [];
+    (route.legs || []).forEach((leg) => {
+      (leg.steps || []).forEach((step) => {
+        steps.push({
+          text: stepInstruction(step),
+          distanceKm: (step.distance || 0) / 1000,
+        });
+      });
+    });
+    return {
+      latlngs: route.geometry.coordinates.map((c) => [c[1], c[0]]),
+      distanceKm: route.distance / 1000,
+      durationMin: route.duration / 60,
+      steps: steps.slice(0, 30),
+      straight: false,
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function stepInstruction(step) {
+  const maneuver = step.maneuver || {};
+  const type = maneuver.type || '';
+  const modifier = maneuver.modifier || '';
+  const road = step.name || '';
+  let text;
+  if (type === 'depart') text = t('stepDepart');
+  else if (type === 'arrive') text = t('stepArrive');
+  else if (type === 'roundabout' || type === 'rotary' || type === 'roundabout turn') {
+    text = t('stepRoundabout', { n: maneuver.exit || 1 });
+  } else if (type === 'merge' || type === 'on ramp') text = t('stepMerge');
+  else if (type === 'fork') {
+    text = modifier.includes('left') ? t('stepForkLeft') : t('stepForkRight');
+  } else if (modifier === 'left' || modifier === 'uturn') text = t('stepTurnLeft');
+  else if (modifier === 'right') text = t('stepTurnRight');
+  else if (modifier === 'slight left') text = t('stepSlightLeft');
+  else if (modifier === 'slight right') text = t('stepSlightRight');
+  else if (modifier === 'sharp left') text = t('stepSharpLeft');
+  else if (modifier === 'sharp right') text = t('stepSharpRight');
+  else if (modifier === 'straight') text = t('stepStraight');
+  else text = t('stepContinue');
+  if (road && type !== 'arrive') {
+    text += ' ' + t(type === 'depart' || type === 'continue' || type === 'new name'
+      ? 'stepOnRoad' : 'stepOnto', { road });
+  }
+  return text;
+}
+
+async function fetchRoute() {
+  const salon = salonById(dirState.salonId);
+  const coords = salonCoords(salon);
+  if (!coords || !userLocation || dirState.routeBusy) return;
+  dirState.routeBusy = true;
+  const from = { lat: userLocation.lat, lng: userLocation.lng };
+  if (!dirState.route) {
+    dirState.statusKey = 'routeLoading';
+    updateDirectionTexts();
+  }
+  const profiles = dirState.mode === 'foot' ? ['foot', 'driving'] : ['driving'];
+  let found = null;
+  let usedProfile = null;
+  for (const profile of profiles) {
+    try {
+      found = await osrmRoute(profile, from, coords);
+      usedProfile = profile;
+      break;
+    } catch (err) { /* try the next profile, then the straight line */ }
+  }
+  dirState.routeBusy = false;
+  dirState.routeLang = lang;
+  dirState.lastRouteAt = Date.now();
+  dirState.lastRouteFrom = from;
+  if (found) {
+    dirState.route = found;
+    dirState.routeNoteKey =
+      dirState.mode === 'foot' && usedProfile === 'driving'
+        ? 'routeFootFallback' : '';
+  } else {
+    // Offline / OSRM down: honest straight dashed line + straight distance.
+    const straightKm = haversineKm(from, coords);
+    const speedKmh = dirState.mode === 'foot' ? 5 : 28;
+    dirState.route = {
+      latlngs: [[from.lat, from.lng], [coords.lat, coords.lng]],
+      distanceKm: straightKm,
+      durationMin: straightKm / speedKmh * 60,
+      steps: [],
+      straight: true,
+    };
+    dirState.routeNoteKey = 'routeStraightNote';
+  }
+  if (dirState.statusKey === 'routeLoading') dirState.statusKey = 'liveLocationOn';
+  if (currentView === 'direction') {
+    drawRouteLine();
+    updateDirectionTexts();
+  }
+}
+
+function drawRouteLine() {
+  if (!dirState.map || !dirState.route) return;
+  if (dirState.routeCasing) dirState.routeCasing.remove();
+  if (dirState.routeLine) dirState.routeLine.remove();
+  const straight = dirState.route.straight;
+  dirState.routeCasing = L.polyline(dirState.route.latlngs, {
+    color: '#fff7e8', weight: 9, opacity: 0.85, lineCap: 'round',
+  }).addTo(dirState.map);
+  dirState.routeLine = L.polyline(dirState.route.latlngs, {
+    color: '#c98a2d', weight: 5, opacity: 0.95, lineCap: 'round',
+    dashArray: straight ? '2 10' : null,
+  }).addTo(dirState.map);
+  if (dirState.salonMarker) dirState.salonMarker.bringToFront();
+  if (dirState.userMarker) dirState.userMarker.bringToFront();
+}
+
+// Home: sort by real GPS distance. Asked only on the button press;
+// the location never leaves the browser.
+function nearMe() {
+  if (!navigator.geolocation) {
+    nearMeMessageKey = 'nearMeUnsupported';
+    applyStaticStrings();
+    return;
+  }
+  nearMeMessageKey = 'nearMeLocating';
+  applyStaticStrings();
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      userLocation = {
+        lat: pos.coords.latitude, lng: pos.coords.longitude,
+        accuracy: pos.coords.accuracy,
+      };
+      nearMeActive = true;
+      nearMeMessageKey = 'nearMeOn';
+      listSignature = '';
+      heroSignature = '';
+      renderAll();
+    },
+    (err) => {
+      nearMeActive = false;
+      nearMeMessageKey = err && err.code === 1 ? 'nearMeDenied' : 'nearMeFailed';
+      listSignature = '';
+      renderAll();
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
 }
 
 // ---------------------------------------------------------------------------
@@ -1924,7 +2868,19 @@ document.querySelectorAll('.tab').forEach((tab) => {
 });
 $('search').addEventListener('input', renderList);
 $('open-only').addEventListener('change', renderList);
+$('near-me-btn').addEventListener('click', nearMe);
 $('back').addEventListener('click', () => showView('salons'));
+$('direction-back').addEventListener('click', () => {
+  const target = dirState.returnView || 'salons';
+  if (target === 'detail' && selectedSalonId) renderDetail(true);
+  if (target === 'booking') renderBooking(true);
+  showView(target);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && currentView === 'direction' && dirState.expanded) {
+    toggleMapExpand();
+  }
+});
 $('add-salon-btn').addEventListener('click', () => showView('register'));
 $('add-salon-footer').addEventListener('click', () => showView('register'));
 document.querySelectorAll('.lang-btn').forEach((btn) => {
@@ -1932,6 +2888,11 @@ document.querySelectorAll('.lang-btn').forEach((btn) => {
     lang = btn.dataset.lang;
     try { localStorage.setItem('hc-lang', lang); } catch (err) { /* ignore */ }
     renderAll();
+    if (currentView === 'direction') {
+      renderDirection();
+      if (dirState.map) setTimeout(() => dirState.map.invalidateSize(), 60);
+      if (userLocation) fetchRoute(); // steps in the new language
+    }
   });
 });
 
