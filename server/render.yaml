@@ -1,0 +1,28 @@
+# Render blueprint for the Haircutting API (free web service).
+# Deploy: Render dashboard -> New -> Blueprint -> pick this repo, and set
+# the service Root Directory to "server" (or copy this file to the repo
+# root and keep rootDir below). See README.md for the full steps.
+services:
+  - type: web
+    name: haircutting-api
+    runtime: python
+    plan: free
+    rootDir: server
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      # Signs owner tokens. Render generates a random value — never
+      # hard-code a real secret in this file.
+      - key: HAIRCUTTING_JWT_SECRET
+        generateValue: true
+      # Password for the seeded sample-salon owners. Set it in the Render
+      # dashboard (sync: false = Render asks you for the value).
+      - key: HAIRCUTTING_OWNER_PASSWORD
+        sync: false
+      # SQLite file. NOTE: on Render's free plan the disk is ephemeral —
+      # this file is wiped on every deploy/restart and the sample salons
+      # are re-seeded. Real salon data needs a persistent disk (paid) or
+      # a hosted database; until then treat Render as a demo host.
+      - key: HAIRCUTTING_DB
+        value: /tmp/haircutting.db

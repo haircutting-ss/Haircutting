@@ -2,23 +2,21 @@
 
 Python **FastAPI + SQLite** backend for the Haircutting salon-booking app.
 Only stdlib + `fastapi` + `uvicorn` — no other dependencies.
+"Today" and booking hours use IST (UTC+5:30), whatever timezone the
+server machine runs in.
 
-## Start (one command)
+## Run locally
 
 From this `server/` folder:
 
 ```bash
-uvicorn main:app --reload --port 8000
+python -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/uvicorn main:app --reload --port 8000
 ```
 
 API docs (auto-generated): http://127.0.0.1:8000/docs
-
-> Python setup: this machine's system Python has user site-packages disabled,
-> so the packages live in a virtualenv at `~/.venvs/haircutting-server`.
-> Use that Python to run it:
-> `~/.venvs/haircutting-server/bin/uvicorn main:app --reload --port 8000`
-> (or `~/.venvs/haircutting-server/bin/python -m pip install -r requirements.txt`
-> on a fresh machine, then the plain command above works).
+Health check: http://127.0.0.1:8000/api/health
 
 ## Database
 
@@ -26,59 +24,63 @@ SQLite file `haircutting.db` in this folder, created on first run.
 It is in `.gitignore` — **never commit the .db file**.
 Override the path with `HAIRCUTTING_DB=/path/to/file.db`.
 
-On first run the DB is seeded with the **same 6 sample salons as the Flutter
-app** (`app/lib/data.dart`): Royal Look, Style Point, New Fashion Hair Dresser,
-Classic Cuts, Smart Look, Golden Scissors — with their real areas, prices,
-services, ratings, queue numbers and open/closed status. Sample data is
-clearly marked in `main.py` (`SAMPLE_SALONS`). Each salon also gets 2–3
-sample barbers, opening 9:00 AM / closing 9:00 PM, `photo_url` and `upi_id`
-empty (`null` — the frontend shows coloured initials instead).
+On first run (empty DB) it is seeded with the **same 6 sample salons as
+the Flutter app** (`app/lib/data.dart`), marked as sample data in
+`main.py` (`SAMPLE_SALONS`). Real salons join through
+`POST /api/salons/register`. An old DB is migrated in place on startup
+(missing columns are added with `ALTER TABLE`, no data is lost).
 
 ## Environment variables
 
 | Variable | Default | Notes |
 |---|---|---|
-| `JWT_SECRET` | `dev-only-change-me` | Signs owner tokens. **Dev default only — set a long random secret in production. Never commit a real secret.** |
+| `HAIRCUTTING_JWT_SECRET` | dev default + startup warning | Signs owner tokens. **Set a long random secret in production. Never commit a real secret.** The old name `JWT_SECRET` is also accepted. |
+| `HAIRCUTTING_OWNER_PASSWORD` | demo seed (local try-out only) | Password given to the seeded sample-salon owners on first run. Set it before the first production start; changing it later does not update an existing DB. |
 | `HAIRCUTTING_DB` | `server/haircutting.db` | SQLite file path. |
 
-## Demo owner logins (demo only!)
+## Owner accounts
 
-Every salon has one owner account. **Username = salon id, password = `demo1234`**
-for all of them, e.g.:
-
-| Username | Salon |
-|---|---|
-| `royal-look` | Royal Look Salon |
-| `style-point` | Style Point |
-| `new-fashion` | New Fashion Hair Dresser |
-| `classic-cuts` | Classic Cuts |
-| `smart-look` | Smart Look Salon |
-| `golden-scissors` | Golden Scissors |
-
-Passwords are stored as PBKDF2 hashes (stdlib `hashlib`, no extra dep).
-Tokens are HMAC-signed (stdlib `hashlib`/`hmac`) and last 24 hours.
-Send the token as `Authorization: Bearer <token>`.
-**Change these demo passwords before any real use.**
+Every salon has one owner account: **username = salon id**. Sample
+salons get the password from `HAIRCUTTING_OWNER_PASSWORD` (see above);
+a salon that registers through the API chooses its own password there.
+Passwords are stored as PBKDF2 hashes, tokens are HMAC-signed and last
+24 hours. Send the token as `Authorization: Bearer <token>`.
+An owner can only manage **their own** salon — another salon's token
+gets 403. Login is rate-limited: 10 failed attempts per IP+username in
+10 minutes → 429.
 
 ## API endpoints (all under `/api`)
+
+Salon objects carry the usual fields (`id, name, area, distance_km,
+rating, review_count, phone, is_open, current_number, last_token,
+opening_time, closing_time, services, barbers, photo_url, upi_id`) plus
+`barber_queues`: `[{barber, now_serving, waiting, next_token}]` —
+barber-wise queue for today (tokens stay salon-wise).
+
+Booking statuses: `waiting → serving → done`, or `skipped` / `no_show`
+/ `cancelled`.
 
 | Method | Endpoint | Auth | What it does |
 |---|---|---|---|
 | GET | `/api/health` | — | `{"status": "ok"}` |
 | GET | `/api/salons` | — | All salons, nearest first |
-| GET | `/api/salons/{id}` | — | One salon with services + barbers |
-| POST | `/api/bookings` | — | Book a token. Body: `salon_id, service_name, barber, customer_name, customer_phone, time_slot` (e.g. `"10:00 AM"`). Returns the booking with its token number. **400 if the salon is closed.** |
+| GET | `/api/salons/{id}` | — | One salon with services, barbers, `barber_queues` |
+| POST | `/api/salons/register` | — | New salon + owner. Body: `name, area, phone, password, opening_time?, closing_time?, services?:[{name,price,minutes}], barbers?:[names], upi_id?`. Returns 201 `{salon, token}`; salon id is a unique slug of the name |
+| PUT | `/api/salons/{id}` | Owner | Edit any of `name, area, phone, barbers, services, opening_time, closing_time, upi_id, photo_url, is_open` — only fields sent are updated |
+| POST | `/api/bookings` | — | Book a token. Body: `salon_id, customer_name, customer_phone, service, barber, time_slot?` (`service_name` also accepted). Phone must be a valid 10-digit Indian number (+91 optional, stored normalized). One active booking per phone+salon (duplicate → 409), max 5 attempts/hour per phone (→ 429), closed salon → 400 |
 | GET | `/api/bookings/{id}` | — | One booking |
+| POST | `/api/bookings/{id}/cancel` | — | Body: `phone`. Cancels only if the phone matches (wrong phone → 403, already done → 409) |
 | GET | `/api/salons/{id}/bookings` | Owner | Today's bookings for that salon |
-| POST | `/api/salons/{id}/next` | Owner | Serve current token, advance queue by 1 |
-| POST | `/api/salons/{id}/skip` | Owner | Skip current token, advance queue by 1 |
-| POST | `/api/salons/{id}/no-show` | Owner | Mark current booking no-show, advance queue by 1 |
+| POST | `/api/salons/{id}/next` | Owner | Body optional `{barber}`. With barber: that barber's serving customer → `done`, next waiting → `serving`. Without: old salon-wise advance |
+| POST | `/api/salons/{id}/skip` | Owner | Same, but current customer → `skipped` |
+| POST | `/api/salons/{id}/no-show` | Owner | Same, but current customer → `no_show` |
+| GET | `/api/salons/{id}/report` | Owner | `{today:{total,done,no_show,cancelled,estimated_earnings,busiest_hour,repeat_customers}, repeat_reminders:[{name,phone,last_visit,days_ago}]}` — earnings = today's done bookings' service prices; reminders = last done visit 25+ days ago (max 20) |
 | GET | `/api/salons/{id}/reviews` | — | Reviews for a salon |
-| POST | `/api/salons/{id}/reviews` | — | Add a review. Body: `stars` (1–5), `text`, `name` |
+| POST | `/api/salons/{id}/reviews` | — | Body: `booking_id, phone, stars, text?`. Only a `done` booking can review, phone must match, one review per booking (duplicate → 409) |
 | POST | `/api/auth/login` | — | Body: `username, password`. Returns `{token, salon_id}` |
-| PUT | `/api/salons/{id}` | Owner | Edit services, prices, opening/closing times, `is_open`, `upi_id`, `photo_url` |
 
-An owner can only manage **their own** salon — another salon's token gets 403.
+CORS is open (`allow_origins=["*"]`) for now so the website/app can call
+the API from any origin.
 
 ## Smoke test
 
@@ -86,7 +88,47 @@ An owner can only manage **their own** salon — another salon's token gets 403.
 python smoke_test.py
 ```
 
-Starts the server on a **fresh temp database** (the real DB is untouched),
-checks health, salon list, booking, closed-salon rejection, owner login,
-queue advance, today's bookings, review post + list, and unauthenticated
-rejection — then prints PASS/FAIL per check.
+Starts the server on a **fresh temp database** (the real DB is
+untouched) and checks registration, login, booking rules, cancel,
+barber-wise next/skip/no-show, reviews, report numbers, rate limits and
+CORS — then prints PASS/FAIL per check.
+
+## Deploy on Render (free)
+
+`render.yaml` + `Procfile` in this folder are ready.
+
+1. Push the repo to GitHub.
+2. Render dashboard → **New → Blueprint** → select the repo. If Render
+   does not find the blueprint (it lives in `server/`), either set the
+   service **Root Directory** to `server`, or create a **Web Service**
+   manually with Root Directory `server`, build command
+   `pip install -r requirements.txt`, start command
+   `uvicorn main:app --host 0.0.0.0 --port $PORT`.
+3. Set env vars: `HAIRCUTTING_JWT_SECRET` (long random string; the
+   blueprint auto-generates it), `HAIRCUTTING_OWNER_PASSWORD` (your
+   choice), `HAIRCUTTING_DB=/tmp/haircutting.db`.
+4. Deploy, then open `https://<your-service>.onrender.com/api/health`.
+
+Free-plan notes: the service sleeps when idle (first request is slow)
+and the disk is **ephemeral** — the SQLite file is wiped on every
+deploy/restart and sample salons are re-seeded. Fine for a demo; real
+salon data needs a persistent disk or a hosted database.
+
+## Deploy on an Oracle Cloud VM (short version)
+
+```bash
+# on the VM (Ubuntu), with the repo cloned:
+cd Haircutting/server
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+HAIRCUTTING_JWT_SECRET="<long-random-secret>" \
+HAIRCUTTING_OWNER_PASSWORD="<your-password>" \
+HAIRCUTTING_DB="$HOME/haircutting.db" \
+.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+For always-on: run that command from a `systemd` service
+(`Restart=always`, env vars in an `EnvironmentFile` outside the repo),
+and put Caddy or nginx in front for HTTPS (reverse-proxy to
+`127.0.0.1:8000`). Open only ports 80/443 in the Oracle security list.
+The DB file on the VM disk survives restarts — back it up regularly.
