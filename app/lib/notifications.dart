@@ -13,6 +13,10 @@ class NotificationService {
 
   bool _ready = false;
 
+  /// UI language, kept in sync by the store so the notification text
+  /// follows the Hindi/English toggle.
+  bool hindi = false;
+
   /// True after [init] succeeded.
   bool get isReady => _ready;
 
@@ -50,8 +54,10 @@ class NotificationService {
       );
       await _plugin.show(
         id: 0,
-        title: 'Your turn is next',
-        body: 'Please head to $salonName, your number is coming up.',
+        title: hindi ? 'आपकी बारी आने वाली है' : 'Your turn is next',
+        body: hindi
+            ? '$salonName पहुँचो, आपका नंबर आने वाला है।'
+            : 'Please head to $salonName, your number is coming up.',
         notificationDetails: details,
       );
     } catch (_) {

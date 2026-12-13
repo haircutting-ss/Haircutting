@@ -56,6 +56,16 @@ class AppStrings {
   String get payAtSalon => hindi
       ? 'सैलून पर पैसे दो। एडवांस ज़रूरी नहीं।'
       : 'Pay at the salon. No advance needed.';
+  String get retry => hindi ? 'फिर कोशिश करो' : 'Try again';
+  String get clearSearch => hindi ? 'खोज साफ़ करो' : 'Clear search';
+  String get noSalonFound => hindi ? 'कोई सैलून नहीं मिला' : 'No salon found';
+  String get noSalonHint => hindi
+      ? 'खोज या फ़िल्टर बदलकर देखो।'
+      : 'Try a different search or filter.';
+  String get serverUnreachable => hindi
+      ? 'सर्वर से संपर्क नहीं हो पाया। इंटरनेट देखकर फिर कोशिश करो — तब तक पुरानी जानकारी दिख रही है।'
+      : 'Could not reach the server. Check your internet and try again — showing the last known list meanwhile.';
+  String get registering => hindi ? 'सैलून जुड़ रहा है...' : 'Registering...';
 }
 
 /// Result of checking / asking for the device location permission.
@@ -195,6 +205,11 @@ class HaircuttingStore extends ChangeNotifier {
   /// are computed instead).
   SalonReport? ownerReport;
 
+  /// True when the last salon-list fetch from the backend failed, so the
+  /// home screen can show a network banner with a retry button. Always
+  /// false in offline demo mode.
+  bool serverUnreachable = false;
+
   /// Today's bookings per salon, shown in the owner panel. In demo mode
   /// these are seeded from the sample queue and grow as customers book.
   List<Booking> todayBookings = [];
@@ -253,6 +268,7 @@ class HaircuttingStore extends ChangeNotifier {
     } catch (_) {
       // Language just stays English.
     }
+    _notifications.hindi = hindi;
     if (api.isOnline) {
       await refreshFromServer();
     }
@@ -262,6 +278,7 @@ class HaircuttingStore extends ChangeNotifier {
 
   Future<void> setHindi(bool value) async {
     hindi = value;
+    _notifications.hindi = value;
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -330,9 +347,17 @@ class HaircuttingStore extends ChangeNotifier {
 
   /// Pulls the salon list from the backend. Keeps the demo list on failure.
   Future<void> refreshFromServer() async {
+    if (!api.isOnline) {
+      serverUnreachable = false;
+      return;
+    }
     try {
       final fresh = await api.fetchSalons();
-      if (fresh.isEmpty) return;
+      serverUnreachable = false;
+      if (fresh.isEmpty) {
+        notifyListeners();
+        return;
+      }
       // Merge into the existing objects so open screens (which hold a
       // Salon reference) see the new queue numbers too.
       for (final incoming in fresh) {
@@ -360,7 +385,10 @@ class HaircuttingStore extends ChangeNotifier {
       }
       notifyListeners();
     } catch (_) {
-      // Offline or server down: keep the local demo salons.
+      // Offline or server down: keep the last known salons and let the
+      // home screen show a retry banner.
+      serverUnreachable = true;
+      notifyListeners();
     }
   }
 
@@ -708,7 +736,9 @@ class HaircuttingStore extends ChangeNotifier {
       final key = '${b.salonId}:${b.id}:${b.token}';
       if (_notifiedFor == key) return;
       _notifiedFor = key;
-      _notifications.showTurnNext(salonName: bookedSalon?.name ?? 'Salon');
+      _notifications.showTurnNext(
+        salonName: bookedSalon?.name ?? (hindi ? 'सैलून' : 'Salon'),
+      );
     }
   }
 
@@ -735,7 +765,9 @@ class HaircuttingStore extends ChangeNotifier {
     ratingGiven = true;
     final trimmed = text.trim();
     final displayName = name.trim().isEmpty
-        ? (current.customerName.isEmpty ? 'Customer' : current.customerName)
+        ? (current.customerName.isEmpty
+            ? (hindi ? 'ग्राहक' : 'Customer')
+            : current.customerName)
         : name.trim();
     if (trimmed.isNotEmpty) {
       _reviews.putIfAbsent(salon.id, () => []).add(
@@ -834,12 +866,18 @@ class HaircuttingStore extends ChangeNotifier {
     double? latitude,
     double? longitude,
   }) async {
-    if (name.trim().length < 2) return 'Please enter the salon name.';
+    if (name.trim().length < 2) {
+      return hindi ? 'सैलून का नाम लिखो।' : 'Please enter the salon name.';
+    }
     if (validateCustomerPhone(phone) != null) {
-      return 'Please enter a valid 10-digit phone number.';
+      return hindi
+          ? 'सही 10 अंकों का मोबाइल नंबर लिखो।'
+          : 'Please enter a valid 10-digit phone number.';
     }
     if (username.trim().isEmpty || password.isEmpty) {
-      return 'Please choose a username and password.';
+      return hindi
+          ? 'यूज़रनेम और पासवर्ड चुनो।'
+          : 'Please choose a username and password.';
     }
     if (api.isOnline) {
       try {
@@ -862,12 +900,16 @@ class HaircuttingStore extends ChangeNotifier {
         notifyListeners();
         return null;
       } catch (_) {
-        return 'Could not register. Please try again.';
+        return hindi
+            ? 'सैलून नहीं जुड़ पाया। फिर कोशिश करो।'
+            : 'Could not register. Please try again.';
       }
     }
     final id = username.trim().toLowerCase();
     if (salons.any((s) => s.id == id)) {
-      return 'That username is already taken.';
+      return hindi
+          ? 'ये यूज़रनेम पहले से लिया हुआ है।'
+          : 'That username is already taken.';
     }
     salons.add(
       Salon(

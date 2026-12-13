@@ -124,14 +124,24 @@ class _HomeShellState extends State<HomeShell> {
               children: [
                 Icon(Icons.content_cut, color: copper),
                 SizedBox(width: 8),
-                Text('Haircutting'),
+                Flexible(
+                  child: Text(
+                    'Haircutting',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
             ),
             actions: [
               // Small Hindi / English switch, remembered on the device.
               Padding(
                 padding: const EdgeInsets.only(right: 12),
-                child: SegmentedButton<bool>(
+                child: Semantics(
+                  label: _store.hindi
+                      ? 'भाषा चुनो: English या हिंदी'
+                      : 'Choose language: English or Hindi',
+                  child: SegmentedButton<bool>(
                   showSelectedIcon: false,
                   style: SegmentedButton.styleFrom(
                     visualDensity: VisualDensity.compact,
@@ -142,9 +152,10 @@ class _HomeShellState extends State<HomeShell> {
                     ButtonSegment(value: false, label: Text('EN')),
                     ButtonSegment(value: true, label: Text('हिंदी')),
                   ],
-                  selected: {_store.hindi},
-                  onSelectionChanged: (selection) =>
-                      _store.setHindi(selection.first),
+                    selected: {_store.hindi},
+                    onSelectionChanged: (selection) =>
+                        _store.setHindi(selection.first),
+                  ),
                 ),
               ),
             ],

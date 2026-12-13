@@ -11,19 +11,27 @@ const List<String> bookingTimeSlots = [
 
 /// Returns an error message when [value] is not a usable customer name,
 /// otherwise null.
-String? validateCustomerName(String value) {
-  if (value.trim().isEmpty) return 'Please enter your name.';
-  if (value.trim().length < 2) return 'Please enter your full name.';
+String? validateCustomerName(String value, {bool hindi = false}) {
+  if (value.trim().isEmpty) {
+    return hindi ? 'अपना नाम लिखो।' : 'Please enter your name.';
+  }
+  if (value.trim().length < 2) {
+    return hindi ? 'पूरा नाम लिखो।' : 'Please enter your full name.';
+  }
   return null;
 }
 
 /// Returns an error message when [value] is not a usable phone number,
 /// otherwise null. Accepts numbers with spaces, dashes or a +91 prefix.
-String? validateCustomerPhone(String value) {
+String? validateCustomerPhone(String value, {bool hindi = false}) {
   final digits = normalizeIndianPhone(value);
-  if (digits.isEmpty) return 'Please enter your phone number.';
+  if (digits.isEmpty) {
+    return hindi ? 'अपना फ़ोन नंबर लिखो।' : 'Please enter your phone number.';
+  }
   if (digits.length != 10) {
-    return 'Please enter a valid 10-digit phone number.';
+    return hindi
+        ? 'सही 10 अंकों का मोबाइल नंबर लिखो।'
+        : 'Please enter a valid 10-digit phone number.';
   }
   return null;
 }

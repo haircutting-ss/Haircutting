@@ -44,7 +44,7 @@ String _kmText(double metres, bool hindi) {
         : '${metres.round()} m';
   }
   final km = (metres / 1000).toStringAsFixed(1);
-  return '$km km';
+  return hindi ? '$km किमी' : '$km km';
 }
 
 int _etaMinutes(double metres, double kmPerHour) {
@@ -75,6 +75,30 @@ String _accessMessage(LocationAccess access, bool hindi) {
           ? 'तुम्हारी location खोज रहे हैं...'
           : 'Finding your location...';
   }
+}
+
+/// Location problem message with an icon, so denied / GPS-off states
+/// are clear at a glance (the retry buttons sit right below it).
+Widget _locationMessageRow(LocationAccess access, bool hindi) {
+  return Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Icon(
+        access == LocationAccess.serviceOff
+            ? Icons.location_disabled_outlined
+            : Icons.location_off_outlined,
+        size: 20,
+        color: _copper,
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(
+          _accessMessage(access, hindi),
+          style: const TextStyle(color: Colors.black54),
+        ),
+      ),
+    ],
+  );
 }
 
 /// Copper salon pin marker.
@@ -388,31 +412,54 @@ class _DirectionsCardState extends State<DirectionsCard>
               children: [
                 const Icon(Icons.directions_outlined, color: _copper),
                 const SizedBox(width: 8),
-                Text(
-                  hindi ? 'रास्ता' : 'Directions',
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: _ink,
+                Expanded(
+                  child: Text(
+                    hindi ? 'रास्ता' : 'Directions',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: _ink,
+                    ),
                   ),
                 ),
-                const Spacer(),
                 if (salonPoint != null)
-                  TextButton(
-                    onPressed: _openFullScreen,
-                    child: Text(
-                      hindi ? 'रूट मैप देखो' : 'View route map',
+                  Flexible(
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                      ),
+                      onPressed: _openFullScreen,
+                      child: Text(
+                        hindi ? 'रूट मैप देखो' : 'View route map',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
               ],
             ),
             const SizedBox(height: 8),
             if (salonPoint == null)
-              Text(
-                hindi
-                    ? 'इस सैलून की map location अभी नहीं जुड़ी है।'
-                    : 'Map location is not added for this salon yet.',
-                style: const TextStyle(color: Colors.black54),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.location_off_outlined,
+                    size: 22,
+                    color: _copper,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      hindi
+                          ? 'इस सैलून की map location अभी नहीं जुड़ी है। सैलून से पता पूछकर आओ।'
+                          : 'Map location is not added for this salon yet. Ask the salon for the address.',
+                      style: const TextStyle(color: Colors.black54),
+                    ),
+                  ),
+                ],
               )
             else ...[
               ClipRRect(
@@ -457,9 +504,15 @@ class _DirectionsCardState extends State<DirectionsCard>
                       _attribution(),
                       // Whole preview taps through to the full map.
                       Positioned.fill(
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(onTap: _openFullScreen),
+                        child: Semantics(
+                          button: true,
+                          label: hindi
+                              ? 'रूट मैप खोलो'
+                              : 'Open route map',
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(onTap: _openFullScreen),
+                          ),
                         ),
                       ),
                     ],
@@ -483,16 +536,17 @@ class _DirectionsCardState extends State<DirectionsCard>
                   ],
                 )
               else if (locationChecked) ...[
-                Text(
-                  _accessMessage(access, hindi),
-                  style: const TextStyle(color: Colors.black54),
-                ),
+                _locationMessageRow(access, hindi),
                 const SizedBox(height: 8),
                 if (access != LocationAccess.granted)
                 Wrap(
                   spacing: 8,
+                  runSpacing: 8,
                   children: [
                     OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                      ),
                       onPressed: () => startLocation(request: true),
                       icon: const Icon(Icons.my_location, size: 18),
                       label: Text(
@@ -501,11 +555,17 @@ class _DirectionsCardState extends State<DirectionsCard>
                     ),
                     if (access == LocationAccess.deniedForever)
                       OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                        ),
                         onPressed: () => Geolocator.openAppSettings(),
                         child: Text(hindi ? 'Settings खोलो' : 'Open Settings'),
                       ),
                     if (access == LocationAccess.serviceOff)
                       OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                        ),
                         onPressed: () => Geolocator.openLocationSettings(),
                         child: Text(
                           hindi ? 'Location चालू करो' : 'Turn on Location',
@@ -791,11 +851,46 @@ class _DirectionScreenState extends State<DirectionScreen>
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text(
-                  hindi
-                      ? 'इस सैलून की map location अभी नहीं जुड़ी है।'
-                      : 'Map location is not added for this salon yet.',
-                  textAlign: TextAlign.center,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: _copper.withValues(alpha: 0.14),
+                        border: Border.all(
+                          color: _copper.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.location_off_outlined,
+                        size: 34,
+                        color: _copper,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      hindi
+                          ? 'Map location अभी नहीं जुड़ी है'
+                          : 'Map location not added yet',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: _ink,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      hindi
+                          ? 'इस सैलून की map location अभी नहीं जुड़ी है। सैलून से पता पूछकर आओ।'
+                          : 'Map location is not added for this salon yet. Ask the salon for the address.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.black54),
+                    ),
+                  ],
                 ),
               ),
             )
@@ -841,8 +936,11 @@ class _DirectionScreenState extends State<DirectionScreen>
                       Positioned(
                         right: 14,
                         bottom: 14,
-                        child: FloatingActionButton.small(
+                        child: FloatingActionButton(
                           heroTag: 'recenter',
+                          tooltip: hindi
+                              ? 'मेरी location पर आओ'
+                              : 'Recenter on my location',
                           backgroundColor: Colors.white,
                           foregroundColor: _userBlue,
                           onPressed: () {
@@ -895,6 +993,8 @@ class _DirectionScreenState extends State<DirectionScreen>
                 Expanded(
                   child: Text(
                     widget.salon.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -912,6 +1012,8 @@ class _DirectionScreenState extends State<DirectionScreen>
             ),
             Text(
               '${widget.salon.area} · ${widget.salon.hoursText}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: Colors.black54),
             ),
             const SizedBox(height: 10),
@@ -939,16 +1041,17 @@ class _DirectionScreenState extends State<DirectionScreen>
                 ],
               )
             else if (locationChecked) ...[
-              Text(
-                _accessMessage(access, hindi),
-                style: const TextStyle(color: Colors.black54),
-              ),
+              _locationMessageRow(access, hindi),
               const SizedBox(height: 8),
               if (access != LocationAccess.granted)
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                    ),
                     onPressed: () => startLocation(request: true),
                     icon: const Icon(Icons.my_location, size: 18),
                     label: Text(
@@ -957,11 +1060,17 @@ class _DirectionScreenState extends State<DirectionScreen>
                   ),
                   if (access == LocationAccess.deniedForever)
                     OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                      ),
                       onPressed: () => Geolocator.openAppSettings(),
                       child: Text(hindi ? 'Settings खोलो' : 'Open Settings'),
                     ),
                   if (access == LocationAccess.serviceOff)
                     OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                      ),
                       onPressed: () => Geolocator.openLocationSettings(),
                       child: Text(
                         hindi ? 'Location चालू करो' : 'Turn on Location',
