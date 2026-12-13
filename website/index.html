@@ -33,6 +33,16 @@
   <link rel="dns-prefetch" href="https://tile.openstreetmap.org">
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // Theme before first paint: saved choice, else system preference.
+    try {
+      var savedTheme = localStorage.getItem('hc-theme');
+      document.documentElement.dataset.theme =
+        savedTheme === 'dark' || savedTheme === 'light' ? savedTheme
+        : (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark' : 'light');
+    } catch (e) { document.documentElement.dataset.theme = 'light'; }
+  </script>
 </head>
 <body>
   <header class="topbar">
@@ -57,6 +67,7 @@
       <div class="topbar-actions">
         <button id="install-btn" class="install-btn" type="button" data-i18n="installApp" hidden>Install app</button>
         <button id="add-salon-btn" class="add-salon-btn" type="button" data-i18n="addSalon">Add your salon</button>
+        <button id="theme-btn" class="theme-btn" type="button" aria-pressed="false" aria-label="Dark mode">☾</button>
         <div class="lang-toggle" role="group" aria-label="Language / भाषा">
           <button type="button" data-lang="en" class="lang-btn active" aria-pressed="true" aria-label="English">EN</button>
           <button type="button" data-lang="hi" class="lang-btn" aria-pressed="false" aria-label="हिंदी">हिं</button>
@@ -82,6 +93,19 @@
               <input id="open-only" type="checkbox">
               <span data-i18n="openOnly">Open only</span>
             </label>
+            <label class="switch-label">
+              <input id="rating-4" type="checkbox">
+              <span data-i18n="rating4">Rating 4+</span>
+            </label>
+            <label class="switch-label">
+              <input id="free-only" type="checkbox">
+              <span data-i18n="freeNow">Free right now</span>
+            </label>
+            <select id="price-sort" class="sort-select" aria-label="Sort salons">
+              <option value="default" data-i18n="sortDefault">Sort: nearest first</option>
+              <option value="low" data-i18n="sortPriceLow">Price: low to high</option>
+              <option value="high" data-i18n="sortPriceHigh">Price: high to low</option>
+            </select>
             <span id="demo-note" class="demo-chip" hidden data-i18n="demoChip">Sample data · demo</span>
           </div>
           <div class="near-me-row">
@@ -100,6 +124,7 @@
       <div id="empty-list" class="empty" hidden>
         <p class="empty-title" data-i18n="emptyTitle">No salon found</p>
         <p class="empty-sub" data-i18n="emptySub">Try another name, area or service — or clear the search.</p>
+        <button id="clear-filters" class="ghost small clear-filters" type="button" data-i18n="clearFilters">Clear search &amp; filters</button>
       </div>
     </section>
 

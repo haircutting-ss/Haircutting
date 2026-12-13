@@ -211,6 +211,31 @@ const STRINGS = {
     installApp: 'Install app',
     mapLoading: 'Loading map…',
     starsAria: '{n} stars',
+    anyBarber: 'Any barber (whoever is free)',
+    anyBarberNote: 'The freest barber right now is {barber} ({waiting} waiting) — booking will auto-assign whoever is freest.',
+    yourBarber: 'Your barber',
+    autoAssignedNote: '(auto-assigned — freest barber)',
+    rating4: 'Rating 4+',
+    freeNow: 'Free right now',
+    sortDefault: 'Sort: nearest first',
+    sortPriceLow: 'Price: low to high',
+    sortPriceHigh: 'Price: high to low',
+    clearFilters: 'Clear search & filters',
+    salonPhoto: 'Salon photo',
+    photoUrlPh: 'Photo link (https://…) — or choose from phone below',
+    choosePhoto: 'Choose photo from phone',
+    photoNote: 'The photo is shrunk on your phone before saving, so it stays small and fast.',
+    photoReady: 'Photo ready ({kb} KB) — press Save changes to apply it.',
+    errPhoto: 'That photo could not be used. Please pick another image.',
+    errPhotoSave: 'Photo could not be saved (too big or wrong type). Pick a smaller photo and try again.',
+    shareQueue: 'Share on WhatsApp',
+    shareReport: 'Send report on WhatsApp',
+    shareMsg: 'My token number is {token} at {salon}. Barber: {barber}. Estimated wait: about {mins} minutes. Live queue: {url}',
+    shareMsgNoBarber: 'My token number is {token} at {salon}. Estimated wait: about {mins} minutes. Live queue: {url}',
+    reportMsg: '{salon} — today\u2019s report: total {total} bookings, {done} done, estimated earnings \u20b9{earnings}.',
+    beepLabel: 'Beep when my turn is close (sound reminder)',
+    themeDark: 'Switch to dark mode',
+    themeLight: 'Switch to light mode',
   },
   hi: {
     tabSalons: 'सैलून', tabBooking: 'मेरा नंबर', tabPanel: 'सैलून पैनल',
@@ -402,6 +427,31 @@ const STRINGS = {
     installApp: 'ऐप लगाओ',
     mapLoading: 'Map load हो रहा है…',
     starsAria: '{n} स्टार',
+    anyBarber: 'कोई भी नाई (जो खाली हो)',
+    anyBarberNote: 'अभी सबसे खाली नाई {barber} है ({waiting} इंतज़ार में) — बुकिंग पर जो सबसे खाली होगा, वही auto मिल जाएगा।',
+    yourBarber: 'आपका नाई',
+    autoAssignedNote: '(auto मिला — सबसे खाली नाई)',
+    rating4: 'रेटिंग 4+',
+    freeNow: 'अभी खाली है',
+    sortDefault: 'क्रम: सबसे पास पहले',
+    sortPriceLow: 'दाम: कम से ज़्यादा',
+    sortPriceHigh: 'दाम: ज़्यादा से कम',
+    clearFilters: 'खोज और filter साफ़ करो',
+    salonPhoto: 'सैलून की फोटो',
+    photoUrlPh: 'फोटो का link (https://…) — या नीचे फ़ोन से चुनो',
+    choosePhoto: 'फ़ोन से फोटो चुनो',
+    photoNote: 'फोटो सेव होने से पहले आपके फ़ोन पर ही छोटी कर दी जाती है, ताकि हल्की और तेज़ रहे।',
+    photoReady: 'फोटो तैयार है ({kb} KB) — लगाने के लिए बदलाव सेव करो दबाओ।',
+    errPhoto: 'यह फोटो नहीं चल पाई। कृपया दूसरी image चुनो।',
+    errPhotoSave: 'फोटो सेव नहीं हुई (बहुत बड़ी या गलत type)। छोटी फोटो चुनकर फिर कोशिश करो।',
+    shareQueue: 'WhatsApp पर भेजो',
+    shareReport: 'रिपोर्ट WhatsApp पर भेजो',
+    shareMsg: 'मेरा टोकन नंबर {token} है, {salon} में। नाई: {barber}। अंदाज़न इंतज़ार: लगभग {mins} मिनट। लाइव कतार: {url}',
+    shareMsgNoBarber: 'मेरा टोकन नंबर {token} है, {salon} में। अंदाज़न इंतज़ार: लगभग {mins} मिनट। लाइव कतार: {url}',
+    reportMsg: '{salon} — आज की रिपोर्ट: कुल {total} बुकिंग, {done} हो गए, अंदाज़न कमाई ₹{earnings}।',
+    beepLabel: 'बारी पास आए तो आवाज़ (beep) बजाओ',
+    themeDark: 'Dark mode चालू करो',
+    themeLight: 'Light mode चालू करो',
   },
 };
 
@@ -577,6 +627,11 @@ let panelBookings = []; // bookings shown in the owner panel
 let ownerReport = null; // report from backend, when connected
 let currentView = 'salons';
 let notifiedForBookingId = null; // browser Notification sent once per booking
+let beepedForBookingId = null; // reminder beep played once per booking
+let beepOn = false; // sound reminder, DEFAULT OFF, remembered per device
+try { beepOn = localStorage.getItem('hc-beep') === '1'; } catch (err) { /* off */ }
+let editPhotoValue = null; // owner photo pending save (data URI / URL / '')
+let editPhotoStatus = ''; // sticky status line under the photo picker
 let listLoading = true;
 // Live location is kept only in this tab's memory — never sent to a server.
 let userLocation = null; // { lat, lng, accuracy }
@@ -677,6 +732,7 @@ function normaliseBooking(b, salonId) {
     customerName: b.customer_name || b.customerName || 'Guest',
     customerPhone: b.customer_phone || b.customerPhone || '',
     barber: b.barber || '',
+    autoAssigned: Boolean(b.auto_assigned != null ? b.auto_assigned : b.autoAssigned),
     status: b.status || 'waiting',
     createdAt: b.created_at || b.createdAt || null,
   };
@@ -685,7 +741,7 @@ function normaliseBooking(b, salonId) {
 // Load salons from the backend when configured. On any failure, keep the
 // local sample data and show the demo chip.
 async function loadSalons() {
-  if (!API_BASE_URL) { updateBackendNote(); return; }
+  if (!API_BASE_URL) { applyDemoPhotos(); updateBackendNote(); return; }
   try {
     const data = await apiGet('/api/salons');
     const list = Array.isArray(data) ? data : (data.salons || []);
@@ -697,8 +753,20 @@ async function loadSalons() {
     backendConnected = false;
     backendFailed = true;
     salons = sampleSalons;
+    applyDemoPhotos();
   }
   updateBackendNote();
+}
+
+// Demo mode: owner-uploaded salon photos live in localStorage on this
+// device, so the card/detail cover shows the real photo without a backend.
+function applyDemoPhotos() {
+  sampleSalons.forEach((salon) => {
+    try {
+      const saved = localStorage.getItem('hc-demo-photo-' + salon.id);
+      if (saved) salon.photoUrl = saved;
+    } catch (err) { /* private mode / quota: gradient cover stays */ }
+  });
 }
 
 function updateBackendNote() {
@@ -729,6 +797,17 @@ function queueEmpty(salon) {
 function barberQueue(salon, barberName) {
   if (!salon || !salon.barberQueues || !barberName) return null;
   return salon.barberQueues.find((q) => q.barber === barberName) || null;
+}
+
+// Freest barber from local queue data (demo auto-assign + detail hint).
+// Fewest waiting wins; ties go to the earlier next token, then list order.
+function freestBarber(salon) {
+  if (!salon || !salon.barbers || !salon.barbers.length) return '';
+  const queues = (salon.barberQueues || [])
+    .filter((q) => q.barber && salon.barbers.includes(q.barber));
+  if (!queues.length) return salon.barbers[0];
+  return queues.slice().sort((a, b) =>
+    (a.waiting - b.waiting) || ((a.nextToken || 0) - (b.nextToken || 0)))[0].barber;
 }
 
 function badge(salon) {
@@ -859,9 +938,12 @@ function coverGradient(salon) {
 
 // Cover area: real photo when the salon has one, else gradient + big initial.
 function coverHtml(salon, extraClass) {
-  const inner = salon.photoUrl
-    ? '<img src="' + esc(salon.photoUrl) + '" alt="' + esc(salon.name) + '">'
-    : '<span class="initial" aria-hidden="true">' + esc(salon.name.charAt(0)) + '</span>';
+  const inner = '<span class="initial" aria-hidden="true">' +
+      esc(salon.name.charAt(0)) + '</span>' +
+    (salon.photoUrl
+      ? '<img src="' + esc(salon.photoUrl) + '" alt="' + esc(salon.name) +
+        '" onerror="this.remove()">'
+      : '');
   return '<div class="cover ' + (extraClass || '') + '" style="background:' +
     coverGradient(salon) + '">' + inner +
     '<div class="cover-badges">' + badge(salon) + ratingBadge(salon) + '</div></div>';
@@ -889,6 +971,15 @@ function waLink(phone, message) {
   return 'https://wa.me/91' + digits + '?text=' + encodeURIComponent(message);
 }
 
+// Share-to-anyone WhatsApp link (opens the contact picker with ready text).
+function waShareLink(message) {
+  return 'https://wa.me/?text=' + encodeURIComponent(message);
+}
+function liveQueueUrl() {
+  return location.origin && location.origin !== 'null'
+    ? location.origin + location.pathname : location.href;
+}
+
 function showView(name) {
   if (currentView === 'direction' && name !== 'direction') teardownDirection();
   currentView = name;
@@ -913,6 +1004,7 @@ function captureFormValues(root) {
   const values = {};
   if (!root) return values;
   root.querySelectorAll('input[id], textarea[id], select[id]').forEach((field) => {
+    if (field.type === 'file') return; // file picks cannot be restored
     values[field.id] = field.type === 'checkbox' ? field.checked : field.value;
   });
   return values;
@@ -920,7 +1012,7 @@ function captureFormValues(root) {
 function restoreFormValues(values) {
   for (const id of Object.keys(values)) {
     const field = $(id);
-    if (!field) continue;
+    if (!field || field.type === 'file') continue;
     if (field.type === 'checkbox') field.checked = values[id];
     else field.value = values[id];
   }
@@ -1044,22 +1136,35 @@ function renderList() {
   }
   const query = $('search').value.trim().toLowerCase();
   const openOnly = $('open-only').checked;
+  const rating4 = $('rating-4').checked;
+  const freeOnly = $('free-only').checked;
+  const priceSort = $('price-sort').value;
+  const cheapestOf = (salon) => salon.services.length
+    ? Math.min(...salon.services.map((sv) => sv.price)) : Infinity;
   const list = salons
     .filter((salon) => {
       if (openOnly && !salon.isOpen) return false;
+      if (rating4 && !(salon.rating >= 4)) return false;
+      if (freeOnly && !(salon.isOpen && waiting(salon) === 0)) return false;
       if (!query) return true;
       return salon.name.toLowerCase().includes(query) ||
         salon.area.toLowerCase().includes(query) ||
-        salon.services.some((s) => s.name.toLowerCase().includes(query));
+        salon.services.some((sv) => sv.name.toLowerCase().includes(query));
     })
-    .sort((a, b) => displayDistanceKm(a) - displayDistanceKm(b));
+    .sort((a, b) => {
+      if (priceSort === 'low' || priceSort === 'high') {
+        const diff = cheapestOf(a) - cheapestOf(b);
+        if (diff) return priceSort === 'low' ? diff : -diff;
+      }
+      return displayDistanceKm(a) - displayDistanceKm(b);
+    });
 
   // Skip the rebuild when nothing visible changed, so scroll-reveal and
   // hover states survive the 5-second live polling.
-  const signature = [lang, query, openOnly, nearMeActive,
+  const signature = [lang, query, openOnly, rating4, freeOnly, priceSort, nearMeActive,
     userLocation ? userLocation.lat.toFixed(4) + ',' + userLocation.lng.toFixed(4) : '',
     list.map((s) => [s.id, s.isOpen, s.currentNumber, s.lastToken,
-      distanceText(s)].join(':')).join('|')].join('#');
+      distanceText(s), (s.photoUrl || '').length].join(':')).join('|')].join('#');
   if (signature === listSignature) return;
   listSignature = signature;
 
@@ -1120,6 +1225,20 @@ function statsHtml(nowServing, waitingCount, nextToken, thirdLabel) {
 
 // Stats for the chosen barber when barber-wise queue exists, else salon-level.
 function detailStatsHtml(salon) {
+  if (selectedBarber === 'any') {
+    const free = freestBarber(salon);
+    const fq = barberQueue(salon, free);
+    return statsHtml(
+      queueEmpty(salon) ? '—' : salon.currentNumber,
+      waiting(salon),
+      salon.isOpen ? salon.lastToken + 1 : '—') +
+      '<div class="detail-progress">' + progressBarHtml(queueFraction(salon)) + '</div>' +
+      (free
+        ? '<p class="barber-queue-note"><strong>' + t('anyBarberNote', {
+            barber: esc(free), waiting: fq ? fq.waiting : waiting(salon),
+          }) + '</strong></p>'
+        : '');
+  }
   const bq = barberQueue(salon, selectedBarber);
   if (bq && salon.isOpen) {
     const service = salon.services.find((s) => s.name === selectedServiceName) ||
@@ -1150,7 +1269,7 @@ function openDetail(id) {
   const salon = salonById(id);
   if (!salon) return;
   selectedServiceName = salon.services[0] ? salon.services[0].name : '';
-  selectedBarber = salon.barbers[0] || '';
+  selectedBarber = salon.barbers.length ? 'any' : '';
   reviewStars = 0;
   renderDetail(true);
   showView('detail');
@@ -1182,7 +1301,7 @@ function renderDetail(force) {
   if (!salon) return;
   const signature = [salon.id, lang, backendConnected, selectedServiceName,
     selectedBarber, salon.isOpen, salon.currentNumber, salon.lastToken,
-    distanceText(salon), (salon.reviews || []).length,
+    distanceText(salon), (salon.reviews || []).length, (salon.photoUrl || '').length,
     JSON.stringify(salon.barberQueues || [])].join('|');
   if (!force && signature === detailSignature) return;
   detailSignature = signature;
@@ -1193,9 +1312,11 @@ function renderDetail(force) {
 
   $('detail').innerHTML =
     '<div class="detail-cover" style="background:' + coverGradient(salon) + '">' +
+      '<span class="initial" aria-hidden="true">' + esc(salon.name.charAt(0)) + '</span>' +
       (salon.photoUrl
-        ? '<img src="' + esc(salon.photoUrl) + '" alt="' + esc(salon.name) + '">'
-        : '<span class="initial" aria-hidden="true">' + esc(salon.name.charAt(0)) + '</span>') +
+        ? '<img src="' + esc(salon.photoUrl) + '" alt="' + esc(salon.name) +
+          '" onerror="this.remove()">'
+        : '') +
       '<div class="detail-cover-text">' + badge(salon) + ' ' + ratingBadge(salon) +
         '<h1>' + esc(salon.name) + '</h1>' +
         '<div class="meta">' + esc(salon.area) + ' · ' + distanceText(salon) +
@@ -1223,7 +1344,14 @@ function renderDetail(force) {
             '<span class="price">&#8377;' + svc.price + '</span></button>'
         ).join('') +
         '<h2>' + t('chooseBarber') + '</h2>' +
-        '<div class="chips">' + salon.barbers.map((barber) =>
+        '<div class="chips">' +
+        (salon.barbers.length
+          ? '<button class="chip chip-any' + (selectedBarber === 'any' ? ' active' : '') +
+            '" type="button" aria-pressed="' +
+            (selectedBarber === 'any' ? 'true' : 'false') +
+            '" data-barber="any">' + t('anyBarber') + '</button>'
+          : '') +
+        salon.barbers.map((barber) =>
           '<button class="chip' + (barber === selectedBarber ? ' active' : '') +
           '" type="button" aria-pressed="' +
           (barber === selectedBarber ? 'true' : 'false') +
@@ -1334,10 +1462,12 @@ async function book() {
   if (!validPhone(phone)) { showError('book-error', 'errPhone'); return; }
   if (!selectedServiceName) { showError('book-error', 'errService'); return; }
 
+  const wantAny = selectedBarber === 'any';
   const payload = {
     salon_id: salon.id,
     service_name: selectedServiceName,
-    barber: selectedBarber || '',
+    // 'any' (or ''): backend auto-assigns the freest barber.
+    barber: wantAny ? 'any' : (selectedBarber || ''),
     customer_name: name,
     customer_phone: phone,
   };
@@ -1347,20 +1477,30 @@ async function book() {
   if (bookBtn) bookBtn.disabled = true;
   let token = null;
   let bookingId = null;
+  let assignedBarber = wantAny ? '' : (selectedBarber || '');
+  let autoAssigned = false;
   if (liveBackend()) {
     try {
       const data = await apiPost('/api/bookings', payload);
       const created = data.booking || data;
       token = created.token;
       bookingId = created.id != null ? created.id : null;
+      if (created.barber) assignedBarber = created.barber;
+      autoAssigned = Boolean(created.auto_assigned != null
+        ? created.auto_assigned : created.autoAssigned);
     } catch (err) {
       backendFailed = true;
       updateBackendNote();
     }
   }
   if (token == null) {
-    // Demo mode: token from the chosen barber's queue when present.
-    const bq = barberQueue(salon, selectedBarber);
+    // Demo/offline: auto-assign the freest barber from local queue data,
+    // then take the token from that barber's queue when present.
+    if (wantAny) {
+      assignedBarber = freestBarber(salon);
+      autoAssigned = Boolean(assignedBarber);
+    }
+    const bq = barberQueue(salon, assignedBarber);
     if (bq) {
       token = bq.nextToken;
       bq.nextToken += 1;
@@ -1382,7 +1522,8 @@ async function book() {
     token,
     customerName: name,
     customerPhone: phone,
-    barber: selectedBarber || '',
+    barber: assignedBarber || '',
+    autoAssigned,
     status: 'waiting',
     createdAt: new Date().toISOString(),
   };
@@ -1390,6 +1531,7 @@ async function book() {
   ratingGiven = false;
   reviewStars = 0;
   notifiedForBookingId = null;
+  beepedForBookingId = null;
   justBooked = true;
   askNotificationPermission();
   bookingInProgress = false;
@@ -1449,9 +1591,38 @@ function askNotificationPermission() {
   } catch (err) { /* notifications are a bonus, never block booking */ }
 }
 
+let audioCtx = null;
+function playBeep() {
+  // Two soft WebAudio tones; no audio file needed.
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    [0, 0.28].forEach((delay) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const start = audioCtx.currentTime + delay;
+      osc.type = 'sine';
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.22, start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(start);
+      osc.stop(start + 0.25);
+    });
+  } catch (err) { /* sound is a bonus, never block the page */ }
+}
+
 function maybeNotify(salon) {
   if (!booking || booking.status === 'cancelled' || isDone()) return;
   if (peopleAhead() > 2) return;
+  // Optional sound reminder: once per booking, only if the user opted in.
+  if (beepOn && String(beepedForBookingId) !== String(booking.id)) {
+    beepedForBookingId = booking.id;
+    playBeep();
+  }
   if (String(notifiedForBookingId) === String(booking.id)) return;
   notifiedForBookingId = booking.id;
   try {
@@ -1507,7 +1678,8 @@ function renderBooking(force) {
   const ahead = peopleAhead();
   const queue = bookingQueue(salon);
   const signature = [booking.id, booking.status, lang, ahead, queue.nowServing,
-    done, ratingGiven, reviewStars, backendConnected].join('|');
+    done, ratingGiven, reviewStars, backendConnected, booking.barber,
+    booking.autoAssigned, beepOn].join('|');
   if (!force && !justBooked && signature === bookingSignature) return;
   bookingSignature = signature;
 
@@ -1524,6 +1696,15 @@ function renderBooking(force) {
   const wa = waLink(salon.phone,
     'Namaste ' + salon.name + ', mera token number ' + booking.token +
     ' hai (' + booking.serviceName + '). Main jald aa raha hoon.');
+  const shareWa = waShareLink(booking.barber
+    ? t('shareMsg', {
+        token: booking.token, salon: salon.name, barber: booking.barber,
+        mins: estimatedWait(), url: liveQueueUrl(),
+      })
+    : t('shareMsgNoBarber', {
+        token: booking.token, salon: salon.name,
+        mins: estimatedWait(), url: liveQueueUrl(),
+      }));
   const upiLink = salon.upiId && !cancelled && !done
     ? 'upi://pay?pa=' + encodeURIComponent(salon.upiId) +
       '&pn=' + encodeURIComponent(salon.name) +
@@ -1563,8 +1744,14 @@ function renderBooking(force) {
     '<div class="token-card' + (justBooked ? ' pop' : '') + '">' +
       (justBooked ? '<span class="token-shine" aria-hidden="true"></span>' : '') +
       '<div class="salon">' + esc(salon.name) + '</div>' +
-      '<div class="service-name">' + esc(booking.serviceName) +
-        (booking.barber ? ' · ' + esc(booking.barber) : '') + '</div>' +
+      '<div class="service-name">' + esc(booking.serviceName) + '</div>' +
+      (booking.barber
+        ? '<div class="assigned-barber">' + t('yourBarber') + ': <strong>' +
+          esc(booking.barber) + '</strong>' +
+          (booking.autoAssigned
+            ? ' <span class="auto-note">' + t('autoAssignedNote') + '</span>' : '') +
+          '</div>'
+        : '') +
       '<div class="service-name">' + esc(booking.customerName) + '</div>' +
       '<div class="your">' + t('yourNumber') + '</div>' +
       '<div class="token">' + booking.token + '</div>' +
@@ -1598,13 +1785,18 @@ function renderBooking(force) {
     '</div>' +
     (!cancelled && !done
       ? '<div class="action-row">' +
+          '<a id="share-queue" class="wa-btn share-btn" href="' + shareWa +
+            '" target="_blank" rel="noopener">' + t('shareQueue') + '</a>' +
           (wa ? '<a class="wa-btn" href="' + wa + '" target="_blank" rel="noopener">' +
             t('waSalon') + '</a>' : '') +
           (upiLink ? '<a class="upi-btn" href="' + upiLink + '">' +
             t('upiAdvance') + '</a>' : '') +
         '</div>' +
-        (wa ? '<p class="deep-link-note">' + t('waNote') + '</p>' : '') +
-        (upiLink ? '<p class="deep-link-note">' + t('upiNote') + '</p>' : '')
+        '<p class="deep-link-note">' + t('waNote') + '</p>' +
+        (upiLink ? '<p class="deep-link-note">' + t('upiNote') + '</p>' : '') +
+        '<label class="switch-label beep-toggle">' +
+          '<input id="beep-toggle" type="checkbox"' + (beepOn ? ' checked' : '') + '>' +
+          '<span>' + t('beepLabel') + '</span></label>'
       : '') +
     reviewBlock +
     '<button id="cancel" class="ghost danger" type="button">' +
@@ -1625,6 +1817,23 @@ function renderBooking(force) {
       () => openDirection(salon.id, 'booking'));
   }
   animateProgressBars(el);
+  const beepToggle = $('beep-toggle');
+  if (beepToggle) {
+    beepToggle.addEventListener('change', () => {
+      beepOn = beepToggle.checked;
+      try { localStorage.setItem('hc-beep', beepOn ? '1' : '0'); } catch (err) { /* ignore */ }
+      if (beepOn) {
+        // Unlock audio inside the user's tap so the later beep can play.
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx && !audioCtx) audioCtx = new Ctx();
+          if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        } catch (err) { /* ignore */ }
+        const salonNow = salonById(booking.salonId);
+        if (salonNow) maybeNotify(salonNow);
+      }
+    });
+  }
   $('cancel').addEventListener('click', cancelBooking);
 }
 
@@ -1812,6 +2021,25 @@ function renderPanel() {
         '<label>' + t('upiId') +
           '<input id="edit-upi" type="text" value="' + esc(salon.upiId) +
           '" placeholder="' + t('upiIdPh') + '"></label>' +
+        '<div class="photo-edit">' +
+          '<label>' + t('salonPhoto') +
+            '<input id="edit-photo-url" type="url" value="' +
+            esc(editPhotoValue != null && !editPhotoValue.startsWith('data:')
+              ? editPhotoValue
+              : (salon.photoUrl && !salon.photoUrl.startsWith('data:')
+                  ? salon.photoUrl : '')) +
+            '" placeholder="' + t('photoUrlPh') + '"></label>' +
+          '<label class="photo-file-label">' + t('choosePhoto') +
+            '<input id="edit-photo-file" type="file" accept="image/*"></label>' +
+          '<img id="edit-photo-preview" class="photo-preview" alt="' +
+            esc(salon.name) + '"' +
+            ((editPhotoValue || salon.photoUrl)
+              ? ' src="' + esc(editPhotoValue || salon.photoUrl) + '"'
+              : ' hidden') + ' onerror="this.hidden=true">' +
+          '<p class="geo-note">' + t('photoNote') + '</p>' +
+          '<p id="edit-photo-status" class="geo-status" role="status">' +
+            esc(editPhotoStatus) + '</p>' +
+        '</div>' +
         '<div class="geo-capture">' +
           '<button id="edit-geo" class="geo-btn" type="button">' + t('useMyLocation') + '</button>' +
           '<p class="geo-note">' + t('locationPublicNote') + '</p>' +
@@ -1839,6 +2067,8 @@ function renderPanel() {
   $('logout').addEventListener('click', () => {
     owner = null;
     editLocation = null;
+    editPhotoValue = null;
+    editPhotoStatus = '';
     panelBookings = [];
     ownerReport = null;
     editServiceCount = 0;
@@ -1868,6 +2098,27 @@ function renderPanel() {
       if (status) status.textContent = t('locationCaptureFailed');
     });
   });
+  const photoUrlInput = $('edit-photo-url');
+  if (photoUrlInput) {
+    photoUrlInput.addEventListener('input', () => {
+      editPhotoValue = photoUrlInput.value.trim();
+      editPhotoStatus = '';
+      const preview = $('edit-photo-preview');
+      if (preview) {
+        if (editPhotoValue) { preview.src = editPhotoValue; preview.hidden = false; }
+        else preview.hidden = true;
+      }
+      const status = $('edit-photo-status');
+      if (status) status.textContent = '';
+    });
+  }
+  const photoFileInput = $('edit-photo-file');
+  if (photoFileInput) {
+    photoFileInput.addEventListener('change', () => {
+      const file = photoFileInput.files && photoFileInput.files[0];
+      if (file) handlePhotoFile(file);
+    });
+  }
   $('edit-add-service').addEventListener('click', () => {
     editServiceCount += 1;
     renderPanel();
@@ -2008,6 +2259,11 @@ function reportHtml(salon) {
       '<div class="stat-card"><div class="stat-value">' + r.repeat +
         '</div><div class="stat-label">' + t('statRepeat') + '</div></div>' +
     '</div>';
+  const reportShare = '<div class="report-share">' +
+    '<a id="share-report" class="wa-btn share-btn" href="' +
+    waShareLink(t('reportMsg', {
+      salon: salon.name, total: r.total, done: r.done, earnings: r.earnings,
+    })) + '" target="_blank" rel="noopener">' + t('shareReport') + '</a></div>';
   const reminders = '<h2 style="font-size:22px;margin:24px 0 4px">' +
     t('repeatReminders') + '</h2>' +
     '<p class="section-sub" style="margin-bottom:14px">' + t('repeatSub') + '</p>' +
@@ -2026,7 +2282,7 @@ function reportHtml(salon) {
               '<span class="meta">' + esc(item.phone) + '</span></div></div>';
         }).join('')
       : '<div class="empty"><p class="empty-sub">' + t('noRepeat') + '</p></div>');
-  return cards + reminders;
+  return cards + reportShare + reminders;
 }
 
 async function refreshReport() {
@@ -2039,6 +2295,58 @@ async function refreshReport() {
   }
 }
 
+// Shrink a picked photo on-device: max ~800px wide, JPEG quality stepped
+// down (then width stepped down) until the decoded size is ~200KB or less,
+// matching the backend limit for photo_url data URIs.
+function dataUriBytes(dataUri) {
+  const comma = dataUri.indexOf(',');
+  return Math.floor((dataUri.length - comma - 1) * 3 / 4);
+}
+async function shrinkPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = reject;
+      image.src = url;
+    });
+    let width = Math.min(800, img.naturalWidth || 800);
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const scale = width / (img.naturalWidth || width);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(width));
+      canvas.height = Math.max(1, Math.round((img.naturalHeight || width) * scale));
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      for (const quality of [0.85, 0.72, 0.6, 0.48, 0.36]) {
+        const dataUri = canvas.toDataURL('image/jpeg', quality);
+        if (dataUriBytes(dataUri) <= 190 * 1024) return dataUri;
+      }
+      width = Math.round(width * 0.75);
+    }
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+async function handlePhotoFile(file) {
+  const status = $('edit-photo-status');
+  try {
+    const dataUri = await shrinkPhoto(file);
+    if (!dataUri) throw new Error('too big');
+    editPhotoValue = dataUri;
+    editPhotoStatus = t('photoReady', { kb: Math.round(dataUriBytes(dataUri) / 1024) });
+    const urlInput = $('edit-photo-url');
+    if (urlInput) urlInput.value = '';
+    const preview = $('edit-photo-preview');
+    if (preview) { preview.src = dataUri; preview.hidden = false; }
+    if (status) status.textContent = editPhotoStatus;
+  } catch (err) {
+    editPhotoStatus = t('errPhoto');
+    if (status) status.textContent = editPhotoStatus;
+  }
+}
+
 async function saveSalonEdit(salon) {
   const services = readServiceRows('edit-svc', editServiceCount);
   if (!services.length) { showError('edit-error', 'errRegService'); return; }
@@ -2047,11 +2355,19 @@ async function saveSalonEdit(salon) {
     close_time: $('edit-close').value || salon.closeTime,
     is_open: $('edit-is-open').checked,
     upi_id: $('edit-upi').value.trim(),
+    // Only sent when the owner changed the photo (file pick or URL edit).
+    ...(editPhotoValue != null ? { photo_url: editPhotoValue } : {}),
     services,
     // Only sent when the owner pressed "use my current location".
     ...(editLocation
       ? { latitude: editLocation.lat, longitude: editLocation.lng } : {}),
   };
+  if (editPhotoValue != null && editPhotoValue.startsWith('data:') &&
+      (!/^data:image\/(jpeg|png|webp);base64,/.test(editPhotoValue) ||
+        dataUriBytes(editPhotoValue) > 200 * 1024)) {
+    showError('edit-error', 'errPhotoSave');
+    return;
+  }
   const btn = $('edit-save');
   btn.disabled = true;
   btn.textContent = t('saving');
@@ -2064,7 +2380,9 @@ async function saveSalonEdit(salon) {
     } catch (err) {
       btn.disabled = false;
       btn.textContent = t('saveChanges');
-      showError('edit-error', 'errSave');
+      // Backend rejects a bad/oversize photo_url with 400.
+      showError('edit-error',
+        editPhotoValue != null && /400/.test(err.message) ? 'errPhotoSave' : 'errSave');
       return;
     }
   }
@@ -2074,9 +2392,21 @@ async function saveSalonEdit(salon) {
     salon.isOpen = payload.is_open;
     salon.upiId = payload.upi_id;
     salon.services = services;
+    if (payload.photo_url != null) {
+      salon.photoUrl = payload.photo_url;
+      try {
+        if (payload.photo_url) {
+          localStorage.setItem('hc-demo-photo-' + salon.id, payload.photo_url);
+        } else {
+          localStorage.removeItem('hc-demo-photo-' + salon.id);
+        }
+      } catch (err) { /* quota: photo still shows this session */ }
+    }
     if (editLocation) { salon.lat = editLocation.lat; salon.lng = editLocation.lng; }
   }
   editLocation = null;
+  editPhotoValue = null;
+  editPhotoStatus = '';
   editServiceCount = 0;
   clearNote('edit-error');
   stickyNotes['edit-saved'] = savedOnServer ? 'savedOk' : 'savedDemo';
@@ -2950,6 +3280,38 @@ document.querySelectorAll('.tab').forEach((tab) => {
 });
 $('search').addEventListener('input', renderList);
 $('open-only').addEventListener('change', renderList);
+$('rating-4').addEventListener('change', renderList);
+$('free-only').addEventListener('change', renderList);
+$('price-sort').addEventListener('change', renderList);
+$('clear-filters').addEventListener('click', () => {
+  $('search').value = '';
+  $('open-only').checked = false;
+  $('rating-4').checked = false;
+  $('free-only').checked = false;
+  $('price-sort').value = 'default';
+  renderList();
+});
+
+// Dark mode: saved choice wins, else system preference (set pre-paint in
+// index.html). Toggling remembers the choice on this device.
+function applyTheme(theme, remember) {
+  document.documentElement.dataset.theme = theme;
+  const btn = $('theme-btn');
+  if (btn) {
+    btn.textContent = theme === 'dark' ? '☀' : '☾';
+    btn.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
+    btn.setAttribute('aria-label', t(theme === 'dark' ? 'themeLight' : 'themeDark'));
+  }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#14110d' : '#17140f');
+  if (remember) {
+    try { localStorage.setItem('hc-theme', theme); } catch (err) { /* ignore */ }
+  }
+}
+applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', false);
+$('theme-btn').addEventListener('click', () => {
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
+});
 $('near-me-btn').addEventListener('click', nearMe);
 $('back').addEventListener('click', () => showView('salons'));
 $('direction-back').addEventListener('click', () => {
@@ -2969,6 +3331,7 @@ document.querySelectorAll('.lang-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     lang = btn.dataset.lang;
     try { localStorage.setItem('hc-lang', lang); } catch (err) { /* ignore */ }
+    applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', false);
     renderAll();
     if (currentView === 'direction') {
       renderDirection();
