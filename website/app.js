@@ -2524,9 +2524,25 @@ async function ownerNextInner(salon) {
   if (finished) markLocalStatus(finished.id, 'done');
   if (salon.barberQueues) {
     salon.barberQueues.forEach((q) => {
-      if (q.nowServing < q.nextToken - 1) q.nowServing += 1;
-      if (q.waiting > 0) q.waiting -= 1;
+      // nowServing may reach nextToken: every issued token is done.
+      // Capping at nextToken - 1 left the last customer stuck on
+      // "your turn" forever, so the rating step never appeared.
+      if (q.nowServing < q.nextToken) {
+        q.nowServing += 1;
+        if (q.waiting > 0) q.waiting -= 1;
+      }
     });
+    // Barber-queue tokens live in their own number space, so the
+    // salon-level finishedToken match above never marks them done;
+    // do it from the barber queue so panel/report agree with the
+    // customer's booking screen.
+    localBookings
+      .filter((b) => String(b.salonId) === String(salon.id) &&
+        (!b.status || b.status === 'waiting'))
+      .forEach((b) => {
+        const bq = barberQueue(salon, b.barber);
+        if (bq && bq.nowServing > b.token) markLocalStatus(b.id, 'done');
+      });
   }
   renderAll();
 }
@@ -3391,6 +3407,6 @@ if ('serviceWorker' in navigator &&
      location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
     // Relative path: scope follows the /Haircutting/ sub-path automatically.
-    navigator.serviceWorker.register('sw.js?v=4').catch(() => { /* offline is a bonus, never a blocker */ });
+    navigator.serviceWorker.register('sw.js?v=5').catch(() => { /* offline is a bonus, never a blocker */ });
   });
 }
