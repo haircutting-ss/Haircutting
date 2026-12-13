@@ -208,6 +208,9 @@ const STRINGS = {
     locationSavedAlready: 'Saved salon location: {lat}, {lng} (public on your salon page). Press the button at the salon to update it.',
     locationCaptureFailed: 'Could not capture location. Please allow permission and try again at the salon.',
     queueProgress: 'Queue progress',
+    installApp: 'Install app',
+    mapLoading: 'Loading map…',
+    starsAria: '{n} stars',
   },
   hi: {
     tabSalons: 'सैलून', tabBooking: 'मेरा नंबर', tabPanel: 'सैलून पैनल',
@@ -396,6 +399,9 @@ const STRINGS = {
     locationSavedAlready: 'सेव की हुई salon location: {lat}, {lng} (salon page पर public है)। बदलने के लिए सैलून पर जाकर button दबाओ।',
     locationCaptureFailed: 'Location नहीं मिली। अनुमति देकर सैलून पर फिर कोशिश करो।',
     queueProgress: 'कतार की प्रगति',
+    installApp: 'ऐप लगाओ',
+    mapLoading: 'Map load हो रहा है…',
+    starsAria: '{n} स्टार',
   },
 };
 
@@ -436,6 +442,7 @@ function applyStaticStrings() {
   });
   document.querySelectorAll('.lang-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.lang === lang);
+    btn.setAttribute('aria-pressed', btn.dataset.lang === lang ? 'true' : 'false');
   });
 }
 
@@ -1061,7 +1068,8 @@ function renderList() {
     const cheapest = salon.services.length
       ? Math.min(...salon.services.map((s) => s.price)) : 0;
     const hasCoords = Boolean(salonCoords(salon));
-    return '<article class="card salon-card reveal" tabindex="0" data-salon="' +
+    return '<article class="card salon-card reveal" tabindex="0" role="button" aria-label="' +
+      esc(salon.name) + '" data-salon="' +
       esc(salon.id) + '" style="transition-delay:' + ((index % 6) * 70) + 'ms">' +
       coverHtml(salon) +
       '<div class="card-body">' +
@@ -1086,7 +1094,9 @@ function renderList() {
       openDetail(el.dataset.salon);
     });
     el.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && !event.target.closest('button')) {
+      if ((event.key === 'Enter' || event.key === ' ') &&
+          !event.target.closest('button')) {
+        event.preventDefault(); // Space must open, not scroll the page
         openDetail(el.dataset.salon);
       }
     });
@@ -1205,7 +1215,9 @@ function renderDetail(force) {
         salon.services.map((svc) =>
           '<button class="card service' +
             (svc.name === selectedServiceName ? ' selected' : '') +
-            '" type="button" data-service="' + esc(svc.name) + '">' +
+            '" type="button" aria-pressed="' +
+            (svc.name === selectedServiceName ? 'true' : 'false') +
+            '" data-service="' + esc(svc.name) + '">' +
             '<span><span class="name">' + esc(svc.name) + '</span>' +
             '<div class="mins">' + t('aboutMinutes', { n: svc.minutes }) + '</div></span>' +
             '<span class="price">&#8377;' + svc.price + '</span></button>'
@@ -1213,7 +1225,9 @@ function renderDetail(force) {
         '<h2>' + t('chooseBarber') + '</h2>' +
         '<div class="chips">' + salon.barbers.map((barber) =>
           '<button class="chip' + (barber === selectedBarber ? ' active' : '') +
-          '" type="button" data-barber="' + esc(barber) + '">' + esc(barber) + '</button>'
+          '" type="button" aria-pressed="' +
+          (barber === selectedBarber ? 'true' : 'false') +
+          '" data-barber="' + esc(barber) + '">' + esc(barber) + '</button>'
         ).join('') + '</div>' +
         '<h2>' + t('reviews') + '</h2>' +
         '<div id="reviews">' + reviewsHtml(salon) + '</div>' +
@@ -1290,23 +1304,35 @@ function reviewsHtml(salon) {
   ).join('');
 }
 
-function showError(id, message) {
+// Form messages must survive the 5-second live re-render (which rebuilds
+// panel/register HTML): remember the string key and re-apply after renders.
+const stickyNotes = {}; // element id -> STRINGS key
+function showError(id, key) {
+  stickyNotes[id] = key;
   const el = $(id);
   if (!el) return;
-  el.textContent = message;
+  el.textContent = t(key);
   el.hidden = false;
 }
+function clearNote(id) { delete stickyNotes[id]; }
+function restoreStickyNotes() {
+  for (const id of Object.keys(stickyNotes)) {
+    const el = $(id);
+    if (el) { el.textContent = t(stickyNotes[id]); el.hidden = false; }
+  }
+}
 
+let bookingInProgress = false;
 async function book() {
   const salon = salonById(selectedSalonId);
-  if (!salon || !salon.isOpen) return;
+  if (!salon || !salon.isOpen || bookingInProgress) return;
 
   const name = $('cust-name').value.trim();
   const phone = cleanPhone($('cust-phone').value);
 
-  if (!name) { showError('book-error', t('errName')); return; }
-  if (!validPhone(phone)) { showError('book-error', t('errPhone')); return; }
-  if (!selectedServiceName) { showError('book-error', t('errService')); return; }
+  if (!name) { showError('book-error', 'errName'); return; }
+  if (!validPhone(phone)) { showError('book-error', 'errPhone'); return; }
+  if (!selectedServiceName) { showError('book-error', 'errService'); return; }
 
   const payload = {
     salon_id: salon.id,
@@ -1316,6 +1342,9 @@ async function book() {
     customer_phone: phone,
   };
 
+  bookingInProgress = true;
+  const bookBtn = $('book');
+  if (bookBtn) bookBtn.disabled = true;
   let token = null;
   let bookingId = null;
   if (liveBackend()) {
@@ -1345,6 +1374,7 @@ async function book() {
     bookingId = 'local-' + salon.id + '-' + token + '-' + Date.now();
   }
 
+  clearNote('book-error');
   booking = {
     id: bookingId,
     salonId: salon.id,
@@ -1362,6 +1392,7 @@ async function book() {
   notifiedForBookingId = null;
   justBooked = true;
   askNotificationPermission();
+  bookingInProgress = false;
   renderAll();
   showView('booking');
   launchConfetti();
@@ -1506,7 +1537,8 @@ function renderBooking(force) {
         ? '<p class="success-note">' + t('thanksReview') + '</p>'
         : '<div class="stars">' + [1, 2, 3, 4, 5].map((stars) =>
             '<button type="button" data-review-stars="' + stars +
-            '" aria-label="' + stars + ' stars">' +
+            '" aria-pressed="' + (stars === reviewStars ? 'true' : 'false') +
+            '" aria-label="' + t('starsAria', { n: stars }) + '">' +
             (stars <= reviewStars ? '&#9733;' : '&#9734;') + '</button>').join('') + '</div>' +
           '<div class="form" style="margin-top:10px">' +
             '<label>' + t('writeReview') +
@@ -1631,8 +1663,8 @@ async function submitReview() {
   if (!booking || !isDone() || ratingGiven) return;
   const salon = salonById(booking.salonId);
   const text = ($('review-text') ? $('review-text').value : '').trim();
-  if (!reviewStars) { showError('review-error', t('errStars')); return; }
-  if (!text) { showError('review-error', t('errReviewText')); return; }
+  if (!reviewStars) { showError('review-error', 'errStars'); return; }
+  if (!text) { showError('review-error', 'errReviewText'); return; }
 
   if (liveBackend()) {
     try {
@@ -1651,6 +1683,7 @@ async function submitReview() {
   salon.rating = (salon.rating * salon.reviewCount + reviewStars) /
     (salon.reviewCount + 1);
   salon.reviewCount += 1;
+  clearNote('review-error');
   ratingGiven = true;
   reviewStars = 0;
   renderAll();
@@ -2008,7 +2041,7 @@ async function refreshReport() {
 
 async function saveSalonEdit(salon) {
   const services = readServiceRows('edit-svc', editServiceCount);
-  if (!services.length) { showError('edit-error', t('errRegService')); return; }
+  if (!services.length) { showError('edit-error', 'errRegService'); return; }
   const payload = {
     open_time: $('edit-open').value || salon.openTime,
     close_time: $('edit-close').value || salon.closeTime,
@@ -2031,7 +2064,7 @@ async function saveSalonEdit(salon) {
     } catch (err) {
       btn.disabled = false;
       btn.textContent = t('saveChanges');
-      showError('edit-error', t('errSave'));
+      showError('edit-error', 'errSave');
       return;
     }
   }
@@ -2045,12 +2078,9 @@ async function saveSalonEdit(salon) {
   }
   editLocation = null;
   editServiceCount = 0;
+  clearNote('edit-error');
+  stickyNotes['edit-saved'] = savedOnServer ? 'savedOk' : 'savedDemo';
   renderAll();
-  const saved = $('edit-saved');
-  if (saved) {
-    saved.textContent = savedOnServer ? t('savedOk') : t('savedDemo');
-    saved.hidden = false;
-  }
 }
 
 async function setSalonOpen(salon, open) {
@@ -2074,32 +2104,34 @@ async function ownerLogin() {
   const username = $('owner-user').value.trim();
   const password = $('owner-pass').value;
   if (!username || !password) {
-    showError('login-error', t('errLoginFields'));
+    showError('login-error', 'errLoginFields');
     return;
   }
   if (liveBackend()) {
     try {
       const data = await apiPost('/api/auth/login', { username, password });
-      owner = { salonId: data.salon_id || data.salonId, token: data.token };
+      clearNote('login-error');
+    owner = { salonId: data.salon_id || data.salonId, token: data.token };
       editServiceCount = 0;
       await refreshPanelBookings();
       await refreshReport();
       renderPanel();
       return;
     } catch (err) {
-      showError('login-error', t('errLoginWrong'));
+      showError('login-error', 'errLoginWrong');
       return;
     }
   }
   // Demo mode login (sample salons only).
   const salon = salonById(username);
   if (salon && password === DEMO_PASSWORD) {
+    clearNote('login-error');
     owner = { salonId: salon.id, token: 'demo' };
     editServiceCount = 0;
     await refreshPanelBookings();
     renderPanel();
   } else {
-    showError('login-error', t('errLoginWrong'));
+    showError('login-error', 'errLoginWrong');
   }
 }
 
@@ -2129,8 +2161,13 @@ function markLocalStatus(bookingId, status) {
   }
 }
 
+let nextInProgress = false;
 async function ownerNext(salon) {
-  if (!salon.isOpen || queueEmpty(salon)) return;
+  if (!salon.isOpen || queueEmpty(salon) || nextInProgress) return;
+  nextInProgress = true;
+  try { await ownerNextInner(salon); } finally { nextInProgress = false; }
+}
+async function ownerNextInner(salon) {
   if (liveBackend()) {
     try {
       await apiPost('/api/salons/' + salon.id + '/next', {}, owner.token);
@@ -2270,18 +2307,16 @@ async function submitRegister() {
     .map((b) => b.trim()).filter(Boolean);
 
   if (!name || !area || !validPhone(phone) || !password) {
-    showError('reg-error', t('errRegFields'));
+    showError('reg-error', 'errRegFields');
     return;
   }
   if (!services.length) {
-    showError('reg-error', t('errRegService'));
+    showError('reg-error', 'errRegService');
     return;
   }
   if (!liveBackend()) {
     // No fake success: registration needs the backend.
-    const info = $('reg-info');
-    info.textContent = t('regDemoMsg');
-    info.hidden = false;
+    showError('reg-info', 'regDemoMsg');
     return;
   }
   const btn = $('reg-submit');
@@ -2320,7 +2355,7 @@ async function submitRegister() {
   } catch (err) {
     btn.disabled = false;
     btn.textContent = t('regSubmit');
-    showError('reg-error', t('errRegFailed'));
+    showError('reg-error', 'errRegFailed');
   }
 }
 
@@ -2353,6 +2388,35 @@ function captureSalonLocation(onOk, onErr) {
     (pos) => onOk({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
     () => onErr(),
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+}
+
+// Leaflet (CSS+JS, ~160 KB) loads only when the Direction view first opens,
+// so the home page never pays for the map. SRI hashes match leaflet@1.9.4.
+let leafletPromise = null;
+let leafletFailed = false;
+function ensureLeaflet() {
+  if (typeof L !== 'undefined') return Promise.resolve(true);
+  if (leafletPromise) return leafletPromise;
+  leafletPromise = new Promise((resolve) => {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+    css.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+    css.crossOrigin = '';
+    document.head.appendChild(css);
+    const script = document.createElement('script');
+    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    script.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+    script.crossOrigin = '';
+    script.onload = () => resolve(true);
+    script.onerror = () => {
+      leafletFailed = true;
+      leafletPromise = null; // allow a retry on the next Direction open
+      resolve(false);
+    };
+    document.head.appendChild(script);
+  });
+  return leafletPromise;
 }
 
 function openDirection(salonId, returnView) {
@@ -2416,6 +2480,18 @@ function renderDirection() {
   if (!salon || !el) return;
   const coords = salonCoords(salon);
   const leafletReady = typeof L !== 'undefined';
+  if (coords && !leafletReady && !leafletFailed) {
+    // First Direction open: fetch Leaflet now, re-render when it lands
+    // (only if the user is still looking at this salon's directions).
+    const forSalon = dirState.salonId;
+    ensureLeaflet().then(() => {
+      if (currentView === 'direction' &&
+          String(dirState.salonId) === String(forSalon)) {
+        renderDirection();
+        if (dirState.map) setTimeout(() => dirState.map.invalidateSize(), 60);
+      }
+    });
+  }
   if (dirState.map) { dirState.map.remove(); dirState.map = null; }
   dirState.salonMarker = null;
   dirState.userMarker = null;
@@ -2437,8 +2513,10 @@ function renderDirection() {
     '<div class="directions-card">' +
       '<div class="dir-mode-row" role="group" aria-label="' + t('directionTitle') + '">' +
         '<button type="button" class="dir-mode' + (dirState.mode === 'foot' ? ' active' : '') +
+          '" aria-pressed="' + (dirState.mode === 'foot' ? 'true' : 'false') +
           '" data-dir-mode="foot">🚶 ' + t('walking') + '</button>' +
         '<button type="button" class="dir-mode' + (dirState.mode === 'driving' ? ' active' : '') +
+          '" aria-pressed="' + (dirState.mode === 'driving' ? 'true' : 'false') +
           '" data-dir-mode="driving">🚗 ' + t('driving') + '</button>' +
       '</div>' +
       (coords
@@ -2448,7 +2526,9 @@ function renderDirection() {
               ? '<div id="dir-map" class="dir-map"></div>' +
                 '<button type="button" id="dir-expand" class="dir-expand">' +
                 (dirState.expanded ? t('shrinkMap') : t('expandMap')) + '</button>'
-              : '<div class="dir-map dir-map-failed"><p>' + t('mapFailed') + '</p></div>') +
+              : '<div class="dir-map dir-map-failed"><p>' +
+                (leafletFailed ? t('mapFailed') : t('mapLoading')) +
+                '</p></div>') +
             '<div id="dir-away" class="dir-away" hidden></div>' +
           '</div>'
         : '<p class="info-note">' + t('noSalonLocation') + '</p>') +
@@ -2793,8 +2873,9 @@ function drawRouteLine() {
     color: '#c98a2d', weight: 5, opacity: 0.95, lineCap: 'round',
     dashArray: straight ? '2 10' : null,
   }).addTo(dirState.map);
-  if (dirState.salonMarker) dirState.salonMarker.bringToFront();
-  if (dirState.userMarker) dirState.userMarker.bringToFront();
+  // L.marker has no bringToFront(); z-index offset keeps pins above the route.
+  if (dirState.salonMarker) dirState.salonMarker.setZIndexOffset(900);
+  if (dirState.userMarker) dirState.userMarker.setZIndexOffset(1000);
 }
 
 // Home: sort by real GPS distance. Asked only on the button press;
@@ -2856,6 +2937,7 @@ function renderAll() {
   renderBooking();
   renderPanel();
   renderRegister();
+  restoreStickyNotes();
 }
 
 document.querySelectorAll('.tab').forEach((tab) => {
@@ -2905,3 +2987,40 @@ Promise.all([
   listLoading = false;
   renderAll();
 });
+
+// ---------------------------------------------------------------------------
+// PWA: install prompt + service worker (app shell only; sw.js keeps every
+// /api/ request network-only so queue numbers are never stale).
+// The install button stays hidden until the browser says install is
+// possible; its label follows the Hindi/English toggle via data-i18n.
+// ---------------------------------------------------------------------------
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  const btn = $('install-btn');
+  if (btn) btn.hidden = false;
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  const btn = $('install-btn');
+  if (btn) btn.hidden = true;
+});
+const installBtn = $('install-btn');
+if (installBtn) {
+  installBtn.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    try { await deferredInstallPrompt.userChoice; } catch (err) { /* dismissed */ }
+    deferredInstallPrompt = null;
+    installBtn.hidden = true;
+  });
+}
+if ('serviceWorker' in navigator &&
+    (location.protocol === 'https:' || location.hostname === 'localhost' ||
+     location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', () => {
+    // Relative path: scope follows the /Haircutting/ sub-path automatically.
+    navigator.serviceWorker.register('sw.js').catch(() => { /* offline is a bonus, never a blocker */ });
+  });
+}
