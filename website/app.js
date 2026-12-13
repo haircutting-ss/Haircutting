@@ -482,13 +482,20 @@ function applyStaticStrings() {
   document.documentElement.lang = lang === 'hi' ? 'hi' : 'en';
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     if (el.classList.contains('hero-title')) return; // handled by splitHeroTitle
-    el.textContent = t(el.dataset.i18n);
+    const text = t(el.dataset.i18n);
+    // Never show a raw key: if a stale cached app.js lacks the string,
+    // keep the readable text already in the HTML instead.
+    if (text === el.dataset.i18n && el.textContent.trim() &&
+        el.textContent.trim() !== el.dataset.i18n) return;
+    el.textContent = text;
   });
   splitHeroTitle();
   const nearMsg = $('near-me-msg');
   if (nearMsg) nearMsg.textContent = nearMeMessageKey ? t(nearMeMessageKey) : '';
   document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
-    el.placeholder = t(el.dataset.i18nPlaceholder);
+    const text = t(el.dataset.i18nPlaceholder);
+    if (text === el.dataset.i18nPlaceholder && el.placeholder) return;
+    el.placeholder = text;
   });
   document.querySelectorAll('.lang-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.lang === lang);
@@ -3384,6 +3391,6 @@ if ('serviceWorker' in navigator &&
      location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
     // Relative path: scope follows the /Haircutting/ sub-path automatically.
-    navigator.serviceWorker.register('sw.js').catch(() => { /* offline is a bonus, never a blocker */ });
+    navigator.serviceWorker.register('sw.js?v=4').catch(() => { /* offline is a bonus, never a blocker */ });
   });
 }
