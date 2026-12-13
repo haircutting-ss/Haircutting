@@ -4,7 +4,10 @@ Starts the server on a FRESH temp database, then checks: health, salon
 list + barber_queues, salon registration, owner login, booking rules
 (phone validation, duplicate 409, closed salon, rate limit 429), cancel,
 barber-wise next/skip/no-show, reviews (only after done, once per
-booking), owner report numbers, salon edit, login rate limit, CORS.
+booking), owner report numbers, salon edit, login rate limit, CORS,
+latitude/longitude (sample coords, register/PUT validation, nearby
+haversine sort, customer location not in access log) and old-DB
+migration (no lat/lng columns -> columns added, data preserved).
 Prints PASS/FAIL for each step and a final verdict.
 
 Run from the server/ folder:  python smoke_test.py
@@ -36,8 +39,8 @@ def check(name, ok, detail=""):
     print(("PASS" if ok else "FAIL"), "-", name, ("| " + str(detail) if detail else ""))
 
 
-def call(method, path, body=None, token=None, headers=None):
-    req = urllib.request.Request(BASE + path, method=method)
+def call(method, path, body=None, token=None, headers=None, base=BASE):
+    req = urllib.request.Request(base + path, method=method)
     req.add_header("Content-Type", "application/json")
     if token:
         req.add_header("Authorization", "Bearer " + token)
@@ -58,12 +61,12 @@ def call(method, path, body=None, token=None, headers=None):
             return e.code, {}, e.headers
 
 
-def wait_for_server(proc, timeout=20):
+def wait_for_server(proc, timeout=20, base=BASE):
     for _ in range(timeout * 2):
         if proc.poll() is not None:
             return False
         try:
-            status, _, _ = call("GET", "/api/health")
+            status, _, _ = call("GET", "/api/health", base=base)
             if status == 200:
                 return True
         except Exception:
@@ -87,10 +90,12 @@ def main():
     env = dict(os.environ, HAIRCUTTING_DB=tmp.name,
                HAIRCUTTING_OWNER_PASSWORD=TEST_OWNER_PASSWORD,
                HAIRCUTTING_JWT_SECRET="smoke-test-secret")
+    log_file = tempfile.NamedTemporaryFile(
+        suffix=".log", delete=False, mode="w+")
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "main:app", "--port", str(PORT)],
         cwd=os.path.dirname(os.path.abspath(__file__)), env=env,
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        stdout=log_file, stderr=log_file,
     )
     try:
         if not wait_for_server(proc):
@@ -117,6 +122,18 @@ def main():
               and set(royal["barber_queues"][0])
               == {"barber", "now_serving", "waiting", "next_token"},
               f"{royal.get('barber_queues') if royal else None}")
+
+        # Sample salons carry the app's Aurangabad sample coordinates.
+        expected_coords = {
+            "royal-look": (24.7521, 84.3743), "style-point": (24.7502, 84.3711),
+            "new-fashion": (24.7550, 84.3780), "classic-cuts": (24.7480, 84.3690),
+            "smart-look": (24.7530, 84.3800), "golden-scissors": (24.7460, 84.3660),
+        }
+        check("sample salons have latitude/longitude (app wale coords)",
+              all((s.get("latitude"), s.get("longitude")) == expected_coords[s["id"]]
+                  for s in salons if s["id"] in expected_coords)
+              and len(salons) == 6,
+              f"{[(s['id'], s.get('latitude'), s.get('longitude')) for s in salons]}")
 
         # 2. Register a new salon -> 201 {salon, token}, slug id.
         status, reg, _ = call("POST", "/api/salons/register", {
@@ -317,7 +334,176 @@ def main():
         status, _, _ = call("POST", "/api/salons/royal-look/next", {})
         check("owner endpoint without login -> 401", status == 401, f"status={status}")
 
-        # 14. Login rate limit: 10 fails in 10 min, 11th -> 429.
+        # 14. Latitude/longitude: register with coords, galat coords reject.
+        status, reg3, _ = call("POST", "/api/salons/register", {
+            "name": "Location Test Salon", "area": "Patna", "phone": "9833333333",
+            "password": "owner-pass-3",
+            "latitude": 25.5941, "longitude": 85.1376})
+        check("register with latitude/longitude -> saved",
+              status == 201
+              and reg3["salon"].get("latitude") == 25.5941
+              and reg3["salon"].get("longitude") == 85.1376,
+              f"status={status} salon={reg3.get('salon')}")
+        bad_statuses = []
+        for bad in ({"latitude": 91, "longitude": 84.37},
+                    {"latitude": 24.75, "longitude": -181},
+                    {"latitude": "abc", "longitude": 84.37}):
+            st, _, _ = call("POST", "/api/salons/register", {
+                "name": "Bad Location Salon", "area": "X",
+                "phone": "9844444444", "password": "owner-pass-4", **bad})
+            bad_statuses.append(st)
+        check("register galat latitude/longitude -> 400",
+              bad_statuses == [400, 400, 400], f"{bad_statuses}")
+
+        # PUT se location update (owner apni marzi se deta hai), galat -> 400.
+        status, edited, _ = call("PUT", f"/api/salons/{salon_id}",
+                                 {"latitude": 24.7525, "longitude": 84.3750},
+                                 token=token)
+        check("PUT latitude/longitude update",
+              status == 200 and edited.get("latitude") == 24.7525
+              and edited.get("longitude") == 84.3750, f"status={status}")
+        status, _, _ = call("PUT", f"/api/salons/{salon_id}",
+                            {"latitude": -91}, token=token)
+        _, after_bad, _ = call("GET", f"/api/salons/{salon_id}")
+        check("PUT galat latitude -> 400, purani location bachi",
+              status == 400 and after_bad.get("latitude") == 24.7525,
+              f"status={status} lat={after_bad.get('latitude')}")
+
+        # Nearby: customer royal-look par khada hai -> wahi sabse paas (0 km),
+        # phir PUT-wala test salon (~0.08 km), phir sample salons distance
+        # order me, Patna wala door, bina-coords wala (test-cut-salon-2) last.
+        status, nearby, _ = call(
+            "GET", "/api/salons?lat=24.7521&lng=84.3743")
+        ids = [s["id"] for s in nearby] if isinstance(nearby, list) else []
+        dist = {s["id"]: s["distance_km"] for s in nearby} \
+            if isinstance(nearby, list) else {}
+        located_ids = [i for i in ids if i != "test-cut-salon-2"]
+        located_dist = [dist[i] for i in located_ids]
+        check("nearby sort nearest-first (haversine distance)",
+              status == 200
+              and ids[:3] == ["royal-look", salon_id, "style-point"]
+              and ids[-2:] == ["location-test-salon", "test-cut-salon-2"]
+              and located_dist == sorted(located_dist)
+              and dist.get("royal-look") == 0
+              and 0.05 <= dist.get(salon_id, 99) <= 0.12
+              and 0.30 <= dist.get("style-point", 99) <= 0.45
+              and 1.0 <= dist.get("golden-scissors", 0) <= 1.15
+              and dist.get("location-test-salon", 0) > 100,
+              f"ids={ids} dist={dist}")
+        # Bina lat/lng purana behaviour: stored distance_km order.
+        status, plain, _ = call("GET", "/api/salons")
+        plain_ids = [s["id"] for s in plain] if isinstance(plain, list) else []
+        plain_dist = {s["id"]: s["distance_km"] for s in plain} \
+            if isinstance(plain, list) else {}
+        check("bina lat/lng purana order (stored distance_km)",
+              status == 200
+              and plain_dist.get("royal-look") == 0.4
+              and plain_ids.index("royal-look") < plain_ids.index("golden-scissors")
+              and [plain_dist[i] for i in plain_ids]
+                  == sorted(plain_dist[i] for i in plain_ids),
+              f"{plain_ids} {plain_dist}")
+        bad_statuses = []
+        for query in ("lat=91&lng=84.37", "lat=abc&lng=84.37",
+                      "lat=24.75", "lng=84.37", "lat=24.75&lng=181"):
+            st, _, _ = call("GET", f"/api/salons?{query}")
+            bad_statuses.append(st)
+        check("nearby galat/adhoora lat/lng -> 400",
+              bad_statuses == [400] * 5, f"{bad_statuses}")
+
+        # Privacy: customer ki location access log me nahi aani chahiye.
+        time.sleep(0.5)
+        log_file.flush()
+        log_file.seek(0)
+        server_log = log_file.read()
+        check("customer lat/lng access log me nahi (redacted)",
+              "24.7521" not in server_log and "84.3743" not in server_log
+              and "lat=REDACTED" in server_log,
+              "log me location mili!" if "24.7521" in server_log else "ok")
+
+        # 15. Purani DB migration: bina latitude/longitude column wali DB
+        # bana ke server start karo — column jud jayein, data bacha rahe,
+        # sample salon ke coords backfill ho jayein.
+        old_tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        old_tmp.close()
+        os.unlink(old_tmp.name)
+        conn = sqlite3.connect(old_tmp.name)
+        conn.executescript("""
+            CREATE TABLE salons (
+                id TEXT PRIMARY KEY, name TEXT, area TEXT, distance_km REAL,
+                rating REAL, review_count INTEGER, phone TEXT, is_open INTEGER,
+                current_number INTEGER, last_token INTEGER,
+                opening_time TEXT, closing_time TEXT,
+                services TEXT, barbers TEXT, photo_url TEXT, upi_id TEXT
+            );
+            CREATE TABLE owners (
+                username TEXT PRIMARY KEY, salon_id TEXT, salt TEXT, pw_hash TEXT
+            );
+            CREATE TABLE bookings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, salon_id TEXT,
+                token_number INTEGER, service_name TEXT, barber TEXT,
+                customer_name TEXT, customer_phone TEXT, time_slot TEXT,
+                status TEXT, created_date TEXT, created_at TEXT
+            );
+            CREATE TABLE reviews (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, salon_id TEXT,
+                stars INTEGER, text TEXT, name TEXT, created_date TEXT,
+                booking_id INTEGER
+            );
+        """)
+        conn.execute(
+            "INSERT INTO salons VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            ("royal-look", "Royal Look Salon", "Station Road", 0.4, 4.6, 212,
+             "+91 98765 43210", 1, 7, 11, "9:00 AM", "9:00 PM",
+             json.dumps([{"name": "Haircut", "price": 150, "minutes": 20}]),
+             json.dumps(["Ramesh Kumar"]), None, None))
+        conn.execute(
+            "INSERT INTO salons VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            ("purana-salon", "Purana Salon", "Old Area", 1.0, 4.9, 55,
+             "9855555555", 1, 2, 3, "9:00 AM", "9:00 PM",
+             json.dumps([{"name": "Haircut", "price": 111, "minutes": 20}]),
+             json.dumps(["Purana Barber"]), None, "purana@upi"))
+        conn.commit()
+        conn.close()
+        old_base = "http://127.0.0.1:8002"
+        old_env = dict(env, HAIRCUTTING_DB=old_tmp.name)
+        old_proc = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "main:app", "--port", "8002"],
+            cwd=os.path.dirname(os.path.abspath(__file__)), env=old_env,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            started = wait_for_server(old_proc, base=old_base)
+            status, migrated, _ = (call("GET", "/api/salons", base=old_base)
+                                   if started else (0, [], None))
+            by_id = {s["id"]: s for s in migrated} \
+                if isinstance(migrated, list) else {}
+            purana = by_id.get("purana-salon") or {}
+            royal_old = by_id.get("royal-look") or {}
+            conn = sqlite3.connect(old_tmp.name)
+            columns = {row[1] for row in
+                       conn.execute("PRAGMA table_info(salons)")}
+            conn.close()
+            check("purani DB migration (columns jude, data bacha, "
+                  "sample coords backfill)",
+                  started and status == 200 and len(migrated) == 2
+                  and {"latitude", "longitude"} <= columns
+                  and purana.get("name") == "Purana Salon"
+                  and purana.get("rating") == 4.9
+                  and purana.get("upi_id") == "purana@upi"
+                  and purana.get("latitude") is None
+                  and royal_old.get("latitude") == 24.7521
+                  and royal_old.get("longitude") == 84.3743,
+                  f"started={started} status={status} purana={purana} "
+                  f"royal_lat={royal_old.get('latitude')}")
+        finally:
+            old_proc.terminate()
+            try:
+                old_proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                old_proc.kill()
+            if os.path.exists(old_tmp.name):
+                os.unlink(old_tmp.name)
+
+        # 16. Login rate limit: 10 fails in 10 min, 11th -> 429.
         statuses = []
         for _ in range(11):
             s, _, _ = call("POST", "/api/auth/login",
@@ -331,6 +517,9 @@ def main():
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
+        log_file.close()
+        if os.path.exists(log_file.name):
+            os.unlink(log_file.name)
         if os.path.exists(tmp.name):
             os.unlink(tmp.name)
 

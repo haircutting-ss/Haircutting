@@ -25,10 +25,14 @@ It is in `.gitignore` — **never commit the .db file**.
 Override the path with `HAIRCUTTING_DB=/path/to/file.db`.
 
 On first run (empty DB) it is seeded with the **same 6 sample salons as
-the Flutter app** (`app/lib/data.dart`), marked as sample data in
+the Flutter app** (`app/lib/data.dart`) — including the same approximate
+Aurangabad, Bihar sample `latitude`/`longitude` values, so app, website
+and backend all show the salons in one place — marked as sample data in
 `main.py` (`SAMPLE_SALONS`). Real salons join through
 `POST /api/salons/register`. An old DB is migrated in place on startup
-(missing columns are added with `ALTER TABLE`, no data is lost).
+(missing columns, e.g. `latitude`/`longitude`, are added with
+`ALTER TABLE`, no data is lost; sample salons seeded before those
+columns existed get their sample coordinates backfilled).
 
 ## Environment variables
 
@@ -53,9 +57,24 @@ gets 403. Login is rate-limited: 10 failed attempts per IP+username in
 
 Salon objects carry the usual fields (`id, name, area, distance_km,
 rating, review_count, phone, is_open, current_number, last_token,
-opening_time, closing_time, services, barbers, photo_url, upi_id`) plus
+opening_time, closing_time, services, barbers, photo_url, upi_id,
+latitude, longitude`) plus
 `barber_queues`: `[{barber, now_serving, waiting, next_token}]` —
 barber-wise queue for today (tokens stay salon-wise).
+`latitude`/`longitude` are the salon's own location (`null` if the owner
+has not set one): the owner gives them voluntarily in the register/edit
+form, knowing they are public — that consent is what makes a salon's
+location public.
+
+**Nearby / privacy:** `GET /api/salons?lat=<lat>&lng=<lng>` takes the
+customer's current location, computes each salon's real `distance_km`
+(haversine, rounded to 2 decimals), returns salons nearest-first
+(salons without coordinates come last, with their stored `distance_km`),
+and then forgets it. The customer's location is **never stored** in the
+database and is redacted from the server access log
+(`lat=REDACTED&lng=REDACTED`). Without `lat`/`lng`, the list keeps the
+old behaviour (stored `distance_km` order). `lat` must be -90..90 and
+`lng` -180..180, given together — anything else is a 400.
 
 Booking statuses: `waiting → serving → done`, or `skipped` / `no_show`
 / `cancelled`.
@@ -63,10 +82,10 @@ Booking statuses: `waiting → serving → done`, or `skipped` / `no_show`
 | Method | Endpoint | Auth | What it does |
 |---|---|---|---|
 | GET | `/api/health` | — | `{"status": "ok"}` |
-| GET | `/api/salons` | — | All salons, nearest first |
+| GET | `/api/salons` | — | All salons (stored `distance_km` order). With `?lat=&lng=`: real haversine `distance_km`, nearest first, no-coordinate salons last; galat/adhoora lat/lng → 400. Customer location is used only for the calculation — not stored, redacted from logs (see Privacy above) |
 | GET | `/api/salons/{id}` | — | One salon with services, barbers, `barber_queues` |
-| POST | `/api/salons/register` | — | New salon + owner. Body: `name, area, phone, password, opening_time?, closing_time?, services?:[{name,price,minutes}], barbers?:[names], upi_id?`. Returns 201 `{salon, token}`; salon id is a unique slug of the name |
-| PUT | `/api/salons/{id}` | Owner | Edit any of `name, area, phone, barbers, services, opening_time, closing_time, upi_id, photo_url, is_open` — only fields sent are updated |
+| POST | `/api/salons/register` | — | New salon + owner. Body: `name, area, phone, password, opening_time?, closing_time?, services?:[{name,price,minutes}], barbers?:[names], upi_id?, latitude?, longitude?` (`lat`/`lng` also accepted; latitude -90..90, longitude -180..180, galat value → 400). The owner sets the salon's public location here, by consent. Returns 201 `{salon, token}`; salon id is a unique slug of the name |
+| PUT | `/api/salons/{id}` | Owner | Edit any of `name, area, phone, barbers, services, opening_time, closing_time, upi_id, photo_url, is_open, latitude, longitude` (same coordinate validation; sending `latitude: null` / `longitude: null` clears the location) — only fields sent are updated |
 | POST | `/api/bookings` | — | Book a token. Body: `salon_id, customer_name, customer_phone, service, barber, time_slot?` (`service_name` also accepted). Phone must be a valid 10-digit Indian number (+91 optional, stored normalized). One active booking per phone+salon (duplicate → 409), max 5 attempts/hour per phone (→ 429), closed salon → 400 |
 | GET | `/api/bookings/{id}` | — | One booking |
 | POST | `/api/bookings/{id}/cancel` | — | Body: `phone`. Cancels only if the phone matches (wrong phone → 403, already done → 409) |
@@ -90,8 +109,11 @@ python smoke_test.py
 
 Starts the server on a **fresh temp database** (the real DB is
 untouched) and checks registration, login, booking rules, cancel,
-barber-wise next/skip/no-show, reviews, report numbers, rate limits and
-CORS — then prints PASS/FAIL per check.
+barber-wise next/skip/no-show, reviews, report numbers, rate limits,
+CORS, latitude/longitude (sample coordinates, register/PUT validation,
+nearby haversine sort, customer location absent from the access log)
+and old-DB migration (a DB without the lat/lng columns is started and
+its data verified intact) — then prints PASS/FAIL per check.
 
 ## Deploy on Render (free)
 

@@ -13,6 +13,8 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
+import math
 import os
 import re
 import secrets
@@ -59,10 +61,13 @@ app.add_middleware(
 
 # --- sample data (same 6 salons as app/lib/data.dart) -----------------------
 # Marked sample data: replace with real salons when the app goes live.
+# latitude/longitude are the same approximate Aurangabad, Bihar sample
+# coordinates as app/lib/data.dart, so app/website/backend agree.
 SAMPLE_SALONS = [
     {
         "id": "royal-look", "name": "Royal Look Salon", "area": "Station Road",
-        "distance_km": 0.4, "rating": 4.6, "review_count": 212,
+        "distance_km": 0.4,
+        "latitude": 24.7521, "longitude": 84.3743, "rating": 4.6, "review_count": 212,
         "phone": "+91 98765 43210", "is_open": True, "current_number": 7, "last_token": 11,
         "opening_time": "9:00 AM", "closing_time": "9:00 PM",
         "barbers": ["Ramesh Kumar", "Arjun Singh", "Vikram Yadav"],
@@ -75,7 +80,8 @@ SAMPLE_SALONS = [
     },
     {
         "id": "style-point", "name": "Style Point", "area": "Main Market",
-        "distance_km": 0.8, "rating": 4.3, "review_count": 148,
+        "distance_km": 0.8,
+        "latitude": 24.7502, "longitude": 84.3711, "rating": 4.3, "review_count": 148,
         "phone": "+91 98765 43211", "is_open": True, "current_number": 3, "last_token": 5,
         "opening_time": "9:00 AM", "closing_time": "9:00 PM",
         "barbers": ["Suresh Prasad", "Amit Verma"],
@@ -87,7 +93,8 @@ SAMPLE_SALONS = [
     },
     {
         "id": "new-fashion", "name": "New Fashion Hair Dresser", "area": "Bus Stand Road",
-        "distance_km": 1.2, "rating": 4.1, "review_count": 96,
+        "distance_km": 1.2,
+        "latitude": 24.755, "longitude": 84.378, "rating": 4.1, "review_count": 96,
         "phone": "+91 98765 43212", "is_open": True, "current_number": 12, "last_token": 12,
         "opening_time": "9:00 AM", "closing_time": "9:00 PM",
         "barbers": ["Manoj Gupta", "Rohit Sharma", "Deepak Singh"],
@@ -99,7 +106,8 @@ SAMPLE_SALONS = [
     },
     {
         "id": "classic-cuts", "name": "Classic Cuts", "area": "College Road",
-        "distance_km": 1.6, "rating": 4.8, "review_count": 324,
+        "distance_km": 1.6,
+        "latitude": 24.748, "longitude": 84.369, "rating": 4.8, "review_count": 324,
         "phone": "+91 98765 43213", "is_open": False, "current_number": 0, "last_token": 0,
         "opening_time": "9:00 AM", "closing_time": "9:00 PM",
         "barbers": ["Rajesh Kumar", "Sunil Yadav"],
@@ -111,7 +119,8 @@ SAMPLE_SALONS = [
     },
     {
         "id": "smart-look", "name": "Smart Look Salon", "area": "Cinema Road",
-        "distance_km": 2.1, "rating": 4.4, "review_count": 187,
+        "distance_km": 2.1,
+        "latitude": 24.753, "longitude": 84.38, "rating": 4.4, "review_count": 187,
         "phone": "+91 98765 43214", "is_open": True, "current_number": 5, "last_token": 9,
         "opening_time": "9:00 AM", "closing_time": "9:00 PM",
         "barbers": ["Karan Patel", "Nikhil Jain", "Sanjay Mishra"],
@@ -123,7 +132,8 @@ SAMPLE_SALONS = [
     },
     {
         "id": "golden-scissors", "name": "Golden Scissors", "area": "Old Town",
-        "distance_km": 2.8, "rating": 3.9, "review_count": 74,
+        "distance_km": 2.8,
+        "latitude": 24.746, "longitude": 84.366, "rating": 3.9, "review_count": 74,
         "phone": "+91 98765 43215", "is_open": False, "current_number": 0, "last_token": 0,
         "opening_time": "9:00 AM", "closing_time": "9:00 PM",
         "barbers": ["Anil Kumar", "Pawan Singh"],
@@ -216,6 +226,76 @@ def slugify(name):
     return slug or "salon"
 
 
+def parse_coordinate(value, field, low, high):
+    """One latitude/longitude value -> float, or None if not given.
+    Galat value (non-number, bool, NaN/inf, out of range) -> 400."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        raise HTTPException(400, f"{field} must be a number between {low} and {high}")
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise HTTPException(400, f"{field} must be a number between {low} and {high}")
+    if not math.isfinite(number) or number < low or number > high:
+        raise HTTPException(400, f"{field} must be between {low} and {high}")
+    return number
+
+
+def body_coordinates(body):
+    """Optional latitude/longitude from a request body ('lat'/'lng' also
+    accepted). Returns (latitude, longitude, sent_fields) where a field
+    sent as null means 'clear it'."""
+    sent = set()
+    values = {}
+    for field, alias, low, high in (("latitude", "lat", -90, 90),
+                                    ("longitude", "lng", -180, 180)):
+        if field in body or alias in body:
+            sent.add(field)
+            values[field] = parse_coordinate(
+                body[field] if field in body else body[alias], field, low, high)
+    return values.get("latitude"), values.get("longitude"), sent
+
+
+def haversine_km(lat1, lng1, lat2, lng2):
+    """Great-circle distance in km (stdlib math only)."""
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlmb = math.radians(lng2 - lng1)
+    a = (math.sin(dphi / 2) ** 2
+         + math.cos(phi1) * math.cos(phi2) * math.sin(dlmb / 2) ** 2)
+    return 6371.0088 * 2 * math.asin(min(1.0, math.sqrt(a)))
+
+
+# Privacy: a customer's lat/lng arrives only to compute distances. It is
+# never stored, and this filter keeps it out of uvicorn's access log too
+# (which would otherwise log the full query string).
+_LOCATION_IN_LOG = re.compile(
+    r"([?&](?:lat|lng|latitude|longitude)=)[^&\s\"']+", re.IGNORECASE)
+
+
+class _RedactLocationFilter(logging.Filter):
+    def filter(self, record):
+        for attr in ("request_line", "msg"):
+            value = getattr(record, attr, None)
+            if isinstance(value, str):
+                setattr(record, attr, _LOCATION_IN_LOG.sub(r"\1REDACTED", value))
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                _LOCATION_IN_LOG.sub(r"\1REDACTED", a) if isinstance(a, str) else a
+                for a in record.args)
+        return True
+
+
+def _install_location_log_redaction():
+    logger = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, _RedactLocationFilter) for f in logger.filters):
+        logger.addFilter(_RedactLocationFilter())
+
+
+_install_location_log_redaction()
+
+
 # --- database ---------------------------------------------------------------
 def connect():
     conn = sqlite3.connect(DB_PATH)
@@ -239,7 +319,8 @@ def init_db():
             rating REAL, review_count INTEGER, phone TEXT, is_open INTEGER,
             current_number INTEGER, last_token INTEGER,
             opening_time TEXT, closing_time TEXT,
-            services TEXT, barbers TEXT, photo_url TEXT, upi_id TEXT
+            services TEXT, barbers TEXT, photo_url TEXT, upi_id TEXT,
+            latitude REAL, longitude REAL
         );
         CREATE TABLE IF NOT EXISTS owners (
             username TEXT PRIMARY KEY, salon_id TEXT, salt TEXT, pw_hash TEXT
@@ -257,24 +338,34 @@ def init_db():
         );
     """)
     # Migrate a DB created by an older version (no data is lost).
-    _ensure_columns(conn, "salons", {"photo_url": "TEXT", "upi_id": "TEXT"})
+    _ensure_columns(conn, "salons", {"photo_url": "TEXT", "upi_id": "TEXT",
+                                     "latitude": "REAL", "longitude": "REAL"})
     _ensure_columns(conn, "bookings", {"created_at": "TEXT", "created_date": "TEXT"})
     _ensure_columns(conn, "reviews", {"booking_id": "INTEGER"})
     # Old status names -> current ones (waiting/serving/done/skipped/
     # no_show/cancelled).
     conn.execute("UPDATE bookings SET status='done' WHERE status='served'")
     conn.execute("UPDATE bookings SET status='no_show' WHERE status='no-show'")
+    # Migrated old DB: sample salons seeded before latitude/longitude
+    # existed get their sample coordinates backfilled (only when both are
+    # missing, so an owner's own edited location is never overwritten).
+    for s in SAMPLE_SALONS:
+        conn.execute(
+            "UPDATE salons SET latitude=?, longitude=? WHERE id=? "
+            "AND latitude IS NULL AND longitude IS NULL",
+            (s["latitude"], s["longitude"], s["id"]))
     # Seed sample salons + owners only on first run (empty table).
     count = conn.execute("SELECT COUNT(*) FROM salons").fetchone()[0]
     if count == 0:
         for s in SAMPLE_SALONS:
             conn.execute(
-                "INSERT INTO salons VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO salons VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (s["id"], s["name"], s["area"], s["distance_km"], s["rating"],
                  s["review_count"], s["phone"], 1 if s["is_open"] else 0,
                  s["current_number"], s["last_token"], s["opening_time"],
                  s["closing_time"], json.dumps(s["services"]),
-                 json.dumps(s["barbers"]), None, None),
+                 json.dumps(s["barbers"]), None, None,
+                 s["latitude"], s["longitude"]),
             )
             salt = secrets.token_hex(16)
             pw_hash = hash_password(OWNER_SEED_PASSWORD, salt)
@@ -314,6 +405,8 @@ def barber_queues(salon_id, barbers, conn):
 
 def salon_to_dict(row, conn=None):
     d = dict(row)
+    d.setdefault("latitude", None)   # very old rows / pre-migration safety
+    d.setdefault("longitude", None)
     d["is_open"] = bool(d["is_open"])
     d["services"] = json.loads(d["services"] or "[]")
     d["barbers"] = json.loads(d["barbers"] or "[]")
@@ -388,6 +481,7 @@ def require_owner(salon_id, authorization):
 # --- app --------------------------------------------------------------------
 @app.on_event("startup")
 def startup():
+    _install_location_log_redaction()
     if JWT_SECRET_IS_DEFAULT:
         print("WARNING: HAIRCUTTING_JWT_SECRET is not set — using the dev "
               "default secret. Set a long random secret in production.")
@@ -401,13 +495,42 @@ def health():
 
 # --- salons -----------------------------------------------------------------
 @app.get("/api/salons")
-def list_salons():
+def list_salons(lat: str = None, lng: str = None,
+                latitude: str = None, longitude: str = None):
+    """All salons. With ?lat=&lng= (customer's location): distance_km is
+    calculated for real (haversine) and salons come nearest-first;
+    salons without coordinates go last with their stored distance_km.
+    Without lat/lng: purana behaviour (stored distance_km order).
+    The customer's location is used only for this calculation — it is
+    not stored anywhere and is redacted from the access log."""
     init_db()
+    raw_lat = lat if lat is not None else latitude
+    raw_lng = lng if lng is not None else longitude
+    if (raw_lat is None) != (raw_lng is None):
+        raise HTTPException(400, "lat and lng must be given together")
+    user_lat = user_lng = None
+    if raw_lat is not None:
+        user_lat = parse_coordinate(raw_lat, "lat", -90, 90)
+        user_lng = parse_coordinate(raw_lng, "lng", -180, 180)
+        if user_lat is None or user_lng is None:
+            raise HTTPException(400, "lat and lng must be given together")
     conn = connect()
     rows = conn.execute("SELECT * FROM salons ORDER BY distance_km").fetchall()
     salons = [salon_to_dict(r, conn) for r in rows]
     conn.close()
-    return salons
+    if user_lat is None:
+        return salons
+    located, unlocated = [], []
+    for salon in salons:
+        if salon.get("latitude") is not None and salon.get("longitude") is not None:
+            distance = haversine_km(user_lat, user_lng,
+                                    salon["latitude"], salon["longitude"])
+            salon["distance_km"] = round(distance, 2)
+            located.append((distance, salon))
+        else:
+            unlocated.append(salon)
+    located.sort(key=lambda item: item[0])
+    return [salon for _, salon in located] + unlocated
 
 
 @app.get("/api/salons/{salon_id}")
@@ -438,6 +561,7 @@ def register_salon(body: dict):
         else [{"name": "Haircut", "price": 150, "minutes": 20}]
     barbers = validate_barbers(body["barbers"]) if body.get("barbers") is not None else []
     upi_id = str(body["upi_id"]).strip() if body.get("upi_id") else None
+    latitude, longitude, _ = body_coordinates(body)
 
     conn = connect()
     # App may send a chosen username — use it as the salon id/owner login.
@@ -447,10 +571,10 @@ def register_salon(body: dict):
         salon_id = f"{base_slug}-{suffix}"
         suffix += 1
     conn.execute(
-        "INSERT INTO salons VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO salons VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (salon_id, name, area, 0, 0, 0, phone, 1, 0, 0,
          opening_time, closing_time, json.dumps(services),
-         json.dumps(barbers), None, upi_id),
+         json.dumps(barbers), None, upi_id, latitude, longitude),
     )
     salt = secrets.token_hex(16)
     conn.execute("INSERT INTO owners VALUES (?,?,?,?)",
@@ -491,14 +615,21 @@ def update_salon(salon_id: str, body: dict, authorization: str = Header(None)):
     for field in ("upi_id", "photo_url"):
         if field in body:
             salon[field] = str(body[field]).strip() if body[field] else None
+    latitude, longitude, sent = body_coordinates(body)
+    if "latitude" in sent:
+        salon["latitude"] = latitude      # null clears the location
+    if "longitude" in sent:
+        salon["longitude"] = longitude
     conn = connect()
     conn.execute(
         "UPDATE salons SET name=?, area=?, phone=?, is_open=?, opening_time=?, "
-        "closing_time=?, upi_id=?, photo_url=?, services=?, barbers=? WHERE id=?",
+        "closing_time=?, upi_id=?, photo_url=?, services=?, barbers=?, "
+        "latitude=?, longitude=? WHERE id=?",
         (salon["name"], salon["area"], salon["phone"],
          1 if salon["is_open"] else 0, salon["opening_time"], salon["closing_time"],
          salon["upi_id"], salon["photo_url"], json.dumps(salon["services"]),
-         json.dumps(salon["barbers"]), salon_id),
+         json.dumps(salon["barbers"]), salon.get("latitude"),
+         salon.get("longitude"), salon_id),
     )
     conn.commit()
     row = conn.execute("SELECT * FROM salons WHERE id=?", (salon_id,)).fetchone()
