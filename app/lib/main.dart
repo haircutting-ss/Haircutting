@@ -22,54 +22,119 @@ void main() async {
   runApp(HaircuttingApp(store: store));
 }
 
-class HaircuttingApp extends StatelessWidget {
+class HaircuttingApp extends StatefulWidget {
   const HaircuttingApp({super.key, this.store});
 
-  /// When null, [HomeShell] creates its own store (used by widget tests).
+  /// When null, the app creates its own store (used by widget tests).
   final HaircuttingStore? store;
 
   @override
+  State<HaircuttingApp> createState() => _HaircuttingAppState();
+}
+
+class _HaircuttingAppState extends State<HaircuttingApp> {
+  late final HaircuttingStore _store;
+
+  @override
+  void initState() {
+    super.initState();
+    _store = widget.store ?? HaircuttingStore();
+    // Loads saved booking, language and theme. Already done in main()
+    // when the store came from there; calling it again is harmless.
+    _store.init();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Haircutting',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: cream,
-        colorScheme: ColorScheme.fromSeed(seedColor: copper, surface: cream),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: cream,
-          foregroundColor: ink,
-          elevation: 0,
-          titleTextStyle: TextStyle(
-            color: ink,
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.2,
-          ),
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: Colors.white,
-          indicatorColor: gold.withValues(alpha: 0.25),
-          labelTextStyle: WidgetStateProperty.resolveWith(
-            (states) => TextStyle(
-              fontWeight: states.contains(WidgetState.selected)
-                  ? FontWeight.w800
-                  : FontWeight.w600,
-              color: ink,
-            ),
-          ),
-        ),
-        chipTheme: ChipThemeData(
-          labelStyle: const TextStyle(fontWeight: FontWeight.w700),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(999),
-          ),
-        ),
-      ),
-      home: HomeShell(store: store),
+    // Rebuilds MaterialApp when the theme choice changes in the store.
+    return ListenableBuilder(
+      listenable: _store,
+      builder: (context, _) {
+        return MaterialApp(
+          title: 'Haircutting',
+          debugShowCheckedModeBanner: false,
+          theme: _appTheme(dark: false),
+          darkTheme: _appTheme(dark: true),
+          themeMode: switch (_store.themeMode) {
+            AppThemeMode.light => ThemeMode.light,
+            AppThemeMode.dark => ThemeMode.dark,
+            AppThemeMode.system => ThemeMode.system,
+          },
+          home: HomeShell(store: _store),
+        );
+      },
     );
   }
+}
+
+/// Charcoal/gold premium theme, light (cream) and dark (charcoal).
+ThemeData _appTheme({required bool dark}) {
+  final scaffold = dark ? const Color(0xFF161210) : cream;
+  final surface = dark ? const Color(0xFF241D17) : Colors.white;
+  final onSurface = dark ? const Color(0xFFF3EAD9) : ink;
+  final scheme = ColorScheme.fromSeed(
+    seedColor: dark ? gold : copper,
+    brightness: dark ? Brightness.dark : Brightness.light,
+    surface: surface,
+  ).copyWith(
+    primary: dark ? gold : copper,
+    onPrimary: dark ? const Color(0xFF241A05) : Colors.white,
+    secondary: dark ? const Color(0xFFD8A86A) : copper,
+    onSurface: onSurface,
+    onSurfaceVariant: dark
+        ? const Color(0xFFC9BBA3)
+        : const Color(0xFF6B645A),
+    outlineVariant: dark
+        ? const Color(0xFF4A3B2A)
+        : const Color(0xFFE7DFD3),
+    surfaceContainerHighest: dark ? const Color(0xFF2E251D) : cream,
+  );
+  return ThemeData(
+    useMaterial3: true,
+    brightness: dark ? Brightness.dark : Brightness.light,
+    scaffoldBackgroundColor: scaffold,
+    colorScheme: scheme,
+    appBarTheme: AppBarTheme(
+      backgroundColor: scaffold,
+      foregroundColor: onSurface,
+      elevation: 0,
+      titleTextStyle: TextStyle(
+        color: onSurface,
+        fontSize: 20,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 0.2,
+      ),
+    ),
+    cardTheme: CardThemeData(color: surface),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: surface,
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        foregroundColor: Colors.white,
+        side: BorderSide(color: gold.withValues(alpha: dark ? 0.55 : 0.0)),
+      ),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: dark ? const Color(0xFF1E1813) : Colors.white,
+      indicatorColor: gold.withValues(alpha: 0.25),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => TextStyle(
+          fontWeight: states.contains(WidgetState.selected)
+              ? FontWeight.w800
+              : FontWeight.w600,
+          color: onSurface,
+        ),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      labelStyle: const TextStyle(fontWeight: FontWeight.w700),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(999),
+      ),
+    ),
+  );
 }
 
 class HomeShell extends StatefulWidget {
@@ -134,6 +199,31 @@ class _HomeShellState extends State<HomeShell> {
               ],
             ),
             actions: [
+              // Theme: System / Light / Dark, remembered on the device.
+              PopupMenuButton<AppThemeMode>(
+                tooltip: strings.themeLabel,
+                icon: Icon(switch (_store.themeMode) {
+                  AppThemeMode.dark => Icons.dark_mode_outlined,
+                  AppThemeMode.light => Icons.light_mode_outlined,
+                  AppThemeMode.system => Icons.brightness_auto_outlined,
+                }),
+                initialValue: _store.themeMode,
+                onSelected: _store.setThemeMode,
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: AppThemeMode.system,
+                    child: Text(strings.themeSystem),
+                  ),
+                  PopupMenuItem(
+                    value: AppThemeMode.light,
+                    child: Text(strings.themeLight),
+                  ),
+                  PopupMenuItem(
+                    value: AppThemeMode.dark,
+                    child: Text(strings.themeDark),
+                  ),
+                ],
+              ),
               // Small Hindi / English switch, remembered on the device.
               Padding(
                 padding: const EdgeInsets.only(right: 12),
@@ -145,8 +235,14 @@ class _HomeShellState extends State<HomeShell> {
                   showSelectedIcon: false,
                   style: SegmentedButton.styleFrom(
                     visualDensity: VisualDensity.compact,
-                    selectedBackgroundColor: ink,
-                    selectedForegroundColor: Colors.white,
+                    selectedBackgroundColor:
+                        Theme.of(context).brightness == Brightness.dark
+                        ? gold
+                        : ink,
+                    selectedForegroundColor:
+                        Theme.of(context).brightness == Brightness.dark
+                        ? ink
+                        : Colors.white,
                   ),
                   segments: const [
                     ButtonSegment(value: false, label: Text('EN')),

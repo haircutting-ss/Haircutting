@@ -15,9 +15,13 @@ import 'store.dart';
 // import: screens.dart imports this file for the card + screen).
 const _ink = Color(0xFF1C2321);
 const _copper = Color(0xFF9A6B3F);
-const _cream = Color(0xFFFAF7F2);
-const _cardBorder = Color(0xFFE7DFD3);
 const _userBlue = Color(0xFF1A73E8);
+
+/// Theme-aware colours (light cream / dark charcoal), same as screens.dart.
+Color _muted(BuildContext context) =>
+    Theme.of(context).colorScheme.onSurfaceVariant;
+Color _border(BuildContext context) =>
+    Theme.of(context).colorScheme.outlineVariant;
 
 /// Opens Google Maps with driving directions to the salon. Works even
 /// when this app has no location permission — Maps uses its own.
@@ -79,7 +83,7 @@ String _accessMessage(LocationAccess access, bool hindi) {
 
 /// Location problem message with an icon, so denied / GPS-off states
 /// are clear at a glance (the retry buttons sit right below it).
-Widget _locationMessageRow(LocationAccess access, bool hindi) {
+Widget _locationMessageRow(BuildContext context, LocationAccess access, bool hindi) {
   return Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -94,7 +98,7 @@ Widget _locationMessageRow(LocationAccess access, bool hindi) {
       Expanded(
         child: Text(
           _accessMessage(access, hindi),
-          style: const TextStyle(color: Colors.black54),
+          style: TextStyle(color: _muted(context)),
         ),
       ),
     ],
@@ -397,11 +401,10 @@ class _DirectionsCardState extends State<DirectionsCard>
     return Card(
       margin: EdgeInsets.zero,
       elevation: 0,
-      color: Colors.white,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: _cardBorder),
+        side: BorderSide(color: _border(context)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -417,10 +420,10 @@ class _DirectionsCardState extends State<DirectionsCard>
                     hindi ? 'रास्ता' : 'Directions',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
-                      color: _ink,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                 ),
@@ -456,7 +459,7 @@ class _DirectionsCardState extends State<DirectionsCard>
                       hindi
                           ? 'इस सैलून की map location अभी नहीं जुड़ी है। सैलून से पता पूछकर आओ।'
                           : 'Map location is not added for this salon yet. Ask the salon for the address.',
-                      style: const TextStyle(color: Colors.black54),
+                      style: TextStyle(color: _muted(context)),
                     ),
                   ),
                 ],
@@ -536,7 +539,7 @@ class _DirectionsCardState extends State<DirectionsCard>
                   ],
                 )
               else if (locationChecked) ...[
-                _locationMessageRow(access, hindi),
+                _locationMessageRow(context, access, hindi),
                 const SizedBox(height: 8),
                 if (access != LocationAccess.granted)
                 Wrap(
@@ -600,7 +603,7 @@ class _DirectionsCardState extends State<DirectionsCard>
                 hindi
                     ? 'तुम्हारी location हमारे server पर नहीं जाती, सिर्फ़ इसी फ़ोन में रहती है।'
                     : 'Your location never goes to our server; it stays on this phone.',
-                style: const TextStyle(color: Colors.black45, fontSize: 12),
+                style: TextStyle(color: _muted(context), fontSize: 12),
               ),
             ],
           ],
@@ -841,7 +844,6 @@ class _DirectionScreenState extends State<DirectionScreen>
     final salonPoint = _salonPoint(salon);
 
     return Scaffold(
-      backgroundColor: _cream,
       appBar: AppBar(
         title: Text(
           hindi ? '${salon.name} का रास्ता' : 'Directions to ${salon.name}',
@@ -876,10 +878,10 @@ class _DirectionScreenState extends State<DirectionScreen>
                           ? 'Map location अभी नहीं जुड़ी है'
                           : 'Map location not added yet',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 19,
                         fontWeight: FontWeight.w800,
-                        color: _ink,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -888,7 +890,7 @@ class _DirectionScreenState extends State<DirectionScreen>
                           ? 'इस सैलून की map location अभी नहीं जुड़ी है। सैलून से पता पूछकर आओ।'
                           : 'Map location is not added for this salon yet. Ask the salon for the address.',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.black54),
+                      style: TextStyle(color: _muted(context)),
                     ),
                   ],
                 ),
@@ -978,10 +980,10 @@ class _DirectionScreenState extends State<DirectionScreen>
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.46,
       ),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 12)],
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 12)],
       ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
@@ -995,10 +997,10 @@ class _DirectionScreenState extends State<DirectionScreen>
                     widget.salon.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: _ink,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                 ),
@@ -1014,7 +1016,7 @@ class _DirectionScreenState extends State<DirectionScreen>
               '${widget.salon.area} · ${widget.salon.hoursText}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.black54),
+              style: TextStyle(color: _muted(context)),
             ),
             const SizedBox(height: 10),
             if (distance != null)
@@ -1041,7 +1043,7 @@ class _DirectionScreenState extends State<DirectionScreen>
                 ],
               )
             else if (locationChecked) ...[
-              _locationMessageRow(access, hindi),
+              _locationMessageRow(context, access, hindi),
               const SizedBox(height: 8),
               if (access != LocationAccess.granted)
               Wrap(
@@ -1106,7 +1108,9 @@ class _DirectionScreenState extends State<DirectionScreen>
                     children: [
                       CircleAvatar(
                         radius: 11,
-                        backgroundColor: _cream,
+                        backgroundColor: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerHighest,
                         child: Text(
                           '${i + 1}',
                           style: const TextStyle(
@@ -1121,7 +1125,7 @@ class _DirectionScreenState extends State<DirectionScreen>
                       if (_steps[i].metres >= 20)
                         Text(
                           _kmText(_steps[i].metres, hindi),
-                          style: const TextStyle(color: Colors.black45),
+                          style: TextStyle(color: _muted(context)),
                         ),
                     ],
                   ),
@@ -1156,7 +1160,7 @@ class _DirectionScreenState extends State<DirectionScreen>
               hindi
                   ? 'तुम्हारी location हमारे server पर save नहीं होती। सड़क रूट के लिए सिर्फ़ coordinates route service को जाते हैं।'
                   : 'Your location is never saved on our server. Only coordinates go to the route service to draw the road line.',
-              style: const TextStyle(color: Colors.black45, fontSize: 12),
+              style: TextStyle(color: _muted(context), fontSize: 12),
             ),
           ],
         ),
@@ -1168,9 +1172,9 @@ class _DirectionScreenState extends State<DirectionScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: _cream,
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: _cardBorder),
+        border: Border.all(color: _border(context)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

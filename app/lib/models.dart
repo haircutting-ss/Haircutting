@@ -1,3 +1,9 @@
+/// Barber choice meaning "any barber — whoever is free first". Sent to
+/// POST /api/bookings as-is; the backend auto-assigns the least busy
+/// barber and returns the assigned name in the booking. Offline, the
+/// local store picks the least busy barber itself.
+const String anyBarber = 'any';
+
 /// Legacy time-slot strings. Booking is token-based now and the form no
 /// longer asks for a slot; kept only so old saved bookings still parse.
 const List<String> bookingTimeSlots = [
@@ -205,9 +211,11 @@ class Salon {
 
   List<SalonService> services;
 
-  /// Photo URL. Empty for the sample salons — the UI shows a coloured
-  /// circle with the salon's initial instead. No AI images are used.
-  final String photoUrl;
+  /// Photo URL, or a data URI (data:image/jpeg;base64,...) when the owner
+  /// uploaded a photo through the backend. Empty for the sample salons —
+  /// the UI shows a gradient cover with the salon's initial instead.
+  /// Mutable so the owner panel can change it.
+  String photoUrl;
 
   final String openTime;
   final String closeTime;
@@ -328,6 +336,7 @@ class Booking {
     this.barber = '',
     this.timeSlot = '',
     this.status = 'waiting',
+    this.autoAssigned = false,
   });
 
   /// Server id when the booking came from the backend, '' for local demo.
@@ -343,7 +352,11 @@ class Booking {
   /// waiting, done, skipped, no-show or cancelled.
   final String status;
 
-  Booking copyWith({String? status}) {
+  /// True when the customer picked "any barber" and [barber] was assigned
+  /// automatically (by the backend, or locally in demo mode).
+  final bool autoAssigned;
+
+  Booking copyWith({String? status, String? barber, bool? autoAssigned}) {
     return Booking(
       id: id,
       salonId: salonId,
@@ -351,13 +364,20 @@ class Booking {
       token: token,
       customerName: customerName,
       customerPhone: customerPhone,
-      barber: barber,
+      barber: barber ?? this.barber,
       timeSlot: timeSlot,
       status: status ?? this.status,
+      autoAssigned: autoAssigned ?? this.autoAssigned,
     );
   }
 
   factory Booking.fromJson(Map<String, dynamic> json) {
+    // The assigned barber normally comes back in 'barber'; accept
+    // 'assigned_barber' too so the name shows either way.
+    final rawBarber = json['barber'] as String? ?? '';
+    final barber = (rawBarber.isEmpty || rawBarber == anyBarber)
+        ? (json['assigned_barber'] as String? ?? rawBarber)
+        : rawBarber;
     return Booking(
       id: json['id']?.toString() ?? '',
       salonId: json['salon_id'] as String? ?? '',
@@ -365,9 +385,10 @@ class Booking {
       token: (json['token'] as num?)?.toInt() ?? 0,
       customerName: json['customer_name'] as String? ?? '',
       customerPhone: json['customer_phone'] as String? ?? '',
-      barber: json['barber'] as String? ?? '',
+      barber: barber,
       timeSlot: json['time_slot'] as String? ?? '',
       status: json['status'] as String? ?? 'waiting',
+      autoAssigned: json['auto_assigned'] as bool? ?? false,
     );
   }
 
@@ -381,6 +402,7 @@ class Booking {
     'barber': barber,
     'time_slot': timeSlot,
     'status': status,
+    'auto_assigned': autoAssigned,
   };
 }
 

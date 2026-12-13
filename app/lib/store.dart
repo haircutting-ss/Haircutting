@@ -66,7 +66,28 @@ class AppStrings {
       ? 'सर्वर से संपर्क नहीं हो पाया। इंटरनेट देखकर फिर कोशिश करो — तब तक पुरानी जानकारी दिख रही है।'
       : 'Could not reach the server. Check your internet and try again — showing the last known list meanwhile.';
   String get registering => hindi ? 'सैलून जुड़ रहा है...' : 'Registering...';
+  String get anyBarberLabel =>
+      hindi ? 'कोई भी बार्बर (जो खाली हो)' : 'Any barber (whoever is free)';
+  String get anyBarberHint => hindi
+      ? 'सबसे खाली बार्बर अपने आप मिलेगा, नाम बुकिंग पर दिखेगा।'
+      : 'The least busy barber is assigned automatically; the name shows on your booking.';
+  String get rating4Plus => hindi ? 'रेटिंग 4+' : 'Rating 4+';
+  String get priceLowFirst =>
+      hindi ? 'कीमत: कम से ज़्यादा' : 'Price: low to high';
+  String get emptyNow => hindi ? 'अभी खाली है' : 'Free right now';
+  String get shareOnWhatsApp =>
+      hindi ? 'WhatsApp पर शेयर करो' : 'Share on WhatsApp';
+  String get shareReport =>
+      hindi ? 'रिपोर्ट WhatsApp पर शेयर करो' : 'Share report on WhatsApp';
+  String get themeLabel => hindi ? 'थीम' : 'Theme';
+  String get themeSystem => hindi ? 'फ़ोन जैसा (System)' : 'System';
+  String get themeLight => hindi ? 'हल्की (Light)' : 'Light';
+  String get themeDark => hindi ? 'गहरी (Dark)' : 'Dark';
 }
+
+/// App theme choice, remembered on the device. Mapped to Flutter's
+/// ThemeMode in main.dart so this file stays UI-framework light.
+enum AppThemeMode { system, light, dark }
 
 /// Result of checking / asking for the device location permission.
 enum LocationAccess { granted, serviceOff, denied, deniedForever, unavailable }
@@ -197,6 +218,10 @@ class HaircuttingStore extends ChangeNotifier {
   bool hindi = false;
   AppStrings get strings => AppStrings(hindi);
 
+  /// Theme choice. System (follow the phone) until the user picks one;
+  /// remembered on the device like the language.
+  AppThemeMode themeMode = AppThemeMode.system;
+
   Timer? _pollTimer;
   bool _ownerPanelOpen = false;
   String? _notifiedFor;
@@ -265,8 +290,13 @@ class HaircuttingStore extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       hindi = prefs.getBool('hindi') ?? false;
+      themeMode = switch (prefs.getString('theme_mode')) {
+        'light' => AppThemeMode.light,
+        'dark' => AppThemeMode.dark,
+        _ => AppThemeMode.system,
+      };
     } catch (_) {
-      // Language just stays English.
+      // Language/theme just stay at their defaults.
     }
     _notifications.hindi = hindi;
     if (api.isOnline) {
@@ -283,6 +313,17 @@ class HaircuttingStore extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('hindi', value);
+    } catch (_) {
+      // Choice still applies for this session.
+    }
+  }
+
+  Future<void> setThemeMode(AppThemeMode value) async {
+    themeMode = value;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('theme_mode', value.name);
     } catch (_) {
       // Choice still applies for this session.
     }
@@ -376,7 +417,8 @@ class HaircuttingStore extends ChangeNotifier {
             ..whatsapp = incoming.whatsapp
             ..barberQueues = incoming.barberQueues
             ..services = incoming.services
-            ..barbers = incoming.barbers;
+            ..barbers = incoming.barbers
+            ..photoUrl = incoming.photoUrl;
           if (incoming.latitude != null) local.latitude = incoming.latitude;
           if (incoming.longitude != null) {
             local.longitude = incoming.longitude;
@@ -446,9 +488,44 @@ class HaircuttingStore extends ChangeNotifier {
 
   // ---------------------------------------------------------------- booking
 
+  /// The least busy barber at [salon] right now, or '' when the salon has
+  /// no barber list. Uses the backend's per-barber waiting counts when
+  /// present, otherwise counts today's waiting bookings on this device.
+  /// Ties go to the barber listed first.
+  String leastBusyBarber(Salon salon) {
+    if (salon.barbers.isEmpty) return '';
+    var best = salon.barbers.first;
+    var bestWaiting = _waitingFor(salon, best);
+    for (final barber in salon.barbers.skip(1)) {
+      final waiting = _waitingFor(salon, barber);
+      if (waiting < bestWaiting) {
+        best = barber;
+        bestWaiting = waiting;
+      }
+    }
+    return best;
+  }
+
+  int _waitingFor(Salon salon, String barber) {
+    final queue = salon.queueForBarber(barber);
+    if (queue != null) return queue.waiting;
+    return todayBookings
+        .where(
+          (b) =>
+              b.salonId == salon.id &&
+              b.barber == barber &&
+              b.status == 'waiting' &&
+              b.token > salon.currentNumber,
+        )
+        .length;
+  }
+
   /// Books a token at [salon] locally. Returns null when the salon is
   /// closed. The UI validates name/phone before calling; empty values are
   /// allowed here so old callers keep working.
+  ///
+  /// [barber] '' or [anyBarber] means "any barber": the least busy one is
+  /// assigned here and marked auto-assigned on the booking.
   Booking? book(
     Salon salon,
     SalonService service, {
@@ -458,9 +535,20 @@ class HaircuttingStore extends ChangeNotifier {
     String timeSlot = '',
   }) {
     if (!salon.isOpen) return null;
+    final auto = barber.isEmpty || barber == anyBarber;
+    final assigned = auto ? leastBusyBarber(salon) : barber;
     salon.lastToken += 1;
     if (salon.currentNumber == 0) {
       salon.currentNumber = salon.lastToken;
+    }
+    // Keep the assigned barber's queue in step with the new token.
+    final queue = assigned.isEmpty ? null : salon.queueForBarber(assigned);
+    if (queue != null) {
+      queue.waiting += 1;
+      if (queue.nextToken <= salon.lastToken) {
+        queue.nextToken = salon.lastToken + 1;
+      }
+      if (queue.nowServing == 0) queue.nowServing = salon.currentNumber;
     }
     booking = Booking(
       salonId: salon.id,
@@ -468,8 +556,9 @@ class HaircuttingStore extends ChangeNotifier {
       token: salon.lastToken,
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
-      barber: barber,
+      barber: assigned,
       timeSlot: timeSlot,
+      autoAssigned: auto && assigned.isNotEmpty,
     );
     todayBookings.add(booking!);
     ratingGiven = false;
@@ -494,13 +583,24 @@ class HaircuttingStore extends ChangeNotifier {
     if (!salon.isOpen) return null;
     if (api.isOnline) {
       try {
-        final created = await api.createBooking(
+        // 'any' (or '') goes to the backend as-is: it auto-assigns the
+        // least busy barber and returns the name + auto_assigned.
+        var created = await api.createBooking(
           salonId: salon.id,
           serviceName: service.name,
           barber: barber,
           customerName: customerName,
           customerPhone: customerPhone,
         );
+        if ((barber.isEmpty || barber == anyBarber) &&
+            (created.barber.isEmpty || created.barber == anyBarber)) {
+          // Older backend that did not assign: fill the least busy name
+          // locally so My Booking still shows who will cut.
+          final assigned = leastBusyBarber(salon);
+          if (assigned.isNotEmpty) {
+            created = created.copyWith(barber: assigned, autoAssigned: true);
+          }
+        }
         booking = created;
         todayBookings.add(created);
         ratingGiven = false;
@@ -595,6 +695,13 @@ class HaircuttingStore extends ChangeNotifier {
       if (salon.queueEmpty) return false;
       _markCurrent(salon, status, barber: barber);
       salon.currentNumber += 1;
+      // Salon-level NEXT moves every barber queue with it, so a customer
+      // auto-assigned to a barber sees their turn arrive in demo mode.
+      for (final q in salon.barberQueues) {
+        q.nowServing = salon.currentNumber;
+        if (q.waiting > 0) q.waiting -= 1;
+        if (q.nextToken <= q.nowServing) q.nextToken = q.nowServing + 1;
+      }
     }
     _checkTurnNotification();
     notifyListeners();
@@ -1023,6 +1130,47 @@ class HaircuttingStore extends ChangeNotifier {
         // Local value stays; next server refresh may overwrite it.
       }
     }
+  }
+
+  /// Owner sets the salon photo: an http(s) image URL, a data URI
+  /// (data:image/jpeg|png|webp;base64,... up to ~200 KB), or '' to remove
+  /// the photo. Returns an error message, or null on success. Saved
+  /// locally at once; sent to the backend when one is configured.
+  /// Picking from the phone gallery needs a new dependency, so for now
+  /// the owner pastes a URL (the website can upload a photo instead).
+  Future<String?> updateSalonPhoto(Salon salon, String photoUrl) async {
+    final value = photoUrl.trim();
+    if (value.isNotEmpty) {
+      final isHttp =
+          value.startsWith('http://') || value.startsWith('https://');
+      final isDataUri =
+          value.startsWith('data:image/jpeg;base64,') ||
+          value.startsWith('data:image/png;base64,') ||
+          value.startsWith('data:image/webp;base64,');
+      if (!isHttp && !isDataUri) {
+        return hindi
+            ? 'फ़ोटो का सही लिंक (https://...) डालो।'
+            : 'Please paste a valid photo link (https://...).';
+      }
+      // ~200 KB of image is ~267k base64 characters; allow a little slack.
+      if (isDataUri && value.length > 300000) {
+        return hindi
+            ? 'फ़ोटो बहुत बड़ी है (200 KB से छोटी रखो)।'
+            : 'Photo is too large (keep it under 200 KB).';
+      }
+    }
+    salon.photoUrl = value;
+    notifyListeners();
+    if (api.isOnline) {
+      try {
+        await api.updateSalon(salon.id, {'photo_url': value});
+      } catch (_) {
+        return hindi
+            ? 'फ़ोटो इस फ़ोन पर लग गई, server पर नहीं गई। Internet देखकर फिर save करो।'
+            : 'Photo set on this phone but not saved to the server. Check internet and save again.';
+      }
+    }
+    return null;
   }
 
   /// Real GPS distance in km when the user's location is known and the salon

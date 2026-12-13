@@ -43,11 +43,15 @@ class NotificationService {
   Future<void> showTurnNext({required String salonName}) async {
     if (!_ready) return;
     try {
-      const details = NotificationDetails(
+      // Title, body and the Android channel name all follow the UI
+      // language (kept in sync by the store's Hindi toggle).
+      final details = NotificationDetails(
         android: AndroidNotificationDetails(
           'queue',
-          'Queue updates',
-          channelDescription: 'Tells you when your turn is next.',
+          hindi ? 'कतार की जानकारी' : 'Queue updates',
+          channelDescription: hindi
+              ? 'आपकी बारी आने पर बताता है।'
+              : 'Tells you when your turn is next.',
           importance: Importance.high,
           priority: Priority.high,
         ),
