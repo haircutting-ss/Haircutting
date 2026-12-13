@@ -84,8 +84,8 @@ Booking statuses: `waiting → serving → done`, or `skipped` / `no_show`
 | GET | `/api/health` | — | `{"status": "ok"}` |
 | GET | `/api/salons` | — | All salons (stored `distance_km` order). With `?lat=&lng=`: real haversine `distance_km`, nearest first, no-coordinate salons last; galat/adhoora lat/lng → 400. Customer location is used only for the calculation — not stored, redacted from logs (see Privacy above) |
 | GET | `/api/salons/{id}` | — | One salon with services, barbers, `barber_queues` |
-| POST | `/api/salons/register` | — | New salon + owner. Body: `name, area, phone, password, opening_time?, closing_time?, services?:[{name,price,minutes}], barbers?:[names], upi_id?, latitude?, longitude?` (`lat`/`lng` also accepted; latitude -90..90, longitude -180..180, galat value → 400). The owner sets the salon's public location here, by consent. Returns 201 `{salon, token}`; salon id is a unique slug of the name |
-| PUT | `/api/salons/{id}` | Owner | Edit any of `name, area, phone, barbers, services, opening_time, closing_time, upi_id, photo_url, is_open, latitude, longitude` (same coordinate validation; sending `latitude: null` / `longitude: null` clears the location) — only fields sent are updated |
+| POST | `/api/salons/register` | — | New salon + owner. Body: `name, area, phone, password, opening_time?, closing_time?, services?:[{name,price,minutes}], barbers?:[names], upi_id?, latitude?, longitude?` (`lat`/`lng` also accepted; latitude -90..90, longitude -180..180, dono saath bhejo, number hi bhejo — string/null/galat value → 400). The owner sets the salon's public location here, by consent. Returns 201 `{salon, token}`; salon id is a unique slug of the name (same naam phir se → `slug-2`, `slug-3`...). Optional `username` bhejo toh wahi salon id/owner login banta hai; pehle se liya hua username → 409. Same phone se dusra salon register ho sakta hai (ek owner, do salon) |
+| PUT | `/api/salons/{id}` | Owner | Edit any of `name, area, phone, barbers, services, opening_time, closing_time, upi_id, photo_url, is_open, latitude, longitude` (same coordinate validation — bheja hai toh sahi number hona chahiye, `null`/string → 400) — only fields sent are updated |
 | POST | `/api/bookings` | — | Book a token. Body: `salon_id, customer_name, customer_phone, service, barber, time_slot?` (`service_name` also accepted). Phone must be a valid 10-digit Indian number (+91 optional, stored normalized). One active booking per phone+salon (duplicate → 409), max 5 attempts/hour per phone (→ 429), closed salon → 400 |
 | GET | `/api/bookings/{id}` | — | One booking |
 | POST | `/api/bookings/{id}/cancel` | — | Body: `phone`. Cancels only if the phone matches (wrong phone → 403, already done → 409) |
@@ -101,6 +101,13 @@ Booking statuses: `waiting → serving → done`, or `skipped` / `no_show`
 CORS is open (`allow_origins=["*"]`) for now so the website/app can call
 the API from any origin.
 
+Input limits: request body max 256 KB (→ 413); naam/area/phone/service
+par length limits aur type checks hain — galat/badi input par hamesha
+4xx, 500 nahi. Parallel booking/register/next SQLite transaction
+(`BEGIN IMMEDIATE` + WAL + busy_timeout) se safe hain: token duplicate
+nahi hota. Report ki kamai booking-time service price se banti hai
+(owner baad me price badle toh purani kamai nahi badalti).
+
 ## Smoke test
 
 ```bash
@@ -111,9 +118,12 @@ Starts the server on a **fresh temp database** (the real DB is
 untouched) and checks registration, login, booking rules, cancel,
 barber-wise next/skip/no-show, reviews, report numbers, rate limits,
 CORS, latitude/longitude (sample coordinates, register/PUT validation,
-nearby haversine sort, customer location absent from the access log)
-and old-DB migration (a DB without the lat/lng columns is started and
-its data verified intact) — then prints PASS/FAIL per check.
+nearby haversine sort, customer location absent from the access log),
+old-DB migration (a DB without the lat/lng columns is started and
+its data verified intact), parallel booking/register/next, cancel ke
+baad next, barber-wise alag queue, report exact numbers, duplicate
+phone/username, aur badi/galat input par 4xx — then prints PASS/FAIL
+per check (78 checks).
 
 ## Deploy on Render (free)
 

@@ -6,14 +6,20 @@ list + barber_queues, salon registration, owner login, booking rules
 barber-wise next/skip/no-show, reviews (only after done, once per
 booking), owner report numbers, salon edit, login rate limit, CORS,
 latitude/longitude (sample coords, register/PUT validation, nearby
-haversine sort, customer location not in access log) and old-DB
-migration (no lat/lng columns -> columns added, data preserved).
+haversine sort, customer location not in access log), old-DB
+migration (no lat/lng columns -> columns added, data preserved),
+parallel booking/register/next (token duplicate nahi), cancel ke baad
+next (cancelled token skip), barber-wise alag queue, report exact
+numbers + price snapshot, duplicate phone/username, galat lat/lng
+har type se, aur badi/galat input (5000-char naam, lamba phone, galat
+type, khaali/galat JSON, bada body) par 4xx — 500 kabhi nahi.
 Prints PASS/FAIL for each step and a final verdict.
 
 Run from the server/ folder:  python smoke_test.py
 """
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 import sqlite3
 import subprocess
 import sys
@@ -59,6 +65,24 @@ def call(method, path, body=None, token=None, headers=None, base=BASE):
             return e.code, json.loads(e.read() or b"{}"), e.headers
         except Exception:
             return e.code, {}, e.headers
+
+
+def call_raw(method, path, raw_bytes, token=None):
+    """Raw body bhejo (khaali/galat JSON/bada body test ke liye)."""
+    req = urllib.request.Request(base_url(path), method=method)
+    req.add_header("Content-Type", "application/json")
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    try:
+        with urllib.request.urlopen(req, data=raw_bytes, timeout=10) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        e.read()
+        return e.code
+
+
+def base_url(path):
+    return BASE + path
 
 
 def wait_for_server(proc, timeout=20, base=BASE):
@@ -500,10 +524,375 @@ def main():
                 old_proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 old_proc.kill()
-            if os.path.exists(old_tmp.name):
-                os.unlink(old_tmp.name)
+            for suffix in ("", "-wal", "-shm"):
+                if os.path.exists(old_tmp.name + suffix):
+                    os.unlink(old_tmp.name + suffix)
 
-        # 16. Login rate limit: 10 fails in 10 min, 11th -> 429.
+        # 16. Parallel booking: 20 ek saath, token sab alag, koi 500 nahi.
+        _, regp, _ = call("POST", "/api/salons/register", {
+            "name": "Parallel Salon", "area": "Race Road",
+            "phone": "9500000001", "password": "owner-pass-p",
+            "barbers": ["P1", "P2"],
+            "services": [{"name": "Haircut", "price": 150, "minutes": 20}]})
+        parallel_id = regp["salon"]["id"]
+        parallel_token = regp["token"]
+        with ThreadPoolExecutor(max_workers=20) as pool:
+            parallel_results = list(pool.map(
+                lambda i: book(parallel_id, f"92000000{i:02d}",
+                               "P1" if i % 2 else "P2", name=f"Para {i}"),
+                range(1, 21)))
+        parallel_tokens = sorted(b.get("token") for _, b, _ in parallel_results)
+        check("20 parallel booking -> sab 200, token 1-20 alag-alag",
+              all(s == 200 for s, _, _ in parallel_results)
+              and parallel_tokens == list(range(1, 21)),
+              f"statuses={[s for s, _, _ in parallel_results]} "
+              f"tokens={parallel_tokens}")
+        # Parallel duplicate: ek hi phone 5 baar ek saath -> sirf 1 booking.
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            dup_results = list(pool.map(
+                lambda i: book(parallel_id, "9200000099", "P2", name="Dup"),
+                range(5)))
+        dup_statuses = sorted(s for s, _, _ in dup_results)
+        check("parallel duplicate phone -> 1 ok, baaki 409, koi 500 nahi",
+              dup_statuses == [200, 409, 409, 409, 409], f"{dup_statuses}")
+        # Parallel register same naam -> slug sab alag, koi crash nahi.
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            race_results = list(pool.map(
+                lambda i: call("POST", "/api/salons/register", {
+                    "name": "Race Salon", "area": "Race Road",
+                    "phone": f"960000000{i}", "password": "owner-pass-r"}),
+                range(1, 6)))
+        race_ids = sorted(r["salon"]["id"] for _, r, _ in race_results)
+        check("5 parallel register same naam -> 201, slug sab alag",
+              all(s == 201 for s, _, _ in race_results)
+              and race_ids == ["race-salon", "race-salon-2", "race-salon-3",
+                               "race-salon-4", "race-salon-5"],
+              f"{race_ids}")
+        # Parallel next (P1): do ek saath -> ek serving, ek done, do serving nahi.
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            next_results = list(pool.map(
+                lambda i: call("POST", f"/api/salons/{parallel_id}/next",
+                               {"barber": "P1"}, token=parallel_token),
+                range(2)))
+        _, parallel_bookings, _ = call(
+            "GET", f"/api/salons/{parallel_id}/bookings", token=parallel_token)
+        p1_statuses = [b["status"] for b in parallel_bookings
+                       if b["barber"] == "P1"]
+        check("2 parallel next (P1) -> sirf 1 serving, 1 done",
+              all(s == 200 for s, _, _ in next_results)
+              and p1_statuses.count("serving") == 1
+              and p1_statuses.count("done") == 1,
+              f"p1={p1_statuses}")
+
+        # 17. Cancel ke baad next + barber queue alag-alag + report exact.
+        _, regq, _ = call("POST", "/api/salons/register", {
+            "name": "Queue Salon", "area": "Queue Road",
+            "phone": "9500000002", "password": "owner-pass-q",
+            "barbers": ["Chotu", "Motu"],
+            "services": [{"name": "Haircut", "price": 200, "minutes": 20},
+                         {"name": "Beard Trim", "price": 100, "minutes": 10}]})
+        queue_id, queue_token = regq["salon"]["id"], regq["token"]
+        _, q1, _ = book(queue_id, "9300000001", "Chotu", name="Q One")
+        _, q2, _ = book(queue_id, "9300000002", "Chotu", name="Q Two")
+        _, q3, _ = book(queue_id, "9300000003", "Chotu", name="Q Three")
+        _, q4, _ = book(queue_id, "9300000004", "Motu",
+                        service="Beard Trim", name="Q Four")
+        _, q5, _ = book(queue_id, "9300000005", "Motu",
+                        service="Beard Trim", name="Q Five")
+        call("POST", f"/api/bookings/{q2['id']}/cancel",
+             {"phone": "9300000002"})
+        _, queue_salon, _ = call("GET", f"/api/salons/{queue_id}")
+        queues = {q["barber"]: q for q in queue_salon["barber_queues"]}
+        check("cancelled token queue me nahi (Chotu waiting=2, Motu=2)",
+              queues["Chotu"]["waiting"] == 2
+              and queues["Chotu"]["next_token"] == 1
+              and queues["Motu"]["waiting"] == 2
+              and queues["Motu"]["next_token"] == 4, f"{queues}")
+        _, nxt, _ = call("POST", f"/api/salons/{queue_id}/next",
+                         {"barber": "Chotu"}, token=queue_token)
+        queues = {q["barber"]: q for q in nxt["barber_queues"]}
+        check("Chotu next -> token 1 serving, Motu queue untouched",
+              nxt.get("now_serving") == 1
+              and queues["Motu"]["now_serving"] is None
+              and queues["Motu"]["waiting"] == 2, f"{nxt}")
+        _, nxt, _ = call("POST", f"/api/salons/{queue_id}/next",
+                         {"barber": "Motu"}, token=queue_token)
+        queues = {q["barber"]: q for q in nxt["barber_queues"]}
+        check("Motu next -> token 4 serving, Chotu ab bhi token 1",
+              nxt.get("now_serving") == 4
+              and queues["Chotu"]["now_serving"] == 1, f"{nxt}")
+        _, nxt, _ = call("POST", f"/api/salons/{queue_id}/next",
+                         {"barber": "Chotu"}, token=queue_token)
+        check("cancel ke baad next: token 1 done, cancelled 2 skip, 3 serving",
+              nxt.get("finished_token") == 1
+              and nxt.get("now_serving") == 3, f"{nxt}")
+        call("POST", f"/api/bookings/{q4['id']}/cancel",
+             {"phone": "9300000004"})
+        _, nxt, _ = call("POST", f"/api/salons/{queue_id}/next",
+                         {"barber": "Motu"}, token=queue_token)
+        check("serving cancel ke baad next -> token 5 serving, 4 done nahi",
+              nxt.get("now_serving") == 5
+              and nxt.get("finished_token") is None, f"{nxt}")
+        call("POST", f"/api/salons/{queue_id}/next",
+             {"barber": "Chotu"}, token=queue_token)   # token 3 done
+        call("POST", f"/api/salons/{queue_id}/next",
+             {"barber": "Motu"}, token=queue_token)    # token 5 done
+        book(queue_id, "9300000006", "Chotu", name="Q Six")
+        call("POST", f"/api/salons/{queue_id}/no-show",
+             {"barber": "Chotu"}, token=queue_token)   # token 6 no_show
+        book(queue_id, "9300000007", "Chotu", name="Q Seven")
+        call("POST", f"/api/salons/{queue_id}/skip",
+             {"barber": "Chotu"}, token=queue_token)   # token 7 skipped
+        _, report, _ = call("GET", f"/api/salons/{queue_id}/report",
+                            token=queue_token)
+        today = report.get("today") or {}
+        check("report exact (total7 done3 no_show1 cancelled2 kamai500)",
+              today.get("total") == 7 and today.get("done") == 3
+              and today.get("no_show") == 1 and today.get("cancelled") == 2
+              and today.get("estimated_earnings") == 500
+              and today.get("repeat_customers") == 0, f"{today}")
+
+        # Price snapshot: booking ke baad price badle toh kamai purani wali.
+        _, regpr, _ = call("POST", "/api/salons/register", {
+            "name": "Price Salon", "area": "Price Road",
+            "phone": "9500000003", "password": "owner-pass-pr",
+            "barbers": ["Solo"],
+            "services": [{"name": "Haircut", "price": 200, "minutes": 20}]})
+        price_id, price_token = regpr["salon"]["id"], regpr["token"]
+        book(price_id, "9300000010", "Solo", name="Price One")
+        call("POST", f"/api/salons/{price_id}/next",
+             {"barber": "Solo"}, token=price_token)
+        call("POST", f"/api/salons/{price_id}/next",
+             {"barber": "Solo"}, token=price_token)
+        call("PUT", f"/api/salons/{price_id}",
+             {"services": [{"name": "Haircut", "price": 999, "minutes": 20}]},
+             token=price_token)
+        _, report, _ = call("GET", f"/api/salons/{price_id}/report",
+                            token=price_token)
+        check("report kamai booking-time price se (200, naya 999 nahi)",
+              (report.get("today") or {}).get("estimated_earnings") == 200,
+              f"{report.get('today')}")
+
+        # 18. Duplicate phone/username register.
+        status, dup_phone, _ = call("POST", "/api/salons/register", {
+            "name": "Phone Dup Salon", "area": "Dup Road",
+            "phone": "9811111111", "password": "owner-pass-d"})
+        check("duplicate phone register -> 201 alag salon (crash nahi)",
+              status == 201
+              and dup_phone["salon"]["id"] == "phone-dup-salon",
+              f"status={status} id={(dup_phone.get('salon') or {}).get('id')}")
+        status, _, _ = call("POST", "/api/salons/register", {
+            "name": "Username Dup Salon", "area": "Dup Road",
+            "phone": "9500000012", "password": "owner-pass-d",
+            "username": "test-cut-salon"})
+        check("duplicate username register -> 409 saaf error",
+              status == 409, f"status={status}")
+        status, regu, _ = call("POST", "/api/salons/register", {
+            "name": "Mera Salon", "area": "Meri Road",
+            "phone": "9500000011", "password": "owner-pass-u",
+            "username": "mera-salon-x"})
+        status_login, authu, _ = call("POST", "/api/auth/login", {
+            "username": "mera-salon-x", "password": "owner-pass-u"})
+        check("chosen username register + usi se login",
+              status == 201 and regu["salon"]["id"] == "mera-salon-x"
+              and status_login == 200
+              and authu.get("salon_id") == "mera-salon-x",
+              f"status={status} login={status_login}")
+
+        # 19. Galat latitude/longitude har type se -> 400, sahi boundary save.
+        bad_statuses = []
+        for bad in ({"latitude": 999, "longitude": 84.37},
+                    {"latitude": -999, "longitude": 84.37},
+                    {"latitude": 24.75, "longitude": 999},
+                    {"latitude": "24.75", "longitude": 84.37},
+                    {"latitude": None, "longitude": 84.37},
+                    {"latitude": [24.75], "longitude": 84.37},
+                    {"latitude": True, "longitude": 84.37}):
+            st, _, _ = call("POST", "/api/salons/register", {
+                "name": "Bad Coord Salon", "area": "X",
+                "phone": "9500000013", "password": "owner-pass-b", **bad})
+            bad_statuses.append(st)
+        check("register galat lat/lng (999/-999/string/null/list/bool) -> 400",
+              bad_statuses == [400] * 7, f"{bad_statuses}")
+        status, _, _ = call("POST", "/api/salons/register", {
+            "name": "Half Coord Salon", "area": "X", "phone": "9500000014",
+            "password": "owner-pass-b", "latitude": 24.75})
+        check("register sirf latitude (longitude nahi) -> 400",
+              status == 400, f"status={status}")
+        status, regedge, _ = call("POST", "/api/salons/register", {
+            "name": "Edge Coord Salon", "area": "X", "phone": "9500000010",
+            "password": "owner-pass-e",
+            "latitude": -90, "longitude": 180})
+        check("register boundary lat/lng (-90, 180) save+return",
+              status == 201
+              and regedge["salon"].get("latitude") == -90
+              and regedge["salon"].get("longitude") == 180,
+              f"status={status} salon={regedge.get('salon')}")
+        bad_statuses = []
+        for bad in ({"longitude": "84.37"}, {"latitude": None},
+                    {"longitude": -999}, {"latitude": [24.75]}):
+            st, _, _ = call("PUT", f"/api/salons/{salon_id}", bad, token=token)
+            bad_statuses.append(st)
+        _, after_bad, _ = call("GET", f"/api/salons/{salon_id}")
+        check("PUT galat lat/lng -> 400, purani location bachi",
+              bad_statuses == [400] * 4
+              and after_bad.get("latitude") == 24.7525
+              and after_bad.get("longitude") == 84.3750,
+              f"{bad_statuses} lat={after_bad.get('latitude')}")
+
+        # 20. Badi/galat input -> 4xx, 500 kabhi nahi.
+        status_name, _, _ = call("POST", "/api/salons/register", {
+            "name": "A" * 5000, "area": "X", "phone": "9500000015",
+            "password": "owner-pass-b"})
+        status_cust, _, _ = book(salon_id, "9700000003", "Ali",
+                                 name="B" * 5000)
+        check("5000-char naam (register + booking) -> 400",
+              status_name == 400 and status_cust == 400,
+              f"register={status_name} booking={status_cust}")
+        status_reg, _, _ = call("POST", "/api/salons/register", {
+            "name": "Long Phone Salon", "area": "X", "phone": "9" * 30,
+            "password": "owner-pass-b"})
+        status_book, _, _ = book(salon_id, "9" * 30, "Ali")
+        check("bahut lamba phone (register + booking) -> 400",
+              status_reg == 400 and status_book == 400,
+              f"register={status_reg} booking={status_book}")
+        bad_statuses = []
+        for bad_body in (
+                {"name": ["List Naam"], "phone": "9500000016",
+                 "password": "owner-pass-b"},
+                {"name": "Type Salon", "phone": "9500000016",
+                 "password": ["list", "pass", "word", "x"]},
+                {"name": "Type Salon", "phone": "9500000016",
+                 "password": "owner-pass-b",
+                 "services": [{"name": "Haircut", "price": [200],
+                               "minutes": 20}]},
+                {"name": "Type Salon", "phone": "9500000016",
+                 "password": "owner-pass-b", "barbers": [{"name": "Ali"}]},
+                {"name": "Type Salon", "phone": ["9500000016"],
+                 "password": "owner-pass-b"}):
+            st, _, _ = call("POST", "/api/salons/register", bad_body)
+            bad_statuses.append(st)
+        check("register galat type (list/dict field) -> 400",
+              bad_statuses == [400] * 5, f"{bad_statuses}")
+        st1, _, _ = call("POST", "/api/bookings", {
+            "salon_id": salon_id, "service": "Haircut", "barber": "Ali",
+            "customer_name": ["List"], "customer_phone": "9700000004"})
+        st2, _, _ = call("POST", "/api/bookings", {
+            "salon_id": salon_id, "service": ["Haircut"], "barber": "Ali",
+            "customer_name": "Type", "customer_phone": "9700000005"})
+        st3, _, _ = call("POST", f"/api/salons/{salon_id}/reviews", {
+            "booking_id": [b1["id"]], "phone": "9000000001", "stars": 5})
+        st4, _, _ = call("POST", "/api/auth/login", {
+            "username": salon_id, "password": ["list", "pass"]})
+        st5, _, _ = call("POST", f"/api/bookings/{b1['id']}/cancel",
+                         {"phone": ["9000000001"]})
+        check("booking/review/login/cancel galat type -> 4xx",
+              (st1, st2, st3, st4) == (400, 400, 400, 400)
+              and st5 in (400, 403),
+              f"{(st1, st2, st3, st4, st5)}")
+        raw_statuses = [
+            call_raw("POST", "/api/salons/register", b""),
+            call_raw("POST", "/api/salons/register", b"{galat json"),
+            call_raw("POST", "/api/salons/register", b"[1, 2, 3]"),
+            call_raw("POST", "/api/bookings", b""),
+            call_raw("POST", "/api/auth/login", b'"sirf string"'),
+        ]
+        check("khaali body / galat JSON / list body -> 4xx",
+              all(400 <= s < 500 for s in raw_statuses), f"{raw_statuses}")
+        big_body = json.dumps({
+            "name": "Big Body Salon", "phone": "9500000017",
+            "password": "owner-pass-b", "padding": "x" * 300000}).encode()
+        status_big = call_raw("POST", "/api/salons/register", big_body)
+        check("bada JSON body (300KB) -> 413", status_big == 413,
+              f"status={status_big}")
+        bad_statuses = []
+        for bad_services in (
+                [{"name": f"S{i}", "price": 100, "minutes": 10}
+                 for i in range(51)],
+                [{"name": "Haircut", "price": -5, "minutes": 10}],
+                [{"name": "Haircut", "price": 10 ** 9, "minutes": 10}],
+                [{"name": "Haircut", "price": "abc", "minutes": 10}],
+                [{"name": "Haircut", "price": 100, "minutes": 99999}],
+                []):
+            st, _, _ = call("POST", "/api/salons/register", {
+                "name": "Service Type Salon", "area": "X",
+                "phone": "9500000018", "password": "owner-pass-b",
+                "services": bad_services})
+            bad_statuses.append(st)
+        st, _, _ = call("POST", "/api/salons/register", {
+            "name": "Barber Type Salon", "area": "X", "phone": "9500000018",
+            "password": "owner-pass-b",
+            "barbers": [f"B{i}" for i in range(51)]})
+        bad_statuses.append(st)
+        check("galat/badi services+barbers list -> 400",
+              bad_statuses == [400] * 7, f"{bad_statuses}")
+        bad_statuses = []
+        for bad_put in ({"name": ["List"]}, {"is_open": "yes"},
+                        {"services": []}, {"area": "A" * 5000},
+                        {"upi_id": {"x": 1}}):
+            st, _, _ = call("PUT", f"/api/salons/{salon_id}", bad_put,
+                            token=token)
+            bad_statuses.append(st)
+        _, after_bad, _ = call("GET", f"/api/salons/{salon_id}")
+        check("PUT galat type/badi value -> 400, salon naam unchanged",
+              bad_statuses == [400] * 5
+              and after_bad.get("name") == "Test Cut Salon",
+              f"{bad_statuses} name={after_bad.get('name')}")
+        bad_statuses = []
+        for bad_stars in (0, 6, "5", 4.5, True):
+            st, _, _ = call("POST", f"/api/salons/{salon_id}/reviews", {
+                "booking_id": b1["id"], "phone": "9000000001",
+                "stars": bad_stars, "text": "x"})
+            bad_statuses.append(st)
+        check("review galat stars (0/6/string/float/bool) -> 400",
+              bad_statuses == [400] * 5, f"{bad_statuses}")
+
+        # 21. Galat salon/service/barber/booking id.
+        st_book, _, _ = book("koi-salon-nahi", "9700000006", "Ali")
+        st_get, _, _ = call("GET", "/api/salons/koi-salon-nahi")
+        st_review, _, _ = call("POST", "/api/salons/koi-salon-nahi/reviews",
+                               {"booking_id": 1, "phone": "9700000006",
+                                "stars": 5})
+        st_cancel, _, _ = call("POST", "/api/bookings/999999/cancel",
+                               {"phone": "9700000006"})
+        check("galat salon/booking id -> 404",
+              (st_book, st_get, st_review, st_cancel) == (404, 404, 404, 404),
+              f"{(st_book, st_get, st_review, st_cancel)}")
+        st_service, _, _ = book(salon_id, "9700000001", "Ali",
+                                service="Massage")
+        st_barber, _, _ = book(salon_id, "9700000002", "Nobody")
+        check("galat service/barber booking -> 400",
+              (st_service, st_barber) == (400, 400),
+              f"{(st_service, st_barber)}")
+
+        # 22. Salon-wise (bina barber) next cancelled token skip kare:
+        # smart-look current 5, last 9; naye token 10 (cancel), 11.
+        _, auth, _ = call("POST", "/api/auth/login",
+                          {"username": "smart-look",
+                           "password": TEST_OWNER_PASSWORD})
+        smart_token = auth.get("token")
+        _, s10, _ = book("smart-look", "9400000001", "Karan Patel",
+                         name="Smart Ten")
+        _, s11, _ = book("smart-look", "9400000002", "Karan Patel",
+                         name="Smart Eleven")
+        call("POST", f"/api/bookings/{s10['id']}/cancel",
+             {"phone": "9400000001"})
+        nxt = {}
+        for _ in range(5):  # 5->6->7->8->9->(10 cancelled skip)->11
+            _, nxt, _ = call("POST", "/api/salons/smart-look/next", {},
+                             token=smart_token)
+        check("salon-wise next cancelled token 10 skip, 11 serving",
+              s10.get("token") == 10 and s11.get("token") == 11
+              and nxt.get("now_serving") == 11
+              and (nxt.get("serving") or {}).get("token") == 11, f"{nxt}")
+        _, nxt, _ = call("POST", "/api/salons/smart-look/next", {},
+                         token=smart_token)
+        check("queue khatam -> token 11 done, now_serving None",
+              nxt.get("finished_token") == 11
+              and nxt.get("now_serving") is None
+              and nxt.get("current_number") == 11, f"{nxt}")
+
+        # 23. Login rate limit: 10 fails in 10 min, 11th -> 429.
         statuses = []
         for _ in range(11):
             s, _, _ = call("POST", "/api/auth/login",
@@ -520,8 +909,9 @@ def main():
         log_file.close()
         if os.path.exists(log_file.name):
             os.unlink(log_file.name)
-        if os.path.exists(tmp.name):
-            os.unlink(tmp.name)
+        for suffix in ("", "-wal", "-shm"):
+            if os.path.exists(tmp.name + suffix):
+                os.unlink(tmp.name + suffix)
 
     failed = [n for n, ok in results if not ok]
     print()

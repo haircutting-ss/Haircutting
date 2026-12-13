@@ -19,6 +19,7 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
@@ -49,7 +50,38 @@ def today_local():
     return now_local().date()
 
 
+# Input size limits — badi/galat input par 4xx, kabhi 500 nahi.
+MAX_BODY_BYTES = 256 * 1024
+MAX_NAME = 100          # salon / customer / barber naam
+MAX_AREA = 200
+MAX_SERVICE_NAME = 80
+MAX_USERNAME = 60
+MAX_PASSWORD = 128
+MAX_PHONE_RAW = 25
+MAX_TIME = 30           # opening/closing time, time_slot
+MAX_UPI = 100
+MAX_PHOTO_URL = 500
+MAX_REVIEW_TEXT = 1000
+MAX_SERVICES = 50
+MAX_BARBERS = 50
+MAX_SERVICE_PRICE = 1_000_000
+MAX_SERVICE_MINUTES = 1440
+
 app = FastAPI(title="Haircutting API")
+
+
+@app.middleware("http")
+async def limit_body_size(request, call_next):
+    # Bahut bada JSON body server ko phansa sakta hai — pehle hi 413.
+    length = request.headers.get("content-length")
+    try:
+        too_big = length is not None and int(length) > MAX_BODY_BYTES
+    except ValueError:
+        too_big = False
+    if too_big:
+        return JSONResponse(status_code=413,
+                            content={"detail": "request body too large"})
+    return await call_next(request)
 
 # The website/app are served from other origins, so allow all for now.
 app.add_middleware(
@@ -155,7 +187,12 @@ OWNER_SEED_PASSWORD = os.environ.get("HAIRCUTTING_OWNER_PASSWORD") or DEMO_PASSW
 def normalize_phone(raw):
     """Indian mobile -> plain 10 digits, or None if not valid.
     Accepts +91 / 91 / 0 prefix and spaces/dashes."""
-    digits = re.sub(r"\D", "", str(raw or ""))
+    # List/dict/bool jaisi galat type ya bahut lamba phone -> invalid.
+    if isinstance(raw, bool) or not isinstance(raw, (str, int)):
+        return None
+    if len(str(raw)) > MAX_PHONE_RAW:
+        return None
+    digits = re.sub(r"\D", "", str(raw))
     if len(digits) == 12 and digits.startswith("91"):
         digits = digits[2:]
     elif len(digits) == 11 and digits.startswith("0"):
@@ -177,33 +214,67 @@ def client_ip(request):
 # Fine for a single-process server; resets on restart.
 _booking_attempts = {}
 _login_failures = {}
+_rate_lock = threading.Lock()
 
 
 def _rate_limited(store, key, limit, window_seconds):
-    """Record one attempt; True if this attempt is over the limit."""
+    """Record one attempt; True if this attempt is over the limit.
+    Parallel requests me bhi count sahi rahe, isliye lock."""
     now = time.time()
-    hits = [t for t in store.get(key, []) if now - t < window_seconds]
-    hits.append(now)
-    store[key] = hits
-    return len(hits) > limit
+    with _rate_lock:
+        if len(store) > 10000:  # purani entries saaf, memory na badhe
+            for old_key in [k for k, v in store.items()
+                            if not v or now - v[-1] >= window_seconds]:
+                del store[old_key]
+        hits = [t for t in store.get(key, []) if now - t < window_seconds]
+        hits.append(now)
+        store[key] = hits
+        return len(hits) > limit
+
+
+def clean_str(value, field, max_len, required=False):
+    """Ek text field check karo: string hi ho (list/dict/number nahi),
+    length limit ke andar. None/missing -> '' (required ho toh 400)."""
+    if value is None:
+        if required:
+            raise HTTPException(400, f"{field} is required")
+        return ""
+    if not isinstance(value, str):
+        raise HTTPException(400, f"{field} must be text")
+    value = value.strip()
+    if len(value) > max_len:
+        raise HTTPException(400, f"{field} is too long (max {max_len} characters)")
+    if required and not value:
+        raise HTTPException(400, f"{field} is required")
+    return value
 
 
 def validate_services(raw):
-    if not isinstance(raw, list):
-        raise HTTPException(400, "services must be a list")
+    if not isinstance(raw, list) or not raw:
+        raise HTTPException(400, "services must be a non-empty list")
+    if len(raw) > MAX_SERVICES:
+        raise HTTPException(400, f"too many services (max {MAX_SERVICES})")
     services = []
     for item in raw:
-        if not isinstance(item, dict) or not str(item.get("name") or "").strip():
+        if not isinstance(item, dict):
             raise HTTPException(400, "each service needs a name")
-        try:
-            price = float(item.get("price", 0))
-            minutes = int(item.get("minutes", 0))
-        except (TypeError, ValueError):
+        name = clean_str(item.get("name"), "service name",
+                         MAX_SERVICE_NAME, required=True)
+        price_raw, minutes_raw = item.get("price", 0), item.get("minutes", 0)
+        if isinstance(price_raw, bool) or isinstance(minutes_raw, bool) \
+                or not isinstance(price_raw, (int, float, str)) \
+                or not isinstance(minutes_raw, (int, float, str)):
             raise HTTPException(400, "service price/minutes must be numbers")
-        if price < 0 or minutes < 0:
-            raise HTTPException(400, "service price/minutes cannot be negative")
+        try:
+            price = float(price_raw)
+            minutes = int(float(minutes_raw))
+        except (TypeError, ValueError, OverflowError):
+            raise HTTPException(400, "service price/minutes must be numbers")
+        if not math.isfinite(price) or price < 0 or price > MAX_SERVICE_PRICE \
+                or minutes < 0 or minutes > MAX_SERVICE_MINUTES:
+            raise HTTPException(400, "service price/minutes out of range")
         services.append({
-            "name": str(item["name"]).strip(),
+            "name": name,
             "price": int(price) if price == int(price) else price,
             "minutes": minutes,
         })
@@ -213,9 +284,11 @@ def validate_services(raw):
 def validate_barbers(raw):
     if not isinstance(raw, list):
         raise HTTPException(400, "barbers must be a list of names")
+    if len(raw) > MAX_BARBERS:
+        raise HTTPException(400, f"too many barbers (max {MAX_BARBERS})")
     barbers = []
     for name in raw:
-        name = str(name or "").strip()
+        name = clean_str(name, "barber name", MAX_NAME)
         if name and name not in barbers:
             barbers.append(name)
     return barbers
@@ -226,12 +299,14 @@ def slugify(name):
     return slug or "salon"
 
 
-def parse_coordinate(value, field, low, high):
-    """One latitude/longitude value -> float, or None if not given.
-    Galat value (non-number, bool, NaN/inf, out of range) -> 400."""
-    if value is None or value == "":
-        return None
-    if isinstance(value, bool):
+def parse_coordinate(value, field, low, high, from_query=False):
+    """One latitude/longitude value -> float.
+    Galat value (null, string, list, bool, NaN/inf, out of range) -> 400.
+    Sirf query string (?lat=..) me value hamesha string hoti hai, isliye
+    wahan numeric string chalti hai; JSON body me number hi chahiye."""
+    if isinstance(value, bool) or value is None \
+            or (isinstance(value, str) and not from_query) \
+            or not isinstance(value, (int, float, str)):
         raise HTTPException(400, f"{field} must be a number between {low} and {high}")
     try:
         number = float(value)
@@ -244,8 +319,8 @@ def parse_coordinate(value, field, low, high):
 
 def body_coordinates(body):
     """Optional latitude/longitude from a request body ('lat'/'lng' also
-    accepted). Returns (latitude, longitude, sent_fields) where a field
-    sent as null means 'clear it'."""
+    accepted). Field bheja hai toh sahi number hona chahiye — null/string/
+    galat range par 400. Returns (latitude, longitude, sent_fields)."""
     sent = set()
     values = {}
     for field, alias, low, high in (("latitude", "lat", -90, 90),
@@ -298,8 +373,12 @@ _install_location_log_redaction()
 
 # --- database ---------------------------------------------------------------
 def connect():
-    conn = sqlite3.connect(DB_PATH)
+    # timeout + busy_timeout: parallel requests me "database is locked"
+    # 500 na aaye, writer thoda wait kar le.
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=30000")
+    conn.execute("PRAGMA synchronous=NORMAL")
     return conn
 
 
@@ -311,8 +390,28 @@ def _ensure_columns(conn, table, columns):
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
 
 
+_init_lock = threading.Lock()
+_initialized_for = None
+
+
 def init_db():
+    """DB taiyaar karo — process me ek baar hi (har request par chalane se
+    parallel requests ek dusre ko lock karti thi). DB path badle toh
+    phir se chalega."""
+    global _initialized_for
+    if _initialized_for == DB_PATH:
+        return
+    with _init_lock:
+        if _initialized_for == DB_PATH:
+            return
+        _init_db_once()
+        _initialized_for = DB_PATH
+
+
+def _init_db_once():
     conn = connect()
+    # WAL: readers aur ek writer saath chal sakte hain, locking kam.
+    conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript("""
         CREATE TABLE IF NOT EXISTS salons (
             id TEXT PRIMARY KEY, name TEXT, area TEXT, distance_km REAL,
@@ -329,7 +428,7 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT, salon_id TEXT,
             token_number INTEGER, service_name TEXT, barber TEXT,
             customer_name TEXT, customer_phone TEXT, time_slot TEXT,
-            status TEXT, created_date TEXT, created_at TEXT
+            status TEXT, created_date TEXT, created_at TEXT, price NUMERIC
         );
         CREATE TABLE IF NOT EXISTS reviews (
             id INTEGER PRIMARY KEY AUTOINCREMENT, salon_id TEXT,
@@ -340,8 +439,24 @@ def init_db():
     # Migrate a DB created by an older version (no data is lost).
     _ensure_columns(conn, "salons", {"photo_url": "TEXT", "upi_id": "TEXT",
                                      "latitude": "REAL", "longitude": "REAL"})
-    _ensure_columns(conn, "bookings", {"created_at": "TEXT", "created_date": "TEXT"})
+    # price = booking ke time ka service price (report ki kamai sahi rahe
+    # agar owner baad me price badal de). Purani rows me NULL -> report
+    # current price use karega.
+    _ensure_columns(conn, "bookings", {"created_at": "TEXT", "created_date": "TEXT",
+                                       "price": "NUMERIC"})
     _ensure_columns(conn, "reviews", {"booking_id": "INTEGER"})
+    # Duplicate token / duplicate review DB level par bhi ruke. Purani DB
+    # me pehle se duplicates hon toh index nahi banega — app phir bhi
+    # chale, isliye error ignore (nayi bookings transaction se safe hain).
+    for index_sql in (
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_booking_token "
+            "ON bookings(salon_id, created_date, token_number)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_review_booking "
+            "ON reviews(booking_id) WHERE booking_id IS NOT NULL"):
+        try:
+            conn.execute(index_sql)
+        except sqlite3.IntegrityError:
+            pass
     # Old status names -> current ones (waiting/serving/done/skipped/
     # no_show/cancelled).
     conn.execute("UPDATE bookings SET status='done' WHERE status='served'")
@@ -466,7 +581,11 @@ def check_token(authorization):
     good = hmac.new(JWT_SECRET.encode(), body.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(good, sig):
         raise HTTPException(401, "bad token")
-    if payload.get("exp", 0) < time.time():
+    if not isinstance(payload, dict) \
+            or not isinstance(payload.get("salon_id"), str) \
+            or not isinstance(payload.get("exp"), (int, float)):
+        raise HTTPException(401, "bad token")
+    if payload["exp"] < time.time():
         raise HTTPException(401, "token expired")
     return payload["salon_id"]
 
@@ -510,10 +629,8 @@ def list_salons(lat: str = None, lng: str = None,
         raise HTTPException(400, "lat and lng must be given together")
     user_lat = user_lng = None
     if raw_lat is not None:
-        user_lat = parse_coordinate(raw_lat, "lat", -90, 90)
-        user_lng = parse_coordinate(raw_lng, "lng", -180, 180)
-        if user_lat is None or user_lng is None:
-            raise HTTPException(400, "lat and lng must be given together")
+        user_lat = parse_coordinate(raw_lat, "lat", -90, 90, from_query=True)
+        user_lng = parse_coordinate(raw_lng, "lng", -180, 180, from_query=True)
     conn = connect()
     rows = conn.execute("SELECT * FROM salons ORDER BY distance_km").fetchall()
     salons = [salon_to_dict(r, conn) for r in rows]
@@ -545,44 +662,75 @@ def register_salon(body: dict):
     Returns 201 {salon, token} — owner username is the salon id and the
     password is the one given here."""
     init_db()
-    name = str(body.get("name") or "").strip()
-    area = str(body.get("area") or "").strip()
+    name = clean_str(body.get("name"), "name", MAX_NAME, required=True)
+    area = clean_str(body.get("area"), "area", MAX_AREA)
     phone = normalize_phone(body.get("phone"))
-    password = body.get("password") or ""
-    if not name:
-        raise HTTPException(400, "name is required")
+    password = body.get("password")
     if phone is None:
         raise HTTPException(400, "phone must be a valid 10-digit Indian number")
-    if len(password) < 4:
+    if not isinstance(password, str) or len(password) < 4:
         raise HTTPException(400, "password must be at least 4 characters")
-    opening_time = str(body.get("opening_time") or "9:00 AM").strip()
-    closing_time = str(body.get("closing_time") or "9:00 PM").strip()
+    if len(password) > MAX_PASSWORD:
+        raise HTTPException(400, f"password is too long (max {MAX_PASSWORD} characters)")
+    opening_time = clean_str(body.get("opening_time"), "opening_time",
+                             MAX_TIME) or "9:00 AM"
+    closing_time = clean_str(body.get("closing_time"), "closing_time",
+                             MAX_TIME) or "9:00 PM"
     services = validate_services(body["services"]) if body.get("services") is not None \
         else [{"name": "Haircut", "price": 150, "minutes": 20}]
     barbers = validate_barbers(body["barbers"]) if body.get("barbers") is not None else []
-    upi_id = str(body["upi_id"]).strip() if body.get("upi_id") else None
-    latitude, longitude, _ = body_coordinates(body)
+    upi_id = clean_str(body.get("upi_id"), "upi_id", MAX_UPI) or None
+    latitude, longitude, sent = body_coordinates(body)
+    if len(sent) == 1:
+        raise HTTPException(400, "latitude and longitude must be given together")
+    # App may send a chosen username — use it as the salon id/owner login.
+    chosen = body.get("username") if body.get("username") is not None \
+        else body.get("id")
+    if chosen is not None:
+        chosen = clean_str(chosen, "username", MAX_USERNAME, required=True)
+        if not re.search(r"[a-z0-9]", chosen.lower()):
+            raise HTTPException(400, "username must have letters or digits")
 
     conn = connect()
-    # App may send a chosen username — use it as the salon id/owner login.
-    base_slug = slugify(str(body.get("username") or body.get("id") or name))
-    salon_id, suffix = base_slug, 2
-    while conn.execute("SELECT 1 FROM salons WHERE id=?", (salon_id,)).fetchone():
-        salon_id = f"{base_slug}-{suffix}"
-        suffix += 1
-    conn.execute(
-        "INSERT INTO salons VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (salon_id, name, area, 0, 0, 0, phone, 1, 0, 0,
-         opening_time, closing_time, json.dumps(services),
-         json.dumps(barbers), None, upi_id, latitude, longitude),
-    )
-    salt = secrets.token_hex(16)
-    conn.execute("INSERT INTO owners VALUES (?,?,?,?)",
-                 (salon_id, salon_id, salt, hash_password(password, salt)))
-    conn.commit()
-    row = conn.execute("SELECT * FROM salons WHERE id=?", (salon_id,)).fetchone()
-    salon = salon_to_dict(row, conn)
-    conn.close()
+    try:
+        # BEGIN IMMEDIATE: parallel register me slug race / duplicate
+        # username par crash nahi, ek-ek karke saaf faisla hoga.
+        conn.execute("BEGIN IMMEDIATE")
+        if chosen is not None:
+            salon_id = slugify(chosen)
+            if conn.execute("SELECT 1 FROM salons WHERE id=?",
+                            (salon_id,)).fetchone() or \
+                    conn.execute("SELECT 1 FROM owners WHERE username=?",
+                                 (salon_id,)).fetchone():
+                raise HTTPException(409, "this username is already taken")
+        else:
+            # Same naam ka dusra salon -> slug-2, slug-3 ... (crash nahi).
+            # Same phone se dusra salon bhi chalega (ek owner, do salon).
+            base_slug = slugify(name)[:MAX_USERNAME]
+            salon_id, suffix = base_slug, 2
+            while conn.execute("SELECT 1 FROM salons WHERE id=?",
+                               (salon_id,)).fetchone() or \
+                    conn.execute("SELECT 1 FROM owners WHERE username=?",
+                                 (salon_id,)).fetchone():
+                salon_id = f"{base_slug}-{suffix}"
+                suffix += 1
+        conn.execute(
+            "INSERT INTO salons VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (salon_id, name, area, 0, 0, 0, phone, 1, 0, 0,
+             opening_time, closing_time, json.dumps(services),
+             json.dumps(barbers), None, upi_id, latitude, longitude),
+        )
+        salt = secrets.token_hex(16)
+        conn.execute("INSERT INTO owners VALUES (?,?,?,?)",
+                     (salon_id, salon_id, salt, hash_password(password, salt)))
+        conn.commit()
+        row = conn.execute("SELECT * FROM salons WHERE id=?", (salon_id,)).fetchone()
+        salon = salon_to_dict(row, conn)
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
     return JSONResponse(status_code=201,
                         content={"salon": salon, "token": make_token(salon_id)})
 
@@ -593,12 +741,11 @@ def update_salon(salon_id: str, body: dict, authorization: str = Header(None)):
     require_owner(salon_id, authorization)
     salon = salon_to_dict(get_salon_or_404(salon_id))
     # Only the fields that arrive are updated.
-    for field in ("name", "area", "opening_time", "closing_time"):
+    limits = {"name": MAX_NAME, "area": MAX_AREA,
+              "opening_time": MAX_TIME, "closing_time": MAX_TIME}
+    for field, max_len in limits.items():
         if field in body:
-            value = str(body[field] or "").strip()
-            if not value:
-                raise HTTPException(400, f"{field} cannot be empty")
-            salon[field] = value
+            salon[field] = clean_str(body[field], field, max_len, required=True)
     if "phone" in body:
         phone = normalize_phone(body["phone"])
         if phone is None:
@@ -609,17 +756,19 @@ def update_salon(salon_id: str, body: dict, authorization: str = Header(None)):
     if "services" in body:
         salon["services"] = validate_services(body["services"])
     if "is_open" in body:
-        if not isinstance(body["is_open"], (bool, int)):
+        if not isinstance(body["is_open"], bool) and body["is_open"] not in (0, 1):
             raise HTTPException(400, "is_open must be true or false")
         salon["is_open"] = bool(body["is_open"])
-    for field in ("upi_id", "photo_url"):
+    for field, max_len in (("upi_id", MAX_UPI), ("photo_url", MAX_PHOTO_URL)):
         if field in body:
-            salon[field] = str(body[field]).strip() if body[field] else None
+            salon[field] = clean_str(body[field], field, max_len) or None
     latitude, longitude, sent = body_coordinates(body)
     if "latitude" in sent:
-        salon["latitude"] = latitude      # null clears the location
+        salon["latitude"] = latitude
     if "longitude" in sent:
         salon["longitude"] = longitude
+    if sent and (salon.get("latitude") is None) != (salon.get("longitude") is None):
+        raise HTTPException(400, "latitude and longitude must be given together")
     conn = connect()
     conn.execute(
         "UPDATE salons SET name=?, area=?, phone=?, is_open=?, opening_time=?, "
@@ -642,60 +791,80 @@ def update_salon(salon_id: str, body: dict, authorization: str = Header(None)):
 @app.post("/api/bookings")
 def create_booking(body: dict, request: Request):
     init_db()
-    salon_id = str(body.get("salon_id") or "").strip()
+    salon_id = clean_str(body.get("salon_id"), "salon_id", MAX_USERNAME + 20)
     # 'service' is the contract name; 'service_name' (old clients) also works.
-    service_name = str(body.get("service") or body.get("service_name") or "").strip()
-    barber = str(body.get("barber") or "").strip()
-    customer_name = str(body.get("customer_name") or "").strip()
-    raw_phone = str(body.get("customer_phone") or "").strip()
-    time_slot = str(body.get("time_slot") or "").strip()  # optional, e.g. "10:00 AM"
+    service_raw = body.get("service") if body.get("service") is not None \
+        else body.get("service_name")
+    service_name = clean_str(service_raw, "service", MAX_SERVICE_NAME)
+    barber = clean_str(body.get("barber"), "barber", MAX_NAME)
+    customer_name = clean_str(body.get("customer_name"), "customer_name", MAX_NAME)
+    raw_phone = body.get("customer_phone")
+    time_slot = clean_str(body.get("time_slot"), "time_slot", MAX_TIME)
     phone = normalize_phone(raw_phone)
 
     # Rate limit: max 5 booking attempts per phone (and per phone+IP pair)
     # in one hour. Counted before validation so spam attempts also count.
     ip = client_ip(request)
-    phone_key = phone or raw_phone
+    phone_key = phone or str(raw_phone)[:MAX_PHONE_RAW]
     over_phone = _rate_limited(_booking_attempts, ("phone", phone_key), 5, 3600)
     over_pair = _rate_limited(_booking_attempts, ("phone+ip", phone_key, ip), 5, 3600)
     if over_phone or over_pair:
         raise HTTPException(429, "too many booking attempts, try again later")
 
-    if not all([salon_id, service_name, customer_name, raw_phone]):
+    if not all([salon_id, service_name, customer_name]) or raw_phone is None \
+            or (isinstance(raw_phone, str) and not raw_phone.strip()):
         raise HTTPException(400, "salon_id, service, customer_name and "
                                  "customer_phone are all required")
     if phone is None:
         raise HTTPException(400, "customer_phone must be a valid 10-digit Indian number")
-    salon = salon_to_dict(get_salon_or_404(salon_id))
-    if not salon["is_open"]:
-        raise HTTPException(400, "salon is closed right now")
-    if salon["services"] and service_name not in [s["name"] for s in salon["services"]]:
-        raise HTTPException(400, "no such service at this salon")
-    if barber and salon["barbers"] and barber not in salon["barbers"]:
-        raise HTTPException(400, "no such barber at this salon")
 
     conn = connect()
-    today = today_local().isoformat()
-    # One active (waiting/serving) booking per phone per salon.
-    active = conn.execute(
-        "SELECT customer_phone FROM bookings WHERE salon_id=? AND created_date=? "
-        "AND status IN ('waiting','serving')", (salon_id, today)).fetchall()
-    if any(normalize_phone(r["customer_phone"]) == phone for r in active):
+    try:
+        # BEGIN IMMEDIATE: token number salon row se isi transaction me
+        # banta hai — 20 parallel booking me bhi token duplicate nahi hoga
+        # aur duplicate-phone check bhi race nahi karega.
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT * FROM salons WHERE id=?",
+                           (salon_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "salon not found")
+        salon = salon_to_dict(row, conn)
+        if not salon["is_open"]:
+            raise HTTPException(400, "salon is closed right now")
+        service = next((s for s in salon["services"]
+                        if s["name"] == service_name), None)
+        if salon["services"] and service is None:
+            raise HTTPException(400, "no such service at this salon")
+        if barber and barber not in salon["barbers"]:
+            raise HTTPException(400, "no such barber at this salon")
+        today = today_local().isoformat()
+        # One active (waiting/serving) booking per phone per salon.
+        active = conn.execute(
+            "SELECT customer_phone FROM bookings WHERE salon_id=? AND created_date=? "
+            "AND status IN ('waiting','serving')", (salon_id, today)).fetchall()
+        if any(normalize_phone(r["customer_phone"]) == phone for r in active):
+            raise HTTPException(409, "this phone already has an active booking at this salon")
+        token = salon["last_token"] + 1
+        now = now_local()
+        cur = conn.execute(
+            "INSERT INTO bookings (salon_id, token_number, service_name, barber,"
+            " customer_name, customer_phone, time_slot, status, created_date,"
+            " created_at, price) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (salon_id, token, service_name, barber or None, customer_name,
+             phone, time_slot or None, "waiting", today,
+             now.isoformat(timespec="seconds"),
+             service["price"] if service else None),
+        )
+        conn.execute("UPDATE salons SET last_token=? WHERE id=?", (token, salon_id))
+        conn.commit()
+        booking = conn.execute("SELECT * FROM bookings WHERE id=?",
+                               (cur.lastrowid,)).fetchone()
+        return booking_to_dict(booking)
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
-        raise HTTPException(409, "this phone already has an active booking at this salon")
-    token = salon["last_token"] + 1
-    now = now_local()
-    cur = conn.execute(
-        "INSERT INTO bookings (salon_id, token_number, service_name, barber,"
-        " customer_name, customer_phone, time_slot, status, created_date, created_at)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?)",
-        (salon_id, token, service_name, barber or None, customer_name,
-         phone, time_slot or None, "waiting", today, now.isoformat(timespec="seconds")),
-    )
-    conn.execute("UPDATE salons SET last_token=? WHERE id=?", (token, salon_id))
-    conn.commit()
-    booking = conn.execute("SELECT * FROM bookings WHERE id=?", (cur.lastrowid,)).fetchone()
-    conn.close()
-    return booking_to_dict(booking)
 
 
 @app.get("/api/bookings/{booking_id}")
@@ -715,21 +884,27 @@ def cancel_booking(booking_id: int, body: dict):
     init_db()
     phone = normalize_phone(body.get("phone"))
     conn = connect()
-    row = conn.execute("SELECT * FROM bookings WHERE id=?", (booking_id,)).fetchone()
-    if row is None:
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT * FROM bookings WHERE id=?",
+                           (booking_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "booking not found")
+        if phone is None or normalize_phone(row["customer_phone"]) != phone:
+            raise HTTPException(403, "phone does not match this booking")
+        if row["status"] not in ("waiting", "serving"):
+            raise HTTPException(409, f"a {row['status']} booking cannot be cancelled")
+        conn.execute("UPDATE bookings SET status='cancelled' WHERE id=?",
+                     (booking_id,))
+        conn.commit()
+        updated = conn.execute("SELECT * FROM bookings WHERE id=?",
+                               (booking_id,)).fetchone()
+        return booking_to_dict(updated)
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
-        raise HTTPException(404, "booking not found")
-    if phone is None or normalize_phone(row["customer_phone"]) != phone:
-        conn.close()
-        raise HTTPException(403, "phone does not match this booking")
-    if row["status"] not in ("waiting", "serving"):
-        conn.close()
-        raise HTTPException(409, f"a {row['status']} booking cannot be cancelled")
-    conn.execute("UPDATE bookings SET status='cancelled' WHERE id=?", (booking_id,))
-    conn.commit()
-    updated = conn.execute("SELECT * FROM bookings WHERE id=?", (booking_id,)).fetchone()
-    conn.close()
-    return booking_to_dict(updated)
 
 
 @app.get("/api/salons/{salon_id}/bookings")
@@ -757,12 +932,22 @@ def _advance(salon_id, new_status, barber=None):
     forward by one (finishing/promoting real bookings when they exist).
     Tokens stay salon-wise either way.
     """
-    salon = salon_to_dict(get_salon_or_404(salon_id))
-    if barber and salon["barbers"] and barber not in salon["barbers"]:
+    conn = connect()
+    # Ek hi transaction: do parallel "next" ek hi customer ko do baar
+    # done/serving nahi kar sakte.
+    conn.execute("BEGIN IMMEDIATE")
+    row = conn.execute("SELECT * FROM salons WHERE id=?", (salon_id,)).fetchone()
+    if row is None:
+        conn.rollback()
+        conn.close()
+        raise HTTPException(404, "salon not found")
+    salon = salon_to_dict(row, conn)
+    if barber and barber not in salon["barbers"]:
+        conn.rollback()
+        conn.close()
         raise HTTPException(400, "no such barber at this salon")
     today = today_local().isoformat()
     previous = salon["current_number"]
-    conn = connect()
 
     def pick(status, only_barber):
         sql = ("SELECT * FROM bookings WHERE salon_id=? AND created_date=? "
@@ -802,7 +987,8 @@ def _advance(salon_id, new_status, barber=None):
         # Purana salon-wise behaviour (sample salons carry queue numbers
         # without booking rows): mark the current token, move up by one,
         # and start serving whoever holds the new current token.
-        current = previous + 1
+        # Cancelled/done/skipped/no-show token par now-serving kabhi
+        # nahi rukega — use skip karke aage badho.
         row = conn.execute(
             "SELECT * FROM bookings WHERE salon_id=? AND token_number=? "
             "AND created_date=? AND status IN ('waiting','serving')",
@@ -811,17 +997,32 @@ def _advance(salon_id, new_status, barber=None):
             finished = row
             conn.execute("UPDATE bookings SET status=? WHERE id=?",
                          (new_status, row["id"]))
-        nxt = conn.execute(
-            "SELECT * FROM bookings WHERE salon_id=? AND token_number=? "
-            "AND created_date=? AND status='waiting'",
-            (salon_id, current, today)).fetchone()
-        if nxt:
-            promoted = nxt
-            conn.execute("UPDATE bookings SET status='serving' WHERE id=?",
-                         (nxt["id"],))
+        current = previous + 1
+        while current <= salon["last_token"]:
+            dead = conn.execute(
+                "SELECT 1 FROM bookings WHERE salon_id=? AND token_number=? "
+                "AND created_date=? AND status IN "
+                "('cancelled','done','skipped','no_show')",
+                (salon_id, current, today)).fetchone()
+            if not dead:
+                break
+            current += 1
+        if current > salon["last_token"]:
+            # Queue khatam — koi token serve nahi ho raha.
+            current = max(previous, salon["last_token"])
+            now_serving = None
+        else:
+            nxt = conn.execute(
+                "SELECT * FROM bookings WHERE salon_id=? AND token_number=? "
+                "AND created_date=? AND status='waiting'",
+                (salon_id, current, today)).fetchone()
+            if nxt:
+                promoted = nxt
+                conn.execute("UPDATE bookings SET status='serving' WHERE id=?",
+                             (nxt["id"],))
+            now_serving = current
         conn.execute("UPDATE salons SET current_number=? WHERE id=?",
                      (current, salon_id))
-        now_serving = current
     conn.commit()
     result = {
         "salon_id": salon_id,
@@ -845,7 +1046,7 @@ def _advance(salon_id, new_status, barber=None):
 def _advance_endpoint(salon_id, new_status, body, authorization):
     init_db()
     require_owner(salon_id, authorization)
-    barber = str((body or {}).get("barber") or "").strip() or None
+    barber = clean_str((body or {}).get("barber"), "barber", MAX_NAME) or None
     return _advance(salon_id, new_status, barber)
 
 
@@ -881,8 +1082,13 @@ def salon_report(salon_id: str, authorization: str = Header(None)):
     today_iso = today.isoformat()
     todays = [r for r in rows if r["created_date"] == today_iso]
     prices = {s["name"]: s["price"] for s in salon["services"]}
-    earnings = sum(prices.get(r["service_name"], 0)
-                   for r in todays if r["status"] == "done")
+    # Kamai booking-time price se (snapshot); purani rows me price NULL
+    # hai toh current service price.
+    def booking_price(r):
+        snapshot = r["price"] if "price" in r.keys() else None
+        return snapshot if snapshot is not None \
+            else prices.get(r["service_name"], 0)
+    earnings = sum(booking_price(r) for r in todays if r["status"] == "done")
     hours = []
     for r in todays:
         try:
@@ -943,59 +1149,71 @@ def list_reviews(salon_id: str):
 def add_review(salon_id: str, body: dict):
     """Only a customer whose booking is done can review, once per booking."""
     init_db()
-    salon = salon_to_dict(get_salon_or_404(salon_id))
+    get_salon_or_404(salon_id)
     booking_id = body.get("booking_id")
     if booking_id is None:
         raise HTTPException(400, "booking_id is required to post a review")
+    if not isinstance(booking_id, int) or isinstance(booking_id, bool):
+        raise HTTPException(400, "booking_id must be a number")
     stars = body.get("stars")
     if not isinstance(stars, int) or isinstance(stars, bool) or stars < 1 or stars > 5:
         raise HTTPException(400, "stars must be 1 to 5")
-    text = str(body.get("text") or "").strip()
+    text = clean_str(body.get("text"), "text", MAX_REVIEW_TEXT)
     phone = normalize_phone(body.get("phone"))
     conn = connect()
-    booking = conn.execute("SELECT * FROM bookings WHERE id=?",
-                           (booking_id,)).fetchone()
-    if booking is None or booking["salon_id"] != salon_id:
+    try:
+        # Transaction: parallel duplicate review / rating race na ho.
+        conn.execute("BEGIN IMMEDIATE")
+        booking = conn.execute("SELECT * FROM bookings WHERE id=?",
+                               (booking_id,)).fetchone()
+        if booking is None or booking["salon_id"] != salon_id:
+            raise HTTPException(404, "booking not found at this salon")
+        if phone is None or normalize_phone(booking["customer_phone"]) != phone:
+            raise HTTPException(403, "phone does not match this booking")
+        if booking["status"] != "done":
+            raise HTTPException(409, "review is allowed only after the booking is done")
+        if conn.execute("SELECT 1 FROM reviews WHERE booking_id=?",
+                        (booking_id,)).fetchone():
+            raise HTTPException(409, "this booking already has a review")
+        cur = conn.execute(
+            "INSERT INTO reviews (salon_id, stars, text, name, created_date, booking_id)"
+            " VALUES (?,?,?,?,?,?)",
+            (salon_id, stars, text, booking["customer_name"],
+             today_local().isoformat(), booking_id),
+        )
+        # Fold the new review into the salon's average rating (fresh row,
+        # transaction ke andar — purana rating overwrite nahi hoga).
+        salon = conn.execute("SELECT rating, review_count FROM salons "
+                             "WHERE id=?", (salon_id,)).fetchone()
+        total = salon["rating"] * salon["review_count"] + stars
+        count = salon["review_count"] + 1
+        conn.execute("UPDATE salons SET rating=?, review_count=? WHERE id=?",
+                     (round(total / count, 1), count, salon_id))
+        conn.commit()
+        review = conn.execute("SELECT * FROM reviews WHERE id=?",
+                              (cur.lastrowid,)).fetchone()
+        return dict(review)
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
-        raise HTTPException(404, "booking not found at this salon")
-    if phone is None or normalize_phone(booking["customer_phone"]) != phone:
-        conn.close()
-        raise HTTPException(403, "phone does not match this booking")
-    if booking["status"] != "done":
-        conn.close()
-        raise HTTPException(409, "review is allowed only after the booking is done")
-    if conn.execute("SELECT 1 FROM reviews WHERE booking_id=?",
-                    (booking_id,)).fetchone():
-        conn.close()
-        raise HTTPException(409, "this booking already has a review")
-    cur = conn.execute(
-        "INSERT INTO reviews (salon_id, stars, text, name, created_date, booking_id)"
-        " VALUES (?,?,?,?,?,?)",
-        (salon_id, stars, text, booking["customer_name"],
-         today_local().isoformat(), booking_id),
-    )
-    # Fold the new review into the salon's average rating.
-    total = salon["rating"] * salon["review_count"] + stars
-    count = salon["review_count"] + 1
-    conn.execute("UPDATE salons SET rating=?, review_count=? WHERE id=?",
-                 (round(total / count, 1), count, salon_id))
-    conn.commit()
-    review = conn.execute("SELECT * FROM reviews WHERE id=?", (cur.lastrowid,)).fetchone()
-    conn.close()
-    return dict(review)
 
 
 # --- auth -------------------------------------------------------------------
 @app.post("/api/auth/login")
 def login(body: dict, request: Request):
     init_db()
-    username = str(body.get("username") or "").strip()
-    password = body.get("password") or ""
+    username = clean_str(body.get("username"), "username", MAX_USERNAME + 20)
+    password = body.get("password")
+    if not isinstance(password, str) or len(password) > MAX_PASSWORD:
+        raise HTTPException(400, "password must be text")
     # Rate limit: 10 failed logins per IP+username in 10 minutes -> 429.
     key = (client_ip(request), username)
     now = time.time()
-    failures = [t for t in _login_failures.get(key, []) if now - t < 600]
-    _login_failures[key] = failures
+    with _rate_lock:
+        failures = [t for t in _login_failures.get(key, []) if now - t < 600]
+        _login_failures[key] = failures
     if len(failures) >= 10:
         raise HTTPException(429, "too many failed logins, try again later")
     conn = connect()
@@ -1003,8 +1221,9 @@ def login(body: dict, request: Request):
     conn.close()
     if row is None or not hmac.compare_digest(
             hash_password(password, row["salt"]), row["pw_hash"]):
-        failures.append(now)
-        _login_failures[key] = failures
+        with _rate_lock:
+            _login_failures.setdefault(key, []).append(now)
         raise HTTPException(401, "wrong username or password")
-    _login_failures.pop(key, None)
+    with _rate_lock:
+        _login_failures.pop(key, None)
     return {"token": make_token(row["salon_id"]), "salon_id": row["salon_id"]}
