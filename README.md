@@ -40,11 +40,13 @@ People open the app, see nearby salons with rating, phone number and Open/Closed
 - Live queue screen with your number, the number being served, people ahead, and estimated wait
 - Notification when your turn is 2 numbers away (browser notification on the website, local notification in the app); the queue auto-refreshes every few seconds
 - Star rating with a written review — only after your booking is marked done, one review per booking
-- Real GPS distance in the app when location permission is granted; sample distances otherwise
+- Real GPS distance in the app and website when location permission is granted; sample distances otherwise. Your live location stays on your device and is never stored on our server
+- **Direction view** (website + app): OpenStreetMap map with the salon pin, your live blue dot, live "X away · updates as you move" distance, a road route line with distance, time to reach and step-by-step directions, a big-map view, and a Get Directions button that opens Google Maps. Road routing uses the public OSRM demo server, which is not guaranteed for production — if it is unavailable, a straight line with a clear note is shown instead
+- Premium motion: animated hero glow, staggered cards, count-up queue numbers, queue progress bars and a token celebration, all respecting reduced-motion settings
 
 ### Salon owner
 
-- **Add your salon** self-registration (name, area, phone, services, barbers, timings, optional UPI ID)
+- **Add your salon** self-registration (name, area, phone, services, barbers, timings, optional UPI ID), including a consent-based "use my current location" capture so customers can navigate to the salon — only tap it while standing at the salon, because that location becomes public
 - Owner login where each salon owner sees only their own salon panel
 - Today's booking list with **Next / Skip / No-show** per barber
 - Edit services, prices, timings, open/closed and UPI ID from the panel
@@ -65,7 +67,7 @@ People open the app, see nearby salons with rating, phone number and Open/Closed
 | Mobile app (`app/`) | Flutter (Dart), Android | The main product |
 | Website (`website/`) | Static HTML, CSS and JavaScript | `index.html`, `styles.css`, `app.js`, `config.js` (API URL) — same features as the app, GitHub Pages workflow included |
 | Backend (`server/`) | FastAPI (Python) + SQLite | `main.py`; stores salons, bookings, the live queue, reviews and owner logins |
-| Tests | `server/smoke_test.py` — 37 API checks (register, booking, cancel, barber queue, reviews, report, rate limits) | Run it before deploying |
+| Tests | `server/smoke_test.py` — 47 API checks (register, booking, cancel, barber queue, reviews, report, rate limits, salon location, nearby sort, DB migration) | Run it before deploying |
 
 ## Project structure
 
