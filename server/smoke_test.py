@@ -12,11 +12,16 @@ parallel booking/register/next (token duplicate nahi), cancel ke baad
 next (cancelled token skip), barber-wise alag queue, report exact
 numbers + price snapshot, duplicate phone/username, galat lat/lng
 har type se, aur badi/galat input (5000-char naam, lamba phone, galat
-type, khaali/galat JSON, bada body) par 4xx — 500 kabhi nahi.
+type, khaali/galat JSON, bada body) par 4xx — 500 kabhi nahi,
+barber auto-assign (any/empty/missing -> sabse khaali barber,
+auto_assigned flag, bina-barber salon, parallel balance) aur salon
+photo upload (data URI jpeg/png/webp, exactly 200 KB accept, oversize/
+galat type/galat base64 reject, https URL, empty = photo hatao).
 Prints PASS/FAIL for each step and a final verdict.
 
 Run from the server/ folder:  python smoke_test.py
 """
+import base64
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -900,6 +905,207 @@ def main():
             statuses.append(s)
         check("login rate limit (10x 401, 11th 429)",
               statuses == [401] * 10 + [429], f"{statuses}")
+
+        # 24. Barber auto-assign: any/empty/missing -> sabse khaali barber.
+        _, rega, _ = call("POST", "/api/salons/register", {
+            "name": "Auto Assign Salon", "area": "Auto Road",
+            "phone": "9100000099", "password": "owner-pass-a",
+            "barbers": ["Pehla", "Doosra", "Teesra"],
+            "services": [{"name": "Haircut", "price": 150, "minutes": 20}]})
+        auto_id, auto_token = rega["salon"]["id"], rega["token"]
+        status, ba, _ = book(auto_id, "9100000001", "Pehla", name="Auto One")
+        check("explicit barber -> wahi barber, auto_assigned false",
+              status == 200 and ba.get("barber") == "Pehla"
+              and ba.get("auto_assigned") is False, f"{ba}")
+        # Pehla par 1 active hai -> "any" sabse khaali (tie me pehle) Doosra ko.
+        status, bb, _ = book(auto_id, "9100000002", "any", name="Auto Two")
+        check("barber any -> sabse khaali barber, auto_assigned true",
+              status == 200 and bb.get("barber") == "Doosra"
+              and bb.get("auto_assigned") is True, f"{bb}")
+        # ANY (bade akshar) -> Teesra; missing -> tie par Pehla;
+        # "  any  " (space) -> Doosra; "" -> Teesra. Counts: 2,2,2.
+        _, bc, _ = book(auto_id, "9100000003", "ANY", name="Auto Three")
+        _, bd, _ = call("POST", "/api/bookings", {
+            "salon_id": auto_id, "service": "Haircut",
+            "customer_name": "Auto Four", "customer_phone": "9100000004"})
+        _, be, _ = book(auto_id, "9100000005", "  any  ", name="Auto Five")
+        _, bf, _ = book(auto_id, "9100000006", "", name="Auto Six")
+        check("ANY/missing/space-any/empty -> auto-assign sahi order me",
+              [bc.get("barber"), bd.get("barber"),
+               be.get("barber"), bf.get("barber")]
+              == ["Teesra", "Pehla", "Doosra", "Teesra"]
+              and all(b.get("auto_assigned") is True
+                      for b in (bc, bd, be, bf)),
+              f"{[b.get('barber') for b in (bc, bd, be, bf)]}")
+        _, auto_salon, _ = call("GET", f"/api/salons/{auto_id}")
+        queues = {q["barber"]: q["waiting"]
+                  for q in auto_salon["barber_queues"]}
+        _, owner_bookings, _ = call(
+            "GET", f"/api/salons/{auto_id}/bookings", token=auto_token)
+        check("auto-assign ke baad barber_queues + owner list sahi",
+              queues == {"Pehla": 2, "Doosra": 2, "Teesra": 2}
+              and len(owner_bookings) == 6
+              and owner_bookings[0].get("auto_assigned") is False
+              and all(b.get("auto_assigned") is True
+                      for b in owner_bookings[1:]),
+              f"queues={queues}")
+        # Cancelled booking active count me nahi: Teesra ki ek cancel ->
+        # agli "any" booking phir Teesra ko hi jayegi.
+        call("POST", f"/api/bookings/{bf['id']}/cancel",
+             {"phone": "9100000006"})
+        status, bg, _ = book(auto_id, "9100000007", "any", name="Auto Seven")
+        check("cancel ke baad any -> wahi barber phir sabse khaali",
+              status == 200 and bg.get("barber") == "Teesra"
+              and bg.get("auto_assigned") is True, f"{bg}")
+        # Salon ke paas barber hi nahi: any/missing par bhi booking bane,
+        # barber khaali, auto_assigned false (purana behaviour).
+        _, regn, _ = call("POST", "/api/salons/register", {
+            "name": "No Barber Salon", "area": "Solo Road",
+            "phone": "9100000098", "password": "owner-pass-n",
+            "services": [{"name": "Haircut", "price": 150, "minutes": 20}]})
+        nobarber_id = regn["salon"]["id"]
+        st1, bn1, _ = book(nobarber_id, "9100000021", "any", name="No Barber 1")
+        st2, bn2, _ = call("POST", "/api/bookings", {
+            "salon_id": nobarber_id, "service": "Haircut",
+            "customer_name": "No Barber 2", "customer_phone": "9100000022"})
+        check("bina barber salon me any/missing -> booking, auto false",
+              st1 == 200 and st2 == 200
+              and bn1.get("barber") in (None, "")
+              and bn2.get("barber") in (None, "")
+              and bn1.get("auto_assigned") is False
+              and bn2.get("auto_assigned") is False,
+              f"{st1} {bn1} / {st2} {bn2}")
+        # Parallel "any" bookings bhi balance hon (transaction ke andar
+        # ginati): 4 booking, 2 barber -> 2-2.
+        _, regpar, _ = call("POST", "/api/salons/register", {
+            "name": "Auto Parallel Salon", "area": "Auto Road",
+            "phone": "9100000097", "password": "owner-pass-ap",
+            "barbers": ["Left", "Right"],
+            "services": [{"name": "Haircut", "price": 150, "minutes": 20}]})
+        autopar_id = regpar["salon"]["id"]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            par_results = list(pool.map(
+                lambda i: book(autopar_id, f"910000001{i}", "any",
+                               name=f"Auto Par {i}"),
+                range(1, 5)))
+        par_barbers = sorted(b.get("barber") for _, b, _ in par_results)
+        check("4 parallel any booking -> 2-2 balance, sab auto_assigned",
+              all(s == 200 for s, _, _ in par_results)
+              and par_barbers == ["Left", "Left", "Right", "Right"]
+              and all(b.get("auto_assigned") is True
+                      for _, b, _ in par_results),
+              f"{par_barbers}")
+
+        # Serving booking bhi active count me hai: A ke paas 1 serving +
+        # 1 waiting (=2), B ke paas 1 waiting -> "any" B ko jaye. Serving
+        # ginna bhool jayein toh tie par galti se A chuna jata.
+        _, regs, _ = call("POST", "/api/salons/register", {
+            "name": "Serving Count Salon", "area": "Auto Road",
+            "phone": "9100000096", "password": "owner-pass-s",
+            "barbers": ["Aaa", "Bbb"],
+            "services": [{"name": "Haircut", "price": 150, "minutes": 20}]})
+        serving_id, serving_token = regs["salon"]["id"], regs["token"]
+        book(serving_id, "9100000031", "Aaa", name="Serving One")
+        book(serving_id, "9100000032", "Aaa", name="Serving Two")
+        book(serving_id, "9100000033", "Bbb", name="Serving Three")
+        call("POST", f"/api/salons/{serving_id}/next",
+             {"barber": "Aaa"}, token=serving_token)
+        status, bs, _ = book(serving_id, "9100000034", "any",
+                             name="Serving Four")
+        check("serving+waiting dono gin ke any -> Bbb (Aaa busy hai)",
+              status == 200 and bs.get("barber") == "Bbb"
+              and bs.get("auto_assigned") is True, f"{bs}")
+
+        # 25. Salon photo upload: data URI accept, limit + type validation.
+        png_1x1 = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
+                   "CAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5C"
+                   "YII=")
+        status, edited, _ = call("PUT", f"/api/salons/{auto_id}",
+                                 {"photo_url": png_1x1}, token=auto_token)
+        _, fetched, _ = call("GET", f"/api/salons/{auto_id}")
+        check("photo data URI (png) PUT accept + GET me wapas",
+              status == 200 and edited.get("photo_url") == png_1x1
+              and fetched.get("photo_url") == png_1x1, f"status={status}")
+        jpeg_small = "data:image/jpeg;base64," + base64.b64encode(
+            b"\xff\xd8\xff\xe0" + b"jpeg-data").decode()
+        webp_small = "data:image/webp;base64," + base64.b64encode(
+            b"RIFF\x10\x00\x00\x00WEBP" + b"webp-data").decode()
+        st_j, ed_j, _ = call("PUT", f"/api/salons/{auto_id}",
+                             {"photo_url": jpeg_small}, token=auto_token)
+        st_w, ed_w, _ = call("PUT", f"/api/salons/{auto_id}",
+                             {"photo_url": webp_small}, token=auto_token)
+        # Bade akshar wala DATA URI bhi chale, save canonical chhote me ho.
+        st_u, ed_u, _ = call(
+            "PUT", f"/api/salons/{auto_id}",
+            {"photo_url": "DATA:IMAGE/PNG;BASE64,"
+                          + png_1x1.split(",", 1)[1]}, token=auto_token)
+        check("photo data URI jpeg + webp + uppercase DATA accept",
+              st_j == 200 and ed_j.get("photo_url") == jpeg_small
+              and st_w == 200 and ed_w.get("photo_url") == webp_small
+              and st_u == 200 and ed_u.get("photo_url") == png_1x1,
+              f"jpeg={st_j} webp={st_w} upper={st_u}")
+        # Exactly 200 KB decoded accept (base64 ~273 KB, body limit se
+        # upar hai — PUT route ki badi limit yahi test karti hai).
+        exact_photo = "data:image/jpeg;base64," + base64.b64encode(
+            b"\xff\xd8\xff" + b"x" * (200 * 1024 - 3)).decode()
+        status, edited, _ = call("PUT", f"/api/salons/{auto_id}",
+                                 {"photo_url": exact_photo}, token=auto_token)
+        _, fetched, _ = call("GET", f"/api/salons/{auto_id}")
+        check("photo exactly 200 KB accept + GET me poori wapas",
+              status == 200 and edited.get("photo_url") == exact_photo
+              and fetched.get("photo_url") == exact_photo,
+              f"status={status}")
+        oversize_photo = "data:image/jpeg;base64," + base64.b64encode(
+            b"x" * (200 * 1024 + 1)).decode()
+        status, _, _ = call("PUT", f"/api/salons/{auto_id}",
+                            {"photo_url": oversize_photo}, token=auto_token)
+        _, fetched, _ = call("GET", f"/api/salons/{auto_id}")
+        check("photo 200 KB se badi -> 400, purani photo bachi",
+              status == 400 and fetched.get("photo_url") == exact_photo,
+              f"status={status}")
+        bad_statuses = []
+        for bad_photo in (
+                "data:image/gif;base64,R0lGODlhAQABAAAAADs=",
+                "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==",
+                "data:image/png;base64,!!!not-base64!!!",
+                "data:image/png;base64,abc",        # galat padding
+                "data:image/png,iVBORw0KGgo=",      # ;base64 gayab
+                "javascript:alert(1)"):
+            st, _, _ = call("PUT", f"/api/salons/{auto_id}",
+                            {"photo_url": bad_photo}, token=auto_token)
+            bad_statuses.append(st)
+        check("photo galat type/base64/scheme -> 400",
+              bad_statuses == [400] * 6, f"{bad_statuses}")
+        status, edited, _ = call(
+            "PUT", f"/api/salons/{auto_id}",
+            {"photo_url": "https://example.com/salon.jpg"}, token=auto_token)
+        _, fetched, _ = call("GET", f"/api/salons/{auto_id}")
+        check("photo https URL pehle jaisa accept + GET me wapas",
+              status == 200
+              and fetched.get("photo_url") == "https://example.com/salon.jpg",
+              f"status={status}")
+        status, edited, _ = call("PUT", f"/api/salons/{auto_id}",
+                                 {"photo_url": ""}, token=auto_token)
+        _, fetched, _ = call("GET", f"/api/salons/{auto_id}")
+        st_space, ed_space, _ = call("PUT", f"/api/salons/{auto_id}",
+                                     {"photo_url": "   "}, token=auto_token)
+        st_null, ed_null, _ = call("PUT", f"/api/salons/{auto_id}",
+                                   {"photo_url": None}, token=auto_token)
+        check("photo_url empty/space/null -> photo hatao (null)",
+              status == 200 and edited.get("photo_url") is None
+              and fetched.get("photo_url") is None
+              and st_space == 200 and ed_space.get("photo_url") is None
+              and st_null == 200 and ed_null.get("photo_url") is None,
+              f"status={status} space={st_space} null={st_null}")
+        bad_statuses = []
+        for bad_photo in ("https://example.com/" + "a" * 5000,
+                          "data:image/png;base64," + "A" * 400000,
+                          ["data:image/png;base64,abc"], 12345):
+            st, _, _ = call("PUT", f"/api/salons/{auto_id}",
+                            {"photo_url": bad_photo}, token=auto_token)
+            bad_statuses.append(st)
+        check("photo bahut lambi string / galat type -> 400",
+              bad_statuses == [400] * 4, f"{bad_statuses}")
     finally:
         proc.terminate()
         try:

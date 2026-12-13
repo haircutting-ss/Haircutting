@@ -52,6 +52,13 @@ def today_local():
 
 # Input size limits — badi/galat input par 4xx, kabhi 500 nahi.
 MAX_BODY_BYTES = 256 * 1024
+# Salon photo data URI: decoded photo max 200 KB. Base64 me woh ~273 KB
+# banta hai, isliye sirf PUT /api/salons/{id} (photo upload wala route)
+# ke liye body limit badi hai — baaki sab par 256 KB hi rahega. Isse
+# oversize photo bhi validation tak pahunchegi aur saaf 400 milega,
+# sirf bahut hi badi body par 413.
+MAX_PHOTO_BYTES = 200 * 1024
+MAX_PHOTO_BODY_BYTES = 2 * 1024 * 1024
 MAX_NAME = 100          # salon / customer / barber naam
 MAX_AREA = 200
 MAX_SERVICE_NAME = 80
@@ -73,9 +80,14 @@ app = FastAPI(title="Haircutting API")
 @app.middleware("http")
 async def limit_body_size(request, call_next):
     # Bahut bada JSON body server ko phansa sakta hai — pehle hi 413.
+    # Sirf salon PUT (photo data URI) ko badi limit milti hai, upar dekho.
+    limit = MAX_BODY_BYTES
+    if request.method == "PUT" \
+            and re.fullmatch(r"/api/salons/[^/]+", request.url.path):
+        limit = MAX_PHOTO_BODY_BYTES
     length = request.headers.get("content-length")
     try:
-        too_big = length is not None and int(length) > MAX_BODY_BYTES
+        too_big = length is not None and int(length) > limit
     except ValueError:
         too_big = False
     if too_big:
@@ -294,6 +306,55 @@ def validate_barbers(raw):
     return barbers
 
 
+def validate_photo_url(value):
+    """Salon photo: http(s) URL (purana behaviour) ya image data URI
+    (data:image/jpeg|png|webp;base64,... — owner photo upload).
+    Empty/whitespace/null -> None (photo hatao). Galat type, galat
+    base64, ya decoded photo 200 KB se badi -> 400 saaf message."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise HTTPException(400, "photo_url must be text")
+    value = value.strip()
+    if not value:
+        return None
+    if value.lower().startswith("data:"):
+        match = re.fullmatch(
+            r"data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})",
+            value, re.IGNORECASE)
+        if not match:
+            raise HTTPException(
+                400, "photo_url data URI must be data:image/jpeg, "
+                     "data:image/png or data:image/webp with base64 data")
+        image_type, encoded = match.group(1).lower(), match.group(2)
+        # Decode karne se pehle length se hi oversize rok do (badi string
+        # par memory/time barbaad nahi hoga).
+        if len(encoded) > ((MAX_PHOTO_BYTES + 2) // 3) * 4:
+            raise HTTPException(
+                400, f"photo is too large (max {MAX_PHOTO_BYTES // 1024} KB)")
+        try:
+            decoded = base64.b64decode(encoded, validate=True)
+        except ValueError:  # binascii.Error bhi ValueError hi hai
+            raise HTTPException(400, "photo_url base64 data is invalid")
+        if not decoded:
+            raise HTTPException(400, "photo_url base64 data is invalid")
+        if len(decoded) > MAX_PHOTO_BYTES:
+            raise HTTPException(
+                400, f"photo is too large (max {MAX_PHOTO_BYTES // 1024} KB)")
+        # Canonical roop me save karo (mime chhota, baaki jaisa bheja).
+        return f"data:image/{image_type};base64,{encoded}"
+    if len(value) > MAX_PHOTO_URL:
+        raise HTTPException(
+            400, f"photo_url is too long (max {MAX_PHOTO_URL} characters)")
+    scheme = re.match(r"^([A-Za-z][A-Za-z0-9+.-]*):", value)
+    if scheme and scheme.group(1).lower() not in ("http", "https"):
+        raise HTTPException(
+            400, "photo_url must be an http(s) URL or an image data URI")
+    if any(ch.isspace() for ch in value):
+        raise HTTPException(400, "photo_url must not contain spaces")
+    return value
+
+
 def slugify(name):
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
     return slug or "salon"
@@ -428,7 +489,8 @@ def _init_db_once():
             id INTEGER PRIMARY KEY AUTOINCREMENT, salon_id TEXT,
             token_number INTEGER, service_name TEXT, barber TEXT,
             customer_name TEXT, customer_phone TEXT, time_slot TEXT,
-            status TEXT, created_date TEXT, created_at TEXT, price NUMERIC
+            status TEXT, created_date TEXT, created_at TEXT, price NUMERIC,
+            auto_assigned INTEGER DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS reviews (
             id INTEGER PRIMARY KEY AUTOINCREMENT, salon_id TEXT,
@@ -443,7 +505,8 @@ def _init_db_once():
     # agar owner baad me price badal de). Purani rows me NULL -> report
     # current price use karega.
     _ensure_columns(conn, "bookings", {"created_at": "TEXT", "created_date": "TEXT",
-                                       "price": "NUMERIC"})
+                                       "price": "NUMERIC",
+                                       "auto_assigned": "INTEGER DEFAULT 0"})
     _ensure_columns(conn, "reviews", {"booking_id": "INTEGER"})
     # Duplicate token / duplicate review DB level par bhi ruke. Purani DB
     # me pehle se duplicates hon toh index nahi banega — app phir bhi
@@ -551,6 +614,9 @@ def booking_to_dict(row):
     d = dict(row)
     d["token"] = d["token_number"]
     d["service"] = d["service_name"]
+    # Barber backend ne khud chuna tha ya customer ne? Purani rows me
+    # column NULL/0 hai -> False.
+    d["auto_assigned"] = bool(d.get("auto_assigned"))
     return d
 
 
@@ -759,9 +825,12 @@ def update_salon(salon_id: str, body: dict, authorization: str = Header(None)):
         if not isinstance(body["is_open"], bool) and body["is_open"] not in (0, 1):
             raise HTTPException(400, "is_open must be true or false")
         salon["is_open"] = bool(body["is_open"])
-    for field, max_len in (("upi_id", MAX_UPI), ("photo_url", MAX_PHOTO_URL)):
-        if field in body:
-            salon[field] = clean_str(body[field], field, max_len) or None
+    if "upi_id" in body:
+        salon["upi_id"] = clean_str(body["upi_id"], "upi_id", MAX_UPI) or None
+    if "photo_url" in body:
+        # http(s) URL ya image data URI (photo upload, max 200 KB decoded);
+        # empty string/null = photo hatao.
+        salon["photo_url"] = validate_photo_url(body["photo_url"])
     latitude, longitude, sent = body_coordinates(body)
     if "latitude" in sent:
         salon["latitude"] = latitude
@@ -835,9 +904,31 @@ def create_booking(body: dict, request: Request):
                         if s["name"] == service_name), None)
         if salon["services"] and service is None:
             raise HTTPException(400, "no such service at this salon")
-        if barber and barber not in salon["barbers"]:
-            raise HTTPException(400, "no such barber at this salon")
         today = today_local().isoformat()
+        # Barber auto-assign: barber empty/missing/"any" (case-insensitive,
+        # aas-paas ke space clean_str ne hata diye) ho toh aaj ke active
+        # (waiting+serving) bookings gin ke sabse khaali barber chuno;
+        # tie par salon.barbers order me pehla (min pehla hi deta hai).
+        # Ye ginati isi BEGIN IMMEDIATE transaction ke andar hai, isliye
+        # parallel "any" bookings bhi ek hi barber par nahi girengi.
+        auto_assigned = False
+        if not barber or barber.lower() == "any":
+            if salon["barbers"]:
+                rows = conn.execute(
+                    "SELECT barber, COUNT(*) AS n FROM bookings "
+                    "WHERE salon_id=? AND created_date=? "
+                    "AND status IN ('waiting','serving') GROUP BY barber",
+                    (salon_id, today)).fetchall()
+                counts = {r["barber"]: r["n"] for r in rows}
+                barber = min(salon["barbers"],
+                             key=lambda name: counts.get(name, 0))
+                auto_assigned = True
+            else:
+                # Salon ke paas barber hi nahi — purana behaviour: bina
+                # barber booking ban jaye, auto_assigned False.
+                barber = ""
+        elif barber not in salon["barbers"]:
+            raise HTTPException(400, "no such barber at this salon")
         # One active (waiting/serving) booking per phone per salon.
         active = conn.execute(
             "SELECT customer_phone FROM bookings WHERE salon_id=? AND created_date=? "
@@ -849,11 +940,12 @@ def create_booking(body: dict, request: Request):
         cur = conn.execute(
             "INSERT INTO bookings (salon_id, token_number, service_name, barber,"
             " customer_name, customer_phone, time_slot, status, created_date,"
-            " created_at, price) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            " created_at, price, auto_assigned) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (salon_id, token, service_name, barber or None, customer_name,
              phone, time_slot or None, "waiting", today,
              now.isoformat(timespec="seconds"),
-             service["price"] if service else None),
+             service["price"] if service else None,
+             1 if auto_assigned else 0),
         )
         conn.execute("UPDATE salons SET last_token=? WHERE id=?", (token, salon_id))
         conn.commit()

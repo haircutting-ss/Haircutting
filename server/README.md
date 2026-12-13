@@ -79,14 +79,32 @@ old behaviour (stored `distance_km` order). `lat` must be -90..90 and
 Booking statuses: `waiting → serving → done`, or `skipped` / `no_show`
 / `cancelled`.
 
+**Barber auto-assign:** `POST /api/bookings` me `barber` empty, missing
+ya `"any"` (case-insensitive) ho toh backend aaj ke active
+(waiting+serving) bookings gin ke sabse khaali barber khud chunta hai
+(tie par `barbers` order me pehla) aur response booking me assigned
+`barber` ke saath `"auto_assigned": true` aata hai. Explicit barber
+bheja toh wahi lagta hai aur `auto_assigned: false`. Salon ke paas
+barber hi na hon toh booking bina barber banti hai (`auto_assigned:
+false`).
+
+**Salon photo upload:** `PUT /api/salons/{id}` ka `photo_url` normal
+http(s) URL ke alawa image data URI bhi leta hai —
+`data:image/jpeg;base64,...` / `image/png` / `image/webp`, decoded
+photo **max 200 KB** (website/app photo ko pehle resize/compress karke
+bhejein). Galat type, galat base64 ya 200 KB se badi photo → 400.
+`photo_url: ""` (ya `null`) bhejne se photo hat jati hai. Photo
+`salons.photo_url` column me hi save hoti hai aur GET salon me wapas
+aati hai.
+
 | Method | Endpoint | Auth | What it does |
 |---|---|---|---|
 | GET | `/api/health` | — | `{"status": "ok"}` |
 | GET | `/api/salons` | — | All salons (stored `distance_km` order). With `?lat=&lng=`: real haversine `distance_km`, nearest first, no-coordinate salons last; galat/adhoora lat/lng → 400. Customer location is used only for the calculation — not stored, redacted from logs (see Privacy above) |
 | GET | `/api/salons/{id}` | — | One salon with services, barbers, `barber_queues` |
 | POST | `/api/salons/register` | — | New salon + owner. Body: `name, area, phone, password, opening_time?, closing_time?, services?:[{name,price,minutes}], barbers?:[names], upi_id?, latitude?, longitude?` (`lat`/`lng` also accepted; latitude -90..90, longitude -180..180, dono saath bhejo, number hi bhejo — string/null/galat value → 400). The owner sets the salon's public location here, by consent. Returns 201 `{salon, token}`; salon id is a unique slug of the name (same naam phir se → `slug-2`, `slug-3`...). Optional `username` bhejo toh wahi salon id/owner login banta hai; pehle se liya hua username → 409. Same phone se dusra salon register ho sakta hai (ek owner, do salon) |
-| PUT | `/api/salons/{id}` | Owner | Edit any of `name, area, phone, barbers, services, opening_time, closing_time, upi_id, photo_url, is_open, latitude, longitude` (same coordinate validation — bheja hai toh sahi number hona chahiye, `null`/string → 400) — only fields sent are updated |
-| POST | `/api/bookings` | — | Book a token. Body: `salon_id, customer_name, customer_phone, service, barber, time_slot?` (`service_name` also accepted). Phone must be a valid 10-digit Indian number (+91 optional, stored normalized). One active booking per phone+salon (duplicate → 409), max 5 attempts/hour per phone (→ 429), closed salon → 400 |
+| PUT | `/api/salons/{id}` | Owner | Edit any of `name, area, phone, barbers, services, opening_time, closing_time, upi_id, photo_url, is_open, latitude, longitude` (same coordinate validation — bheja hai toh sahi number hona chahiye, `null`/string → 400) — only fields sent are updated. `photo_url` http(s) URL ya image data URI (jpeg/png/webp, decoded max 200 KB; `""`/`null` = photo hatao) — see Photo upload above |
+| POST | `/api/bookings` | — | Book a token. Body: `salon_id, customer_name, customer_phone, service, barber, time_slot?` (`service_name` also accepted). `barber` empty/missing/`"any"` → sabse khaali barber auto-assign, response me `auto_assigned: true/false` (see above). Phone must be a valid 10-digit Indian number (+91 optional, stored normalized). One active booking per phone+salon (duplicate → 409), max 5 attempts/hour per phone (→ 429), closed salon → 400 |
 | GET | `/api/bookings/{id}` | — | One booking |
 | POST | `/api/bookings/{id}/cancel` | — | Body: `phone`. Cancels only if the phone matches (wrong phone → 403, already done → 409) |
 | GET | `/api/salons/{id}/bookings` | Owner | Today's bookings for that salon |
@@ -101,7 +119,9 @@ Booking statuses: `waiting → serving → done`, or `skipped` / `no_show`
 CORS is open (`allow_origins=["*"]`) for now so the website/app can call
 the API from any origin.
 
-Input limits: request body max 256 KB (→ 413); naam/area/phone/service
+Input limits: request body max 256 KB (→ 413; sirf salon PUT ko photo
+data URI ke liye 2 MB tak ki chhoot hai, photo khud decoded 200 KB max);
+naam/area/phone/service
 par length limits aur type checks hain — galat/badi input par hamesha
 4xx, 500 nahi. Parallel booking/register/next SQLite transaction
 (`BEGIN IMMEDIATE` + WAL + busy_timeout) se safe hain: token duplicate
@@ -122,8 +142,10 @@ nearby haversine sort, customer location absent from the access log),
 old-DB migration (a DB without the lat/lng columns is started and
 its data verified intact), parallel booking/register/next, cancel ke
 baad next, barber-wise alag queue, report exact numbers, duplicate
-phone/username, aur badi/galat input par 4xx — then prints PASS/FAIL
-per check (78 checks).
+phone/username, badi/galat input par 4xx, barber auto-assign
+(any/empty/missing, parallel balance) aur photo upload (data URI,
+200 KB limit, galat type/base64) — then prints PASS/FAIL
+per check (94 checks).
 
 ## Deploy on Render (free)
 
