@@ -43,6 +43,7 @@ People open the app, see nearby salons with rating, phone number and Open/Closed
 - Real GPS distance in the app and website when location permission is granted; sample distances otherwise. Your live location stays on your device and is never stored on our server
 - **Direction view** (website + app): OpenStreetMap map with the salon pin, your live blue dot, live "X away · updates as you move" distance, a road route line with distance, time to reach and step-by-step directions, a big-map view, and a Get Directions button that opens Google Maps. Road routing uses the public OSRM demo server, which is not guaranteed for production — if it is unavailable, a straight line with a clear note is shown instead
 - Premium motion: animated hero glow, staggered cards, count-up queue numbers, queue progress bars and a token celebration, all respecting reduced-motion settings
+- **Installable PWA**: add the website to your phone home screen like an app; the app shell works offline, but booking and queue data always come fresh from the network — a cached queue number is never shown
 
 ### Salon owner
 
@@ -67,7 +68,7 @@ People open the app, see nearby salons with rating, phone number and Open/Closed
 | Mobile app (`app/`) | Flutter (Dart), Android | The main product |
 | Website (`website/`) | Static HTML, CSS and JavaScript | `index.html`, `styles.css`, `app.js`, `config.js` (API URL) — same features as the app, GitHub Pages workflow included |
 | Backend (`server/`) | FastAPI (Python) + SQLite | `main.py`; stores salons, bookings, the live queue, reviews and owner logins |
-| Tests | `server/smoke_test.py` — 47 API checks (register, booking, cancel, barber queue, reviews, report, rate limits, salon location, nearby sort, DB migration) | Run it before deploying |
+| Tests | `server/smoke_test.py` — 78 API checks (register, booking, cancel, barber queue, reviews, report, rate limits, salon location, nearby sort, DB migration, 20 parallel bookings with unique tokens, input validation) | Run it before deploying |
 
 ## Project structure
 
@@ -115,7 +116,7 @@ This version has a real backend, but it is still a first version:
 - The backend is deploy-ready (Render `render.yaml` / Oracle steps in `server/README.md`) but not hosted yet, so the queue is only shared across phones once it is deployed and `website/config.js` points at it
 - WhatsApp is a deep-link with a ready message — automatic WhatsApp API messages need a paid provider
 - There is no push notification service yet — browser/local notification only
-- No Android APK release yet: no APK could be built in the development environment because no Android SDK is installed there; the app is verified by `flutter analyze` and `flutter test` only. Run `flutter build apk --debug` on a machine with the Android SDK to make the APK
+- No Android APK release yet: no APK could be built in the development environment because no Android SDK is installed there, so `flutter analyze`/`flutter test` still need to run on a laptop with Flutter before release. Run `flutter build apk --debug` there to make the APK
 - No payment gateway — pay at the salon, or the optional ₹20 UPI advance link the salon confirms manually
 
 ## Roadmap
