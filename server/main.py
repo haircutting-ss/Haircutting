@@ -443,6 +443,33 @@ def connect():
     return conn
 
 
+# Anchor connection: ek connection hamesha khula rakho. WAL me aakhri
+# connection band hote hi SQLite checkpoint karke -wal/-shm file hata
+# deta hai, aur agla connection unhe phir banata/recover karta hai.
+# Har request apna connection khol-band karti hai, isliye bina anchor
+# ke parallel requests me ye churn baar-baar hota tha (load test:
+# 50 parallel salon-list 1.2-1.8s, anchor ke saath 0.4-0.6s).
+# Ye connection kabhi query ke liye use nahi hota, sirf khula rehta hai.
+_anchor_conn = None
+_anchor_for = None
+
+
+def _open_anchor():
+    global _anchor_conn, _anchor_for
+    if _anchor_for == DB_PATH and _anchor_conn is not None:
+        return
+    if _anchor_conn is not None:
+        try:
+            _anchor_conn.close()
+        except sqlite3.Error:
+            pass
+    _anchor_conn = sqlite3.connect(DB_PATH, timeout=30,
+                                   check_same_thread=False)
+    # Pehli read se -wal/-shm ban jayein aur bane rahein.
+    _anchor_conn.execute("SELECT COUNT(*) FROM salons").fetchone()
+    _anchor_for = DB_PATH
+
+
 def _ensure_columns(conn, table, columns):
     """Safe migration: add missing columns to an old DB, keep all data."""
     existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
@@ -466,6 +493,7 @@ def init_db():
         if _initialized_for == DB_PATH:
             return
         _init_db_once()
+        _open_anchor()
         _initialized_for = DB_PATH
 
 
@@ -515,7 +543,12 @@ def _init_db_once():
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_booking_token "
             "ON bookings(salon_id, created_date, token_number)",
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_review_booking "
-            "ON reviews(booking_id) WHERE booking_id IS NOT NULL"):
+            "ON reviews(booking_id) WHERE booking_id IS NOT NULL",
+            # Queue/duplicate/report queries ke liye (load test ke baad).
+            "CREATE INDEX IF NOT EXISTS idx_bookings_queue "
+            "ON bookings(salon_id, created_date, status, token_number)",
+            "CREATE INDEX IF NOT EXISTS idx_reviews_salon "
+            "ON reviews(salon_id)"):
         try:
             conn.execute(index_sql)
         except sqlite3.IntegrityError:
@@ -553,16 +586,10 @@ def _init_db_once():
     conn.close()
 
 
-def barber_queues(salon_id, barbers, conn):
-    """Barber-wise queue hisaab for today:
-    [{barber, now_serving, waiting, next_token}] — tokens are salon-wise,
-    now_serving/next_token are token numbers (or None)."""
-    rows = conn.execute(
-        "SELECT barber, token_number, status FROM bookings "
-        "WHERE salon_id=? AND created_date=? AND status IN ('waiting','serving') "
-        "ORDER BY token_number",
-        (salon_id, today_local().isoformat()),
-    ).fetchall()
+def _queues_from_rows(barbers, rows):
+    """Queue hisaab pehle se laayi hui booking rows se (rows token order
+    me hon). Salon list me sab salon ki rows ek hi query se aati hain,
+    isliye hisaab alag rakha hai."""
     names = list(barbers)
     for r in rows:  # a barber removed from the list still shows while busy
         if r["barber"] and r["barber"] not in names:
@@ -581,13 +608,30 @@ def barber_queues(salon_id, barbers, conn):
     return queues
 
 
-def salon_to_dict(row, conn=None):
+def barber_queues(salon_id, barbers, conn):
+    """Barber-wise queue hisaab for today:
+    [{barber, now_serving, waiting, next_token}] — tokens are salon-wise,
+    now_serving/next_token are token numbers (or None)."""
+    rows = conn.execute(
+        "SELECT barber, token_number, status FROM bookings "
+        "WHERE salon_id=? AND created_date=? AND status IN ('waiting','serving') "
+        "ORDER BY token_number",
+        (salon_id, today_local().isoformat()),
+    ).fetchall()
+    return _queues_from_rows(barbers, rows)
+
+
+def salon_to_dict(row, conn=None, queue_rows=None):
     d = dict(row)
     d.setdefault("latitude", None)   # very old rows / pre-migration safety
     d.setdefault("longitude", None)
     d["is_open"] = bool(d["is_open"])
     d["services"] = json.loads(d["services"] or "[]")
     d["barbers"] = json.loads(d["barbers"] or "[]")
+    if queue_rows is not None:
+        # Caller ne sab salon ki queue rows ek query se la di hain.
+        d["barber_queues"] = _queues_from_rows(d["barbers"], queue_rows)
+        return d
     own_conn = conn is None
     if own_conn:
         conn = connect()
@@ -665,11 +709,23 @@ def require_owner(salon_id, authorization):
 
 # --- app --------------------------------------------------------------------
 @app.on_event("startup")
-def startup():
+async def startup():
     _install_location_log_redaction()
     if JWT_SECRET_IS_DEFAULT:
         print("WARNING: HAIRCUTTING_JWT_SECRET is not set — using the dev "
               "default secret. Set a long random secret in production.")
+    # Sync endpoints threadpool me chalte hain (default 40 thread).
+    # SQLite ek hi writer leta hai aur chhoti VM par 40 thread sirf
+    # busy-wait/GIL contention badhate hain — load test me 8 thread par
+    # 200 parallel booking aur 50 parallel salon-list dono tez hue.
+    # Badi machine ho toh HAIRCUTTING_THREADPOOL badha sakte ho.
+    try:
+        import anyio
+        limiter = anyio.to_thread.current_default_thread_limiter()
+        limiter.total_tokens = max(
+            1, int(os.environ.get("HAIRCUTTING_THREADPOOL", "8")))
+    except Exception:
+        pass  # limiter na lage toh bhi server chale (default 40)
     init_db()
 
 
@@ -699,8 +755,20 @@ def list_salons(lat: str = None, lng: str = None,
         user_lng = parse_coordinate(raw_lng, "lng", -180, 180, from_query=True)
     conn = connect()
     rows = conn.execute("SELECT * FROM salons ORDER BY distance_km").fetchall()
-    salons = [salon_to_dict(r, conn) for r in rows]
+    # Sab salon ki aaj ki active queue rows EK query me (pehle har salon
+    # ke liye alag query chalti thi — salon badhne par list slow hoti).
+    queue_rows = conn.execute(
+        "SELECT salon_id, barber, token_number, status FROM bookings "
+        "WHERE created_date=? AND status IN ('waiting','serving') "
+        "ORDER BY token_number",
+        (today_local().isoformat(),),
+    ).fetchall()
     conn.close()
+    by_salon = {}
+    for r in queue_rows:
+        by_salon.setdefault(r["salon_id"], []).append(r)
+    salons = [salon_to_dict(r, queue_rows=by_salon.get(r["id"], []))
+              for r in rows]
     if user_lat is None:
         return salons
     located, unlocated = [], []
@@ -897,12 +965,16 @@ def create_booking(body: dict, request: Request):
                            (salon_id,)).fetchone()
         if row is None:
             raise HTTPException(404, "salon not found")
-        salon = salon_to_dict(row, conn)
-        if not salon["is_open"]:
+        # Write lock ke andar salon_to_dict mat chalao — woh barber_queues
+        # ki alag query chalata hai aur baaki writers utni der rukte hain
+        # (200 parallel booking load test). Sirf chahiye wale field lo.
+        if not row["is_open"]:
             raise HTTPException(400, "salon is closed right now")
-        service = next((s for s in salon["services"]
+        services = json.loads(row["services"] or "[]")
+        barbers = json.loads(row["barbers"] or "[]")
+        service = next((s for s in services
                         if s["name"] == service_name), None)
-        if salon["services"] and service is None:
+        if services and service is None:
             raise HTTPException(400, "no such service at this salon")
         today = today_local().isoformat()
         # Barber auto-assign: barber empty/missing/"any" (case-insensitive,
@@ -913,21 +985,21 @@ def create_booking(body: dict, request: Request):
         # parallel "any" bookings bhi ek hi barber par nahi girengi.
         auto_assigned = False
         if not barber or barber.lower() == "any":
-            if salon["barbers"]:
+            if barbers:
                 rows = conn.execute(
                     "SELECT barber, COUNT(*) AS n FROM bookings "
                     "WHERE salon_id=? AND created_date=? "
                     "AND status IN ('waiting','serving') GROUP BY barber",
                     (salon_id, today)).fetchall()
                 counts = {r["barber"]: r["n"] for r in rows}
-                barber = min(salon["barbers"],
+                barber = min(barbers,
                              key=lambda name: counts.get(name, 0))
                 auto_assigned = True
             else:
                 # Salon ke paas barber hi nahi — purana behaviour: bina
                 # barber booking ban jaye, auto_assigned False.
                 barber = ""
-        elif barber not in salon["barbers"]:
+        elif barber not in barbers:
             raise HTTPException(400, "no such barber at this salon")
         # One active (waiting/serving) booking per phone per salon.
         active = conn.execute(
@@ -935,7 +1007,7 @@ def create_booking(body: dict, request: Request):
             "AND status IN ('waiting','serving')", (salon_id, today)).fetchall()
         if any(normalize_phone(r["customer_phone"]) == phone for r in active):
             raise HTTPException(409, "this phone already has an active booking at this salon")
-        token = salon["last_token"] + 1
+        token = row["last_token"] + 1
         now = now_local()
         cur = conn.execute(
             "INSERT INTO bookings (salon_id, token_number, service_name, barber,"
@@ -949,9 +1021,18 @@ def create_booking(body: dict, request: Request):
         )
         conn.execute("UPDATE salons SET last_token=? WHERE id=?", (token, salon_id))
         conn.commit()
-        booking = conn.execute("SELECT * FROM bookings WHERE id=?",
-                               (cur.lastrowid,)).fetchone()
-        return booking_to_dict(booking)
+        # Commit ke baad row phir SELECT karne ki zaroorat nahi — saare
+        # field yahin pata hain (ek query bachi, parallel load me kaam ki).
+        return booking_to_dict({
+            "id": cur.lastrowid, "salon_id": salon_id,
+            "token_number": token, "service_name": service_name,
+            "barber": barber or None, "customer_name": customer_name,
+            "customer_phone": phone, "time_slot": time_slot or None,
+            "status": "waiting", "created_date": today,
+            "created_at": now.isoformat(timespec="seconds"),
+            "price": service["price"] if service else None,
+            "auto_assigned": 1 if auto_assigned else 0,
+        })
     except BaseException:
         conn.rollback()
         raise
@@ -1024,115 +1105,129 @@ def _advance(salon_id, new_status, barber=None):
     forward by one (finishing/promoting real bookings when they exist).
     Tokens stay salon-wise either way.
     """
+    # Exception aaye toh bhi transaction rollback + connection band,
+    # warna BEGIN IMMEDIATE ka write lock leak hokar baaki sab
+    # writers ko busy_timeout tak roke rakhta hai.
     conn = connect()
-    # Ek hi transaction: do parallel "next" ek hi customer ko do baar
-    # done/serving nahi kar sakte.
-    conn.execute("BEGIN IMMEDIATE")
-    row = conn.execute("SELECT * FROM salons WHERE id=?", (salon_id,)).fetchone()
-    if row is None:
-        conn.rollback()
-        conn.close()
-        raise HTTPException(404, "salon not found")
-    salon = salon_to_dict(row, conn)
-    if barber and barber not in salon["barbers"]:
-        conn.rollback()
-        conn.close()
-        raise HTTPException(400, "no such barber at this salon")
-    today = today_local().isoformat()
-    previous = salon["current_number"]
+    try:
+        # Ek hi transaction: do parallel "next" ek hi customer ko do baar
+        # done/serving nahi kar sakte.
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT * FROM salons WHERE id=?", (salon_id,)).fetchone()
+        if row is None:
+            conn.rollback()
+            conn.close()
+            raise HTTPException(404, "salon not found")
+        # Booking ki tarah yahan bhi write lock ke andar salon_to_dict
+        # (extra queue query) nahi — sirf barbers/current/last chahiye.
+        barbers = json.loads(row["barbers"] or "[]")
+        if barber and barber not in barbers:
+            conn.rollback()
+            conn.close()
+            raise HTTPException(400, "no such barber at this salon")
+        today = today_local().isoformat()
+        previous = row["current_number"]
+        # Salon-wise branch me `row` booking row se overwrite ho jata hai,
+        # isliye last_token pehle alag rakh lo.
+        last_token = row["last_token"]
 
-    def pick(status, only_barber):
-        sql = ("SELECT * FROM bookings WHERE salon_id=? AND created_date=? "
-               "AND status=?")
-        args = [salon_id, today, status]
-        if only_barber:
-            sql += " AND barber=?"
-            args.append(only_barber)
-        return conn.execute(sql + " ORDER BY token_number LIMIT 1", args).fetchone()
+        def pick(status, only_barber):
+            sql = ("SELECT * FROM bookings WHERE salon_id=? AND created_date=? "
+                   "AND status=?")
+            args = [salon_id, today, status]
+            if only_barber:
+                sql += " AND barber=?"
+                args.append(only_barber)
+            return conn.execute(sql + " ORDER BY token_number LIMIT 1", args).fetchone()
 
-    serving = pick("serving", barber)
-    finished = None
-    promoted = None
-    if barber or serving or previous == 0:
-        # Booking-driven flow (barber-wise, or a fresh salon whose queue
-        # has not started / is already serving someone).
-        if serving:
-            finished = serving
-        elif new_status in ("skipped", "no_show"):
-            finished = pick("waiting", barber)  # head of queue is absent
-        if finished:
-            conn.execute("UPDATE bookings SET status=? WHERE id=?",
-                         (new_status, finished["id"]))
-        promoted = pick("waiting", barber)
-        if promoted:
-            conn.execute("UPDATE bookings SET status='serving' WHERE id=?",
-                         (promoted["id"],))
-            current = promoted["token_number"]
-        elif finished:
-            current = finished["token_number"]
-        else:
-            current = previous
-        conn.execute("UPDATE salons SET current_number=? WHERE id=?",
-                     (current, salon_id))
-        now_serving = promoted["token_number"] if promoted else None
-    else:
-        # Purana salon-wise behaviour (sample salons carry queue numbers
-        # without booking rows): mark the current token, move up by one,
-        # and start serving whoever holds the new current token.
-        # Cancelled/done/skipped/no-show token par now-serving kabhi
-        # nahi rukega — use skip karke aage badho.
-        row = conn.execute(
-            "SELECT * FROM bookings WHERE salon_id=? AND token_number=? "
-            "AND created_date=? AND status IN ('waiting','serving')",
-            (salon_id, previous, today)).fetchone()
-        if row:
-            finished = row
-            conn.execute("UPDATE bookings SET status=? WHERE id=?",
-                         (new_status, row["id"]))
-        current = previous + 1
-        while current <= salon["last_token"]:
-            dead = conn.execute(
-                "SELECT 1 FROM bookings WHERE salon_id=? AND token_number=? "
-                "AND created_date=? AND status IN "
-                "('cancelled','done','skipped','no_show')",
-                (salon_id, current, today)).fetchone()
-            if not dead:
-                break
-            current += 1
-        if current > salon["last_token"]:
-            # Queue khatam — koi token serve nahi ho raha.
-            current = max(previous, salon["last_token"])
-            now_serving = None
-        else:
-            nxt = conn.execute(
-                "SELECT * FROM bookings WHERE salon_id=? AND token_number=? "
-                "AND created_date=? AND status='waiting'",
-                (salon_id, current, today)).fetchone()
-            if nxt:
-                promoted = nxt
+        serving = pick("serving", barber)
+        finished = None
+        promoted = None
+        if barber or serving or previous == 0:
+            # Booking-driven flow (barber-wise, or a fresh salon whose queue
+            # has not started / is already serving someone).
+            if serving:
+                finished = serving
+            elif new_status in ("skipped", "no_show"):
+                finished = pick("waiting", barber)  # head of queue is absent
+            if finished:
+                conn.execute("UPDATE bookings SET status=? WHERE id=?",
+                             (new_status, finished["id"]))
+            promoted = pick("waiting", barber)
+            if promoted:
                 conn.execute("UPDATE bookings SET status='serving' WHERE id=?",
-                             (nxt["id"],))
-            now_serving = current
-        conn.execute("UPDATE salons SET current_number=? WHERE id=?",
-                     (current, salon_id))
-    conn.commit()
-    result = {
-        "salon_id": salon_id,
-        "barber": barber,
-        "previous_number": previous,
-        "current_number": current,
-        "now_serving": now_serving,
-        "finished_token": finished["token_number"] if finished else None,
-        "finished": booking_to_dict(conn.execute(
-            "SELECT * FROM bookings WHERE id=?", (finished["id"],)).fetchone())
-            if finished else None,
-        "serving": booking_to_dict(conn.execute(
-            "SELECT * FROM bookings WHERE id=?", (promoted["id"],)).fetchone())
-            if promoted else None,
-        "barber_queues": barber_queues(salon_id, salon["barbers"], conn),
-    }
-    conn.close()
-    return result
+                             (promoted["id"],))
+                current = promoted["token_number"]
+            elif finished:
+                current = finished["token_number"]
+            else:
+                current = previous
+            conn.execute("UPDATE salons SET current_number=? WHERE id=?",
+                         (current, salon_id))
+            now_serving = promoted["token_number"] if promoted else None
+        else:
+            # Purana salon-wise behaviour (sample salons carry queue numbers
+            # without booking rows): mark the current token, move up by one,
+            # and start serving whoever holds the new current token.
+            # Cancelled/done/skipped/no-show token par now-serving kabhi
+            # nahi rukega — use skip karke aage badho.
+            row = conn.execute(
+                "SELECT * FROM bookings WHERE salon_id=? AND token_number=? "
+                "AND created_date=? AND status IN ('waiting','serving')",
+                (salon_id, previous, today)).fetchone()
+            if row:
+                finished = row
+                conn.execute("UPDATE bookings SET status=? WHERE id=?",
+                             (new_status, row["id"]))
+            current = previous + 1
+            while current <= last_token:
+                dead = conn.execute(
+                    "SELECT 1 FROM bookings WHERE salon_id=? AND token_number=? "
+                    "AND created_date=? AND status IN "
+                    "('cancelled','done','skipped','no_show')",
+                    (salon_id, current, today)).fetchone()
+                if not dead:
+                    break
+                current += 1
+            if current > last_token:
+                # Queue khatam — koi token serve nahi ho raha.
+                current = max(previous, last_token)
+                now_serving = None
+            else:
+                nxt = conn.execute(
+                    "SELECT * FROM bookings WHERE salon_id=? AND token_number=? "
+                    "AND created_date=? AND status='waiting'",
+                    (salon_id, current, today)).fetchone()
+                if nxt:
+                    promoted = nxt
+                    conn.execute("UPDATE bookings SET status='serving' WHERE id=?",
+                                 (nxt["id"],))
+                now_serving = current
+            conn.execute("UPDATE salons SET current_number=? WHERE id=?",
+                         (current, salon_id))
+        conn.commit()
+        result = {
+            "salon_id": salon_id,
+            "barber": barber,
+            "previous_number": previous,
+            "current_number": current,
+            "now_serving": now_serving,
+            "finished_token": finished["token_number"] if finished else None,
+            "finished": booking_to_dict(conn.execute(
+                "SELECT * FROM bookings WHERE id=?", (finished["id"],)).fetchone())
+                if finished else None,
+            "serving": booking_to_dict(conn.execute(
+                "SELECT * FROM bookings WHERE id=?", (promoted["id"],)).fetchone())
+                if promoted else None,
+            "barber_queues": barber_queues(salon_id, barbers, conn),
+        }
+        conn.close()
+        return result
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def _advance_endpoint(salon_id, new_status, body, authorization):

@@ -41,6 +41,7 @@ columns existed get their sample coordinates backfilled).
 | `HAIRCUTTING_JWT_SECRET` | dev default + startup warning | Signs owner tokens. **Set a long random secret in production. Never commit a real secret.** The old name `JWT_SECRET` is also accepted. |
 | `HAIRCUTTING_OWNER_PASSWORD` | demo seed (local try-out only) | Password given to the seeded sample-salon owners on first run. Set it before the first production start; changing it later does not update an existing DB. |
 | `HAIRCUTTING_DB` | `server/haircutting.db` | SQLite file path. |
+| `HAIRCUTTING_THREADPOOL` | `8` | Sync-endpoint worker threads. SQLite has one writer, so on a small VM fewer threads beat the FastAPI default of 40 (load test: 200 parallel bookings + 50 parallel salon-list both faster at 8). Raise it on a bigger machine. |
 
 ## Owner accounts
 
