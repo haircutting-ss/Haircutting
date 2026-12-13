@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Haircutting — Salon Poster (A4)</title>
+<style>
+  @page { size: A4 portrait; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #e9e0cd; }
+  body { font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #17140f; }
+  .poster {
+    width: 210mm; height: 297mm; margin: 0 auto; position: relative; overflow: hidden;
+    padding: 11mm 14mm 10mm;
+    background:
+      radial-gradient(150mm 70mm at 88% -18mm, rgba(217,168,78,.34), transparent 62%),
+      radial-gradient(110mm 60mm at -20mm 62mm, rgba(176,122,63,.20), transparent 60%),
+      linear-gradient(168deg, #fffdf8 0%, #faf6ee 55%, #f3ecdd 100%);
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .poster::before { content:""; position:absolute; inset:5mm; border:1.6px solid rgba(176,122,63,.55); border-radius:6mm; pointer-events:none; }
+  .poster::after { content:""; position:absolute; inset:6.6mm; border:.7px solid rgba(176,122,63,.30); border-radius:5mm; pointer-events:none; }
+  .brand { display:flex; align-items:center; justify-content:center; gap:4mm; position:relative; z-index:1; }
+  .brand-mark { width:13mm; height:13mm; border-radius:4mm; display:flex; align-items:center; justify-content:center;
+    color:#f0d9a8; background:linear-gradient(145deg,#262019,#17140f); box-shadow: inset 0 0 0 1px rgba(217,168,78,.5); }
+  .brand-name { font-family:"Fraunces", Georgia, "Times New Roman", serif; font-size:11mm; font-weight:700; letter-spacing:.01em; }
+  .kicker { text-align:center; margin-top:3.2mm; font-size:4.1mm; font-weight:800; letter-spacing:.34em; text-transform:uppercase; color:#8f5f2c; position:relative; z-index:1; }
+  h1 { font-family:"Fraunces", Georgia, "Times New Roman", serif; text-align:center; font-size:15mm; line-height:1.13; font-weight:700; margin-top:4mm; position:relative; z-index:1; }
+  h1 .gold { color:#9c6830; }
+  .sub { text-align:center; font-size:5.4mm; line-height:1.45; color:#6f6455; margin:3.5mm auto 0; max-width:150mm; position:relative; z-index:1; }
+  .qr-wrap { margin:5.5mm auto 0; width:88mm; text-align:center; position:relative; z-index:1;
+    background:#fffdf8; border:1.4px solid rgba(176,122,63,.55); border-radius:7mm; padding:5mm 5mm 4mm;
+    box-shadow:0 6mm 14mm rgba(23,20,15,.14); }
+  .qr-wrap img { width:66mm; height:66mm; display:block; margin:0 auto; image-rendering:pixelated; }
+  .qr-label { margin-top:3mm; font-size:5.2mm; white-space:nowrap; font-weight:800; }
+  .qr-url { margin-top:1.2mm; font-size:3.95mm; white-space:nowrap; font-weight:700; color:#8f5f2c; letter-spacing:.01em; word-break:break-all; }
+  .steps { display:flex; gap:4.5mm; margin-top:6mm; position:relative; z-index:1; }
+  .step { flex:1; background:rgba(255,253,248,.92); border:1px solid #e8ddc9; border-top:1.6mm solid #d9a84e; border-radius:5mm; padding:4.5mm 4.5mm 4.5mm; text-align:center; box-shadow:0 3mm 8mm rgba(23,20,15,.08); }
+  .step .num { width:10mm; height:10mm; margin:0 auto 3mm; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-family:"Fraunces", Georgia, serif; font-size:5.6mm; font-weight:700; color:#f0d9a8; background:linear-gradient(145deg,#262019,#17140f); }
+  .step h2 { font-size:5.5mm; line-height:1.28; font-weight:800; }
+  .step p { margin-top:2mm; font-size:4.35mm; line-height:1.42; color:#6f6455; }
+  .arrow { align-self:center; font-size:7mm; font-weight:800; color:#b07a3f; flex:0 0 auto; }
+  .footer { margin-top:6mm; text-align:center; position:relative; z-index:1;
+    background:linear-gradient(145deg,#262019,#17140f); color:#f0d9a8; border-radius:5mm; padding:4.5mm 6mm; }
+  .footer .big { font-family:"Fraunces", Georgia, serif; font-size:6.2mm; font-weight:700; color:#faf6ee; }
+  .footer .small { margin-top:1.6mm; font-size:4.3mm; line-height:1.45; color:#f0d9a8; }
+  @media print { html, body { background:#fff; } .poster { margin:0; } }
+</style>
+</head>
+<body>
+  <main class="poster">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle>
+          <line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.48" x2="20" y2="20"></line>
+          <line x1="8.12" y1="8.12" x2="12" y2="12"></line>
+        </svg>
+      </span>
+      <span class="brand-name">Haircutting</span>
+    </div>
+    <p class="kicker">Live Salon Queue &middot; लाइव नंबर</p>
+    <h1>Line me mat khade ho,<br><span class="gold">number ghar se lo!</span></h1>
+    <p class="sub">Ghar baithe apna token lo, live number dekho — aur jab tumhari baari aaye, seedha salon pahunch jao.</p>
+
+    <div class="qr-wrap">
+      <img src="data:image/png;base64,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WAEAECsAgFgBABArAABiBQAQKwAAYgUAECsAAGIFAECsAABiBQBArAAAYgUA4DivtVa6Sbda0s25j3nVWkU9720yvgvO1Xe/vztzjhr3tjMZtUc73KwAAEcTKwCAWAEAECsAgFgBABArAABiBQAQKwAAYgUAECsAAGIFAECsAABiBQBArAAAYgUAQKwAAIgVAECsAACIFQDgTq+11lUP3Gq56nn7mPboA2u1M+fb9ihqnTOejdu+G/bX9+pP3KwAAEcTKwCAWAEAECsAgFgBABArAABiBQAQKwAAYgUAECsAAGIFAECsAABiBQBArAAAYgUAQKwAAIgVAECsAACIFQDgTq+1VsjArZa3f9vHvGrOO+Py3aLOlXfw/P2NYo+++x2M4mYFABArAABiBQAQKwAAYgUAQKwAAGIFAECsAABiBQBArAAAiBUAQKwAAIgVAECsAACIFQAAsQIAiBUAALECAIgVAIDjvNZa6Sbdann7t33MdHPesfO8UXOOEnU2bjtXt61VxvPsG8tp++tmBQA4mlgBAMQKAIBYAQDECgCAWAEAECsAgFgBABArAIBYAQAQKwAAYgUAECsAAGIFABArAABiBQBArAAAYgUAQKwAAHd6rbWswg+1Wq563j5munXemXPUuHz3HmU8zxm/OZ73u/8X3KwAAEcTKwCAWAEAECsAgFgBABArAABiBQAQKwAAYgUAECsAAGIFAECsAABiBQBArAAAYgUAQKwAAIgVAECsAACIFQDgTq+1VsjArZaQcfuY6TZpZ612njfjHkXNOeOZ9A5+97m67R30bT9/3B1uVgCAo4kVAECsAACIFQBArAAAiBUAALECAIgVAACxAgCIFQAAsQIAIFYAALECACBWAACxAgAgVgAAxAoAIFYAAMQKAHCn11orZOBWy9u/7WOa8wfmHMX+mvPfmHPGcTO+R7d9rzLKeDbcrAAAYgUAQKwAAGIFAECsAACIFQBArAAAiBUAQKwAAIgVAACxAgCIFQAAsQIAiBUAALECACBWAACxAgAgVgAAsQIAcJzntgdutbz92z5munF3fhu1zredK++R/f2m9zfqe5Xx287PuVkBAMQKAIBYAQDECgCAWAEAECsAgFgBABArAIBYAQAQKwAAYgUAECsAAGIFABArAABiBQBArAAAYgUAQKwAAGIFAOA4jyX4uVaLOf9QH9OcPzBulNvWKmpc35zz55zxbGR8XjcrAMDRxAoAIFYAAMQKACBWAADECgCAWAEAxAoAgFgBAMQKAIBYAQAQKwCAWAEAECsAgFgBABArAABiBQAQKwAAYgUAuNNrrWUV+HWtlrd/28c05y/e39tkPBu3vQtRz3vbuDvcrAAARxMrAIBYAQAQKwCAWAEAECsAAGIFABArAABiBQAQKwAAYgUAQKwAAGIFAECsAABiBQBArAAAiBUAQKwAAIgVAOBOT9TArRarf7g+Zshvo85VxjlnPBsZ98h30vtrrWK5WQEAxAoAgFgBAMQKAIBYAQAQKwCAWAEAECsAgFgBABArAABiBQAQKwAAYgUAECsAAGIFAECsAABiBQBArAAAYgUA4DivtVbIwK2Wt3/bx7Rzh6/zzrjwTaK+V1HvYMbv823fq4x75GYFABArAABiBQAQKwAAYgUAQKwAAGIFAECsAABiBQBArAAAiBUAQKwAAIgVAECsAACIFQAAsQIAiBUAALECAIgVAIDjPLc9cKsl3Zz7mE7qF9vZX+f5/LWKGjfqXGU8k96F8+fsZgUAOJpYAQDECgCAWAEAxAoAgFgBABArAIBYAQAQKwCAWAEAECsAAGIFABArAABiBQAQKwAAYgUAQKwAAGIFAECsAAB3eiwBp+ljvv3bVkvIuNbqM+NGrVVGUeuccY9u+25k5GYFABArAABiBQAQKwAAYgUAQKwAAGIFAECsAABiBQBArAAAiBUAQKwAAIgVAECsAACIFQAAsQIAiBUAALECAIgVAIDjPJYAYrVa3v5tH/OqOe+MG/W8O3bWKmqdM+7vbXOO+m7scLMCAIgVAACxAgCIFQAAsQIAIFYAALECACBWAACxAgAgVgAAxAoAIFYAAMQKACBWAADECgCAWAEAxAoAgFgBAMQKAMBxntseuI9p1w9f51ZLunHtr3H/xrmKehcyvr87vPvnc7MCAIgVAACxAgCIFQAAsQIAIFYAALECACBWAACxAgAgVgAAxAoAIFYAAMQKACBWAADECgCAWAEAxAoAgFgBAMQKAMBxXmutkIFbLVb/cH3Mq/b3tue97UxmdNt7FLVWUe9+xnGjuFkBAMQKAIBYAQDECgCAWAEAECsAgFgBABArAIBYAQAQKwAAYgUAECsAAGIFABArAABiBQBArAAAYgUAQKwAAGIFAOA4r7WWVQAAjuVmBQAQKwAAYgUAECsAAGIFAECsAABiBQBArAAAYgUAQKwAAIgVAECsAACIFQBArAAAiBUAALECAIgVAACxAgCIFQAAsQIAIFYAALECACBWAACxYgkAALECACBWAACxAgAgVgAAxAoAIFYAAMQKACBWAADECgCAWAEAxAoAgFgBAMQKAIBYAQAQKwBAav8Bl8f3TbpfDKQAAAAASUVORK5CYII=" alt="QR code — Haircutting website kholne ke liye scan karo">
+      <p class="qr-label">Phone camera se QR scan karo</p>
+      <p class="qr-url">haircutting-ss.github.io/Haircutting</p>
+    </div>
+
+    <section class="steps" aria-label="Teen aasan step">
+      <div class="step"><div class="num">1</div><h2>QR scan karo</h2><p>Upar wala QR scan karke website kholo, apna salon chuno.</p></div>
+      <div class="arrow" aria-hidden="true">&#8594;</div>
+      <div class="step"><div class="num">2</div><h2>Token lo</h2><p>Naam aur mobile number daalo, apna token number turant lo.</p></div>
+      <div class="arrow" aria-hidden="true">&#8594;</div>
+      <div class="step"><div class="num">3</div><h2>Turn par aao</h2><p>Apna number live dekho, baari aane par salon aa jao.</p></div>
+    </section>
+
+    <footer class="footer">
+      <p class="big">Intezaar ghar par, baal salon par!</p>
+      <p class="small">Paise salon par hi dene hain &middot; Koi app download nahi karna &middot; Hindi aur English dono me chalta hai</p>
+    </footer>
+  </main>
+</body>
+</html>
