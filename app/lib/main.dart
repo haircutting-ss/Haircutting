@@ -149,7 +149,36 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ],
           ),
-          body: IndexedStack(index: _tab, children: pages),
+          // Tab change: fade + gentle slide. Pages stay mounted (Stack,
+          // not AnimatedSwitcher) so scroll position and form text in
+          // the other tabs are not lost.
+          body: Stack(
+            children: [
+              for (var i = 0; i < pages.length; i++)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    ignoring: i != _tab,
+                    child: AnimatedOpacity(
+                      opacity: i == _tab ? 1 : 0,
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 280),
+                      curve: Curves.easeOut,
+                      child: AnimatedSlide(
+                        offset: i == _tab
+                            ? Offset.zero
+                            : const Offset(0.03, 0),
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                        child: pages[i],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tab,
             onDestinationSelected: (index) => setState(() => _tab = index),

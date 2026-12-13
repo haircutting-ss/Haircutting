@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'directions.dart';
 import 'models.dart';
 import 'store.dart';
 
@@ -231,34 +233,220 @@ String queueText(Salon salon, {bool hindi = false}) {
       : 'Now serving ${salon.currentNumber} · ${salon.waiting} waiting';
 }
 
-/// Opens Google Maps directions to the salon. Shows a message when the
-/// salon has no coordinates or Maps cannot be opened.
-Future<void> openDirections(BuildContext context, Salon salon) async {
-  final lat = salon.latitude;
-  final lng = salon.longitude;
-  if (lat == null || lng == null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('No location saved for this salon.')),
-    );
-    return;
-  }
-  final uri = Uri.parse(
-    'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng',
+/// Fade + gentle slide page transition (detail / directions pushes).
+Route<void> fadeSlideRoute(Widget page) {
+  return PageRouteBuilder<void>(
+    transitionDuration: const Duration(milliseconds: 320),
+    reverseTransitionDuration: const Duration(milliseconds: 240),
+    pageBuilder: (context, animation, secondaryAnimation) => page,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (MediaQuery.disableAnimationsOf(context)) return child;
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0.04, 0.015),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        ),
+      );
+    },
   );
-  try {
-    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!opened && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open Maps.')),
-      );
+}
+
+/// Card entrance: fade + rise, delayed a little by list index so cards
+/// arrive one after another. Instant when reduced motion is on.
+class StaggerIn extends StatelessWidget {
+  const StaggerIn({super.key, required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final delayMs = (index * 70).clamp(0, 420);
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: Duration(milliseconds: 420 + delayMs),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) {
+        // Hold at 0 for this card's share of the timeline, then rise.
+        final start = delayMs / (420 + delayMs);
+        final t = ((value - start) / (1 - start)).clamp(0.0, 1.0);
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, 16 * (1 - t)),
+            child: child,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+/// Number that counts up (and animates when the value changes, e.g. the
+/// now-serving token moving). Instant with reduced motion.
+class CountUpText extends StatelessWidget {
+  const CountUpText(this.value, {super.key, this.style});
+
+  final int value;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return Text('$value', style: style);
     }
-  } catch (_) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open Maps.')),
-      );
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: value.toDouble()),
+      duration: const Duration(milliseconds: 650),
+      curve: Curves.easeOutCubic,
+      builder: (context, animated, _) =>
+          Text('${animated.round()}', style: style),
+    );
+  }
+}
+
+/// Press feedback: the wrapped button scales down a touch while touched.
+/// Uses a Listener so the button underneath keeps its own tap handling.
+class PressScale extends StatefulWidget {
+  const PressScale({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<PressScale> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return Listener(
+      onPointerDown: (_) => setState(() => _down = true),
+      onPointerUp: (_) => setState(() => _down = false),
+      onPointerCancel: (_) => setState(() => _down = false),
+      child: AnimatedScale(
+        scale: (_down && !reduce) ? 0.97 : 1,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// One gentle shine sweep across the hero card when home first opens.
+/// Runs once (not a loop) and not at all with reduced motion.
+class HeroShine extends StatefulWidget {
+  const HeroShine({super.key});
+
+  @override
+  State<HeroShine> createState() => _HeroShineState();
+}
+
+class _HeroShineState extends State<HeroShine>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!MediaQuery.disableAnimationsOf(context) &&
+        _controller.status == AnimationStatus.dismissed) {
+      _controller.forward();
     }
   }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final t = _controller.value;
+            if (t == 0 || t == 1) return const SizedBox.shrink();
+            final x = -1.2 + 2.4 * t;
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment(x - 0.6, -1),
+                  end: Alignment(x + 0.6, 1),
+                  colors: [
+                    Colors.transparent,
+                    gold.withValues(alpha: 0.16),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Owner-only: capture this phone's current GPS once, after the owner
+/// taps the button. Returns (access, latitude, longitude); coordinates
+/// are null unless access is granted. Nothing is captured silently.
+Future<(LocationAccess, double?, double?)> captureOwnerLocation() async {
+  final access = await ensureLocationAccess();
+  if (access != LocationAccess.granted) return (access, null, null);
+  try {
+    final position = await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+      ),
+    );
+    return (access, position.latitude, position.longitude);
+  } catch (_) {
+    return (LocationAccess.unavailable, null, null);
+  }
+}
+
+String ownerLocationError(LocationAccess access, bool hindi) {
+  return switch (access) {
+    LocationAccess.serviceOff =>
+      hindi
+          ? 'फ़ोन की Location (GPS) बंद है। चालू करके फिर दबाओ।'
+          : 'Phone Location (GPS) is off. Turn it on and tap again.',
+    LocationAccess.deniedForever =>
+      hindi
+          ? 'Location की इजाज़त बंद है। Settings में Haircutting को Location दो।'
+          : 'Location is blocked. Allow Location for Haircutting in Settings.',
+    _ =>
+      hindi
+          ? 'Location नहीं मिली। इजाज़त देकर फिर कोशिश करो।'
+          : 'Location not captured. Allow permission and try again.',
+  };
 }
 
 class SalonListScreen extends StatefulWidget {
@@ -278,14 +466,40 @@ class SalonListScreen extends StatefulWidget {
 class _SalonListScreenState extends State<SalonListScreen> {
   String _query = '';
   bool _openOnly = false;
+  bool _locating = false;
 
-  @override
-  void initState() {
-    super.initState();
-    // Ask for location once so distances are real GPS distances when the
-    // user allows it. Denied permission just keeps the sample distances.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => widget.store.refreshLocation(),
+  /// "Meri location" tap: ask permission, then distances + sorting use
+  /// real GPS. Denied states get a clear message, sample distances stay.
+  Future<void> _useMyLocation() async {
+    setState(() => _locating = true);
+    final access = await widget.store.refreshLocation();
+    if (!mounted) return;
+    setState(() => _locating = false);
+    final hindi = widget.store.hindi;
+    final message = switch (access) {
+      LocationAccess.granted =>
+        hindi
+            ? 'GPS मिल गया — अब दूरी असली है और पास वाला सैलून सबसे ऊपर है।'
+            : 'GPS found — distances are real now, nearest salon first.',
+      LocationAccess.serviceOff =>
+        hindi
+            ? 'फ़ोन की Location (GPS) बंद है। चालू करके फिर दबाओ।'
+            : 'Phone Location (GPS) is off. Turn it on and tap again.',
+      LocationAccess.deniedForever =>
+        hindi
+            ? 'Location की इजाज़त बंद है। Settings में Haircutting को Location दो।'
+            : 'Location is blocked. Allow Location for Haircutting in Settings.',
+      LocationAccess.denied =>
+        hindi
+            ? 'Location की इजाज़त नहीं मिली, नमूना दूरी दिख रही है।'
+            : 'Location permission not given; sample distances shown.',
+      LocationAccess.unavailable =>
+        hindi
+            ? 'अभी location नहीं मिल पाई, फिर कोशिश करो।'
+            : 'Location not available right now; try again.',
+    };
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
     );
   }
 
@@ -338,6 +552,7 @@ class _SalonListScreenState extends State<SalonListScreen> {
                 ),
                 child: Stack(
                   children: [
+                    const HeroShine(),
                     Positioned(
                       right: -30,
                       top: -40,
@@ -478,6 +693,47 @@ class _SalonListScreenState extends State<SalonListScreen> {
               value: _openOnly,
               onChanged: (value) => setState(() => _openOnly = value),
             ),
+            Row(
+              children: [
+                PressScale(
+                  child: OutlinedButton.icon(
+                    onPressed: _locating ? null : _useMyLocation,
+                    icon: _locating
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(
+                            store.hasRealLocation
+                                ? Icons.my_location
+                                : Icons.location_searching,
+                            size: 18,
+                          ),
+                    label: Text(
+                      store.hindi ? 'मेरी location' : 'My location',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    store.hasRealLocation
+                        ? (store.hindi
+                              ? 'GPS दूरी चालू है · पास वाला सबसे ऊपर'
+                              : 'Real GPS distance on · nearest first')
+                        : (store.hindi
+                              ? 'दबाओ तो असली GPS दूरी से क्रम लगेगा'
+                              : 'Tap for real GPS distance sorting'),
+                    style: const TextStyle(
+                      color: Colors.black54,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
             if (salons.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 40),
@@ -487,8 +743,11 @@ class _SalonListScreenState extends State<SalonListScreen> {
                   ),
                 ),
               ),
-            for (final salon in salons)
-              Card(
+            for (final (index, salon) in salons.indexed)
+              StaggerIn(
+                index: index,
+                child: Card(
+                key: ValueKey(salon.id),
                 margin: const EdgeInsets.only(bottom: 16),
                 elevation: 0,
                 color: Colors.white,
@@ -500,8 +759,8 @@ class _SalonListScreenState extends State<SalonListScreen> {
                 child: InkWell(
                   onTap: () {
                     Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => SalonDetailScreen(
+                      fadeSlideRoute(
+                        SalonDetailScreen(
                           store: store,
                           salon: salon,
                           onBooked: widget.onBooked,
@@ -676,6 +935,7 @@ class _SalonListScreenState extends State<SalonListScreen> {
                       ),
                     ],
                   ),
+                ),
                 ),
               ),
           ],
@@ -853,11 +1113,6 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                     icon: const Icon(Icons.chat_outlined, size: 18),
                     label: const Text('WhatsApp'),
                   ),
-                  TextButton.icon(
-                    onPressed: () => openDirections(context, salon),
-                    icon: const Icon(Icons.directions_outlined, size: 18),
-                    label: Text(store.hindi ? 'रास्ता' : 'Directions'),
-                  ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -889,6 +1144,8 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                   ],
                 ),
               ),
+              const SizedBox(height: 14),
+              DirectionsCard(store: store, salon: salon),
               const SizedBox(height: 20),
               Text(
                 strings.chooseService,
@@ -995,7 +1252,8 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                 ),
               ],
               const SizedBox(height: 16),
-              FilledButton(
+              PressScale(
+                child: FilledButton(
                 onPressed: salon.isOpen && !_booking && _selected != null
                     ? _book
                     : null,
@@ -1016,6 +1274,7 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                   ),
+                ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -1180,16 +1439,18 @@ class _QueueStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const style = TextStyle(
+      color: Colors.white,
+      fontSize: 24,
+      fontWeight: FontWeight.w800,
+    );
+    final numeric = int.tryParse(value);
     return Column(
       children: [
-        Text(
-          value,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 24,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
+        if (numeric != null)
+          CountUpText(numeric, style: style)
+        else
+          Text(value, style: style),
         const SizedBox(height: 2),
         Text(label, style: const TextStyle(color: Colors.white70)),
       ],
@@ -1370,8 +1631,8 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  Text(
-                    '${booking.token}',
+                  CountUpText(
+                    booking.token,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 72,
@@ -1388,6 +1649,72 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
                     ),
+                  ),
+                  const SizedBox(height: 16),
+                  // Queue progress: now-serving moving toward my token.
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final token = booking.token;
+                      final current = store.myCurrentNumber;
+                      final fraction = store.isDone || store.isMyTurn
+                          ? 1.0
+                          : token <= 0
+                          ? 0.0
+                          : (current / token).clamp(0.0, 1.0);
+                      final reduce = MediaQuery.disableAnimationsOf(context);
+                      return Column(
+                        children: [
+                          Stack(
+                            children: [
+                              Container(
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                              AnimatedContainer(
+                                duration: reduce
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 700),
+                                curve: Curves.easeOutCubic,
+                                height: 8,
+                                width: constraints.maxWidth * fraction,
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [copper, gold],
+                                  ),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                '${strings.nowServing} ${current == 0 ? '—' : current}',
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              Text(
+                                store.hindi
+                                    ? 'आपका नंबर ${booking.token}'
+                                    : 'Your number ${booking.token}',
+                                style: const TextStyle(
+                                  color: gold,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),
@@ -1434,6 +1761,8 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 12),
+            DirectionsCard(store: store, salon: salon),
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: () => openWhatsApp(
@@ -1613,6 +1942,27 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
   String? _registerMessage;
   bool _busy = false;
   bool _registerBusy = false;
+  double? _regLatitude;
+  double? _regLongitude;
+  bool _capturingLocation = false;
+
+  Future<void> _captureRegisterLocation() async {
+    setState(() => _capturingLocation = true);
+    final (access, lat, lng) = await captureOwnerLocation();
+    if (!mounted) return;
+    setState(() {
+      _capturingLocation = false;
+      if (lat != null && lng != null) {
+        _regLatitude = lat;
+        _regLongitude = lng;
+        _registerMessage = widget.store.hindi
+            ? 'सैलून की location जुड़ गई। ग्राहकों को यही pin दिखेगा।'
+            : 'Salon location added. Customers will see this pin.';
+      } else {
+        _registerMessage = ownerLocationError(access, widget.store.hindi);
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -1639,6 +1989,8 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
       username: _regUsernameController.text,
       password: _regPasswordController.text,
       upiId: _regUpiController.text,
+      latitude: _regLatitude,
+      longitude: _regLongitude,
     );
     if (!mounted) return;
     setState(() {
@@ -1807,6 +2159,49 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
                     ? 'UPI ID (वैकल्पिक, ₹20 एडवांस के लिए)'
                     : 'UPI ID (optional, for ₹20 advance)',
               ),
+              OutlinedButton.icon(
+                onPressed:
+                    _capturingLocation ? null : _captureRegisterLocation,
+                icon: _capturingLocation
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.my_location, size: 18),
+                label: Text(
+                  _regLatitude == null
+                      ? (store.hindi
+                            ? 'सैलून पर खड़े होकर मेरी current location use करो'
+                            : 'Use my current location (stand at the salon)')
+                      : (store.hindi
+                            ? 'Location जुड़ी है · फिर से लो'
+                            : 'Location added · capture again'),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _regLatitude == null
+                    ? (store.hindi
+                          ? 'सिर्फ़ बटन दबाने पर location ली जाएगी और सैलून की public location बनेगी — ग्राहक इसी pin तक रास्ता देखेंगे। घर की location मत जोड़ो, सैलून पर खड़े होकर ही दबाओ।'
+                          : 'Location is taken only when you tap, and becomes the salon public location — customers navigate to this pin. Stand at the salon, not at home.')
+                    : '${_regLatitude!.toStringAsFixed(5)}, ${_regLongitude!.toStringAsFixed(5)}',
+                style: const TextStyle(color: Colors.black54, fontSize: 12),
+              ),
+              if (_regLatitude != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => setState(() {
+                      _regLatitude = null;
+                      _regLongitude = null;
+                    }),
+                    child: Text(
+                      store.hindi ? 'Location हटाओ' : 'Remove location',
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 6),
               if (_registerMessage != null) ...[
                 Text(
                   _registerMessage!,
@@ -1853,6 +2248,32 @@ class SalonPanelScreen extends StatefulWidget {
 class _SalonPanelScreenState extends State<SalonPanelScreen> {
   /// '' means all barbers / salon-level queue.
   String _barber = '';
+  bool _capturingLocation = false;
+  String? _locationMessage;
+
+  Future<void> _captureSalonLocation() async {
+    setState(() {
+      _capturingLocation = true;
+      _locationMessage = null;
+    });
+    final (access, lat, lng) = await captureOwnerLocation();
+    if (!mounted) return;
+    if (lat != null && lng != null) {
+      await widget.store.updateSalonLocation(widget.salon, lat, lng);
+      if (!mounted) return;
+      setState(() {
+        _capturingLocation = false;
+        _locationMessage = widget.store.hindi
+            ? 'सैलून की location update हो गई। ग्राहकों को नया pin दिखेगा।'
+            : 'Salon location updated. Customers will see the new pin.';
+      });
+    } else {
+      setState(() {
+        _capturingLocation = false;
+        _locationMessage = ownerLocationError(access, widget.store.hindi);
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -1966,6 +2387,80 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
               value: salon.isOpen,
               onChanged: (value) => store.setOpen(salon, value),
             ),
+            Card(
+              elevation: 0,
+              color: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: _cardBorder),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.place_outlined, color: copper),
+                        const SizedBox(width: 8),
+                        Text(
+                          store.hindi
+                              ? 'सैलून की map location'
+                              : 'Salon map location',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      salon.latitude == null
+                          ? (store.hindi
+                                ? 'अभी कोई pin नहीं है — ग्राहक रास्ता नहीं देख पाएँगे।'
+                                : 'No pin yet — customers cannot see directions.')
+                          : '${salon.latitude!.toStringAsFixed(5)}, ${salon.longitude!.toStringAsFixed(5)}',
+                      style: const TextStyle(color: Colors.black54),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      store.hindi
+                          ? 'सैलून पर खड़े होकर बटन दबाओ। यही location ग्राहकों को public दिखेगी; घर की location मत जोड़ो।'
+                          : 'Stand at the salon and tap. This location is public to customers; do not add your home.',
+                      style: const TextStyle(
+                        color: Colors.black54,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed:
+                          _capturingLocation ? null : _captureSalonLocation,
+                      icon: _capturingLocation
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.my_location, size: 18),
+                      label: Text(
+                        store.hindi
+                            ? 'मेरी current location use करो'
+                            : 'Use my current location',
+                      ),
+                    ),
+                    if (_locationMessage != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        _locationMessage!,
+                        style: const TextStyle(color: copper),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(20),
@@ -2018,7 +2513,8 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
               ),
             ],
             const SizedBox(height: 20),
-            FilledButton(
+            PressScale(
+              child: FilledButton(
               onPressed: salon.isOpen && !queueEmpty
                   ? () =>
                         store.queueActionOnline(salon, 'next', barber: _barber)
@@ -2033,6 +2529,7 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
               child: const Text(
                 'NEXT',
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+              ),
               ),
             ),
             const SizedBox(height: 10),

@@ -208,9 +208,10 @@ class Salon {
   List<String> barbers;
 
   /// Approximate sample coordinates (small-town area). Marked sample in
-  /// data.dart; used for GPS distance and the Directions link.
-  final double? latitude;
-  final double? longitude;
+  /// data.dart; used for GPS distance and the Directions link. Mutable so
+  /// the owner can set the real shop location from the panel.
+  double? latitude;
+  double? longitude;
 
   /// UPI ID for the optional advance. Empty means pay-at-salon only.
   String upiId;

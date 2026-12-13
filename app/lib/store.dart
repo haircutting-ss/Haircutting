@@ -58,6 +58,36 @@ class AppStrings {
       : 'Pay at the salon. No advance needed.';
 }
 
+/// Result of checking / asking for the device location permission.
+enum LocationAccess { granted, serviceOff, denied, deniedForever, unavailable }
+
+/// Checks the location service and permission. When [request] is true and
+/// permission has not been decided yet, the system dialog is shown; when
+/// false this only reports the current state (no dialog), so screens can
+/// show their own "show my location" button first. Never throws.
+Future<LocationAccess> ensureLocationAccess({bool request = true}) async {
+  try {
+    final serviceOn = await Geolocator.isLocationServiceEnabled();
+    if (!serviceOn) return LocationAccess.serviceOff;
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied && request) {
+      permission = await Geolocator.requestPermission();
+    }
+    switch (permission) {
+      case LocationPermission.always:
+      case LocationPermission.whileInUse:
+        return LocationAccess.granted;
+      case LocationPermission.deniedForever:
+        return LocationAccess.deniedForever;
+      case LocationPermission.denied:
+      case LocationPermission.unableToDetermine:
+        return LocationAccess.denied;
+    }
+  } catch (_) {
+    return LocationAccess.unavailable;
+  }
+}
+
 /// Where a booking is saved so it survives an app restart.
 abstract class BookingPersistence {
   Future<Booking?> loadBooking();
@@ -191,9 +221,21 @@ class HaircuttingStore extends ChangeNotifier {
   }
 
   /// The user's real GPS position, null until permission is granted.
+  /// Kept only in memory on this phone — never sent to our server.
   Position? userPosition;
 
+  /// Last known location permission state, for honest UI messages.
+  LocationAccess locationAccess = LocationAccess.unavailable;
+
   bool get hasRealLocation => userPosition != null;
+
+  /// Live GPS updates from the directions screens land here so the home
+  /// list distances and sorting stay real while the user walks.
+  void updateUserPosition(Position position) {
+    userPosition = position;
+    locationAccess = LocationAccess.granted;
+    notifyListeners();
+  }
 
   Salon salonById(String id) => salons.firstWhere((s) => s.id == id);
 
@@ -310,6 +352,10 @@ class HaircuttingStore extends ChangeNotifier {
             ..barberQueues = incoming.barberQueues
             ..services = incoming.services
             ..barbers = incoming.barbers;
+          if (incoming.latitude != null) local.latitude = incoming.latitude;
+          if (incoming.longitude != null) {
+            local.longitude = incoming.longitude;
+          }
         }
       }
       notifyListeners();
@@ -785,6 +831,8 @@ class HaircuttingStore extends ChangeNotifier {
     required String username,
     required String password,
     String upiId = '',
+    double? latitude,
+    double? longitude,
   }) async {
     if (name.trim().length < 2) return 'Please enter the salon name.';
     if (validateCustomerPhone(phone) != null) {
@@ -802,6 +850,9 @@ class HaircuttingStore extends ChangeNotifier {
           'username': username.trim(),
           'password': password,
           if (upiId.trim().isNotEmpty) 'upi_id': upiId.trim(),
+          // Only sent when the owner tapped "use my current location".
+          if (latitude != null) 'latitude': latitude,
+          if (longitude != null) 'longitude': longitude,
         });
         if (created != null &&
             !salons.any((s) => s.id == created.id)) {
@@ -830,6 +881,8 @@ class HaircuttingStore extends ChangeNotifier {
         isOpen: true,
         currentNumber: 0,
         lastToken: 0,
+        latitude: latitude,
+        longitude: longitude,
         upiId: upiId.trim(),
         services: const [
           SalonService(name: 'Haircut', price: 150, minutes: 20),
@@ -883,25 +936,50 @@ class HaircuttingStore extends ChangeNotifier {
 
   // --------------------------------------------------------------- location
 
-  /// Asks for location permission and, when granted, stores the user's real
-  /// position so distances are real GPS distances. Never throws and never
-  /// crashes when permission is denied or unavailable — the sample distances
-  /// are used instead.
-  Future<void> refreshLocation() async {
-    try {
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        return;
-      }
-      final position = await Geolocator.getCurrentPosition();
-      userPosition = position;
+  /// Asks for location permission (only when the user taps a location
+  /// button) and, when granted, stores the real position so distances and
+  /// sorting are real GPS values. Returns the access state so the UI can
+  /// explain denied / service-off instead of silently keeping samples.
+  Future<LocationAccess> refreshLocation() async {
+    final access = await ensureLocationAccess();
+    locationAccess = access;
+    if (access != LocationAccess.granted) {
       notifyListeners();
+      return access;
+    }
+    try {
+      userPosition = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
     } catch (_) {
-      // No location: keep the sample distances.
+      locationAccess = LocationAccess.unavailable;
+    }
+    notifyListeners();
+    return locationAccess;
+  }
+
+  /// Owner sets the salon's public map location (captured on the owner's
+  /// own tap, with a note that it becomes public). Saved locally at once;
+  /// sent to the backend when one is configured.
+  Future<void> updateSalonLocation(
+    Salon salon,
+    double latitude,
+    double longitude,
+  ) async {
+    salon.latitude = latitude;
+    salon.longitude = longitude;
+    notifyListeners();
+    if (api.isOnline) {
+      try {
+        await api.updateSalon(salon.id, {
+          'latitude': latitude,
+          'longitude': longitude,
+        });
+      } catch (_) {
+        // Local value stays; next server refresh may overwrite it.
+      }
     }
   }
 
