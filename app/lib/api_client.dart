@@ -127,15 +127,17 @@ class ApiClient {
     required String barber,
     required String customerName,
     required String customerPhone,
-    required String timeSlot,
+    String timeSlot = '',
   }) async {
+    // Token-based booking: no time slot is sent unless an old caller
+    // still passes one.
     final data = await _post('/api/bookings', {
       'salon_id': salonId,
       'service_name': serviceName,
       'barber': barber,
       'customer_name': customerName,
       'customer_phone': customerPhone,
-      'time_slot': timeSlot,
+      if (timeSlot.isNotEmpty) 'time_slot': timeSlot,
     });
     return Booking.fromJson(data as Map<String, dynamic>);
   }
@@ -143,6 +145,11 @@ class ApiClient {
   Future<Booking> fetchBooking(String id) async {
     final data = await _get('/api/bookings/$id');
     return Booking.fromJson(data as Map<String, dynamic>);
+  }
+
+  /// Cancels a booking. Phone proves it is the customer's own booking.
+  Future<void> cancelBooking(String id, String phone) async {
+    await _post('/api/bookings/$id/cancel', {'phone': phone});
   }
 
   /// Owner-only: today's bookings for one salon.
@@ -154,9 +161,32 @@ class ApiClient {
         .toList();
   }
 
-  /// Owner-only queue action: 'next', 'skip' or 'no-show'.
-  Future<void> queueAction(String salonId, String action) async {
-    await _post('/api/salons/$salonId/$action', {});
+  /// Owner-only queue action: 'next', 'skip' or 'no-show'. [barber] is
+  /// sent when the owner picked a barber in the panel.
+  Future<void> queueAction(
+    String salonId,
+    String action, {
+    String barber = '',
+  }) async {
+    await _post('/api/salons/$salonId/$action', {
+      if (barber.isNotEmpty) 'barber': barber,
+    });
+  }
+
+  /// Owner-only: today's report (totals, earnings estimate, busy hour).
+  Future<SalonReport> fetchReport(String salonId) async {
+    final data = await _get('/api/salons/$salonId/report');
+    return SalonReport.fromJson(data as Map<String, dynamic>);
+  }
+
+  /// Registers a new salon. Returns the created salon when the server
+  /// sends one back, otherwise null.
+  Future<Salon?> registerSalon(Map<String, dynamic> body) async {
+    final data = await _post('/api/salons/register', body);
+    if (data is Map<String, dynamic> && (data['id'] ?? '').toString().isNotEmpty) {
+      return Salon.fromJson(data);
+    }
+    return null;
   }
 
   Future<List<Review>> fetchReviews(String salonId) async {
@@ -167,13 +197,18 @@ class ApiClient {
         .toList();
   }
 
+  /// Review for a finished booking only: [bookingId] + [phone] prove it.
   Future<Review> postReview(
     String salonId, {
     required int stars,
     required String text,
     required String name,
+    String bookingId = '',
+    String phone = '',
   }) async {
     final data = await _post('/api/salons/$salonId/reviews', {
+      'booking_id': bookingId,
+      'phone': phone,
       'stars': stars,
       'text': text,
       'name': name,

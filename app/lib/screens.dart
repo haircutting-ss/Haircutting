@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'models.dart';
@@ -6,12 +7,170 @@ import 'store.dart';
 
 const ink = Color(0xFF1C2321);
 const copper = Color(0xFF9A6B3F);
+const gold = Color(0xFFC9A227);
 const cream = Color(0xFFFAF7F2);
+const _cardBorder = Color(0xFFE7DFD3);
+
+/// Royal cover gradients, picked per salon so cards differ without photos.
+const _coverGradients = <List<Color>>[
+  [Color(0xFF1C2321), Color(0xFF3A2E22)],
+  [Color(0xFF2B2118), Color(0xFF9A6B3F)],
+  [Color(0xFF1F2A2E), Color(0xFF47635F)],
+  [Color(0xFF33231F), Color(0xFF7A4A2B)],
+  [Color(0xFF23201C), Color(0xFF6B5B2E)],
+];
+
+List<Color> _gradientFor(Salon salon) =>
+    _coverGradients[salon.id.hashCode.abs() % _coverGradients.length];
+
+/// Premium salon cover: real photo when photo_url exists (with fallback),
+/// otherwise a charcoal/copper gradient with a big initial. No fake photos.
+class SalonCover extends StatelessWidget {
+  const SalonCover({super.key, required this.salon, this.height = 112});
+
+  final Salon salon;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final gradient = _gradientFor(salon);
+    final fallback = Stack(
+      fit: StackFit.expand,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: gradient,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+        ),
+        Positioned(
+          right: -14,
+          top: -26,
+          child: Container(
+            width: 110,
+            height: 110,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: gold.withValues(alpha: 0.16),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 16,
+          bottom: 6,
+          child: Text(
+            salon.name.isNotEmpty ? salon.name[0] : 'H',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.92),
+              fontSize: height * 0.52,
+              fontWeight: FontWeight.w900,
+              height: 1,
+            ),
+          ),
+        ),
+        const Positioned(
+          right: 14,
+          bottom: 12,
+          child: Icon(Icons.content_cut, color: gold, size: 22),
+        ),
+      ],
+    );
+    return SizedBox(
+      height: height,
+      width: double.infinity,
+      child: salon.photoUrl.isEmpty
+          ? fallback
+          : Image.network(
+              salon.photoUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => fallback,
+              loadingBuilder: (_, child, progress) =>
+                  progress == null ? child : fallback,
+            ),
+    );
+  }
+}
+
+/// Small clean chip shown only in offline demo mode.
+class DemoChip extends StatelessWidget {
+  const DemoChip({super.key, required this.store});
+
+  final HaircuttingStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    if (store.api.isOnline) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: gold.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: gold.withValues(alpha: 0.55)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.science_outlined, size: 14, color: copper),
+          const SizedBox(width: 5),
+          Text(
+            store.strings.demoChip,
+            style: const TextStyle(
+              color: copper,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Opens a WhatsApp chat (deep link only — nothing is sent automatically;
+/// the user still taps send inside WhatsApp).
+Future<void> openWhatsApp(
+  BuildContext context,
+  String phone, {
+  String message = '',
+}) async {
+  final number = whatsappNumber(phone);
+  if (number.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('No WhatsApp number saved.')),
+    );
+    return;
+  }
+  final uri = Uri.parse(
+    'https://wa.me/$number?text=${Uri.encodeComponent(message)}',
+  );
+  try {
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && context.mounted) {
+      await Clipboard.setData(ClipboardData(text: uri.toString()));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('WhatsApp link copied.')),
+        );
+      }
+    }
+  } catch (_) {
+    await Clipboard.setData(ClipboardData(text: uri.toString()));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('WhatsApp link copied.')),
+      );
+    }
+  }
+}
 
 class OpenBadge extends StatelessWidget {
-  const OpenBadge({super.key, required this.isOpen});
+  const OpenBadge({super.key, required this.isOpen, this.hindi = false});
 
   final bool isOpen;
+  final bool hindi;
 
   @override
   Widget build(BuildContext context) {
@@ -32,59 +191,10 @@ class OpenBadge extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Text(
-            isOpen ? 'Open' : 'Closed',
+            isOpen ? (hindi ? 'खुला' : 'Open') : (hindi ? 'बंद' : 'Closed'),
             style: TextStyle(color: color, fontWeight: FontWeight.w700),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Round salon photo. Sample salons have no photo, so a tasteful coloured
-/// circle with the salon's initial is shown instead. No AI images are used.
-class SalonAvatar extends StatelessWidget {
-  const SalonAvatar({super.key, required this.salon, this.radius = 26});
-
-  final Salon salon;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    if (salon.photoUrl.isNotEmpty) {
-      return ClipOval(
-        child: Image.network(
-          salon.photoUrl,
-          width: radius * 2,
-          height: radius * 2,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => _InitialCircle(salon: salon, radius: radius),
-        ),
-      );
-    }
-    return _InitialCircle(salon: salon, radius: radius);
-  }
-}
-
-class _InitialCircle extends StatelessWidget {
-  const _InitialCircle({required this.salon, required this.radius});
-
-  final Salon salon;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    final initial = salon.name.isNotEmpty ? salon.name[0] : 'H';
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: copper.withValues(alpha: 0.15),
-      child: Text(
-        initial,
-        style: TextStyle(
-          color: copper,
-          fontSize: radius * 0.9,
-          fontWeight: FontWeight.w800,
-        ),
       ),
     );
   }
@@ -111,10 +221,14 @@ class RatingText extends StatelessWidget {
   }
 }
 
-String queueText(Salon salon) {
-  if (!salon.isOpen) return 'Closed now';
-  if (salon.queueEmpty) return 'No one waiting — walk in';
-  return 'Now serving ${salon.currentNumber} · ${salon.waiting} waiting';
+String queueText(Salon salon, {bool hindi = false}) {
+  if (!salon.isOpen) return hindi ? 'अभी बंद है' : 'Closed now';
+  if (salon.queueEmpty) {
+    return hindi ? 'कोई इंतज़ार में नहीं — सीधे आओ' : 'No one waiting — walk in';
+  }
+  return hindi
+      ? 'अभी ${salon.currentNumber} चल रहा है · ${salon.waiting} इंतज़ार में'
+      : 'Now serving ${salon.currentNumber} · ${salon.waiting} waiting';
 }
 
 /// Opens Google Maps directions to the salon. Shows a message when the
@@ -194,23 +308,161 @@ class _SalonListScreenState extends State<SalonListScreen> {
                 .compareTo(widget.store.distanceKmTo(b)),
           );
 
+        final store = widget.store;
+        final strings = store.strings;
+        final openSalons = store.salons.where((s) => s.isOpen).toList();
+        final totalWaiting = openSalons.fold<int>(
+          0,
+          (sum, s) => sum + s.waiting,
+        );
+        Salon? shortest;
+        for (final salon in openSalons) {
+          if (shortest == null || salon.waiting < shortest.waiting) {
+            shortest = salon;
+          }
+        }
+
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
-            const Text(
-              'Nearby salons',
-              style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Book your number and watch it live. No waiting at the salon.',
-              style: TextStyle(color: Colors.black54),
+            // ---- Royal hero header ----
+            ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0xFF1C2321), Color(0xFF3A2E22)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                ),
+                child: Stack(
+                  children: [
+                    Positioned(
+                      right: -30,
+                      top: -40,
+                      child: Container(
+                        width: 150,
+                        height: 150,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: gold.withValues(alpha: 0.14),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: 34,
+                      bottom: -52,
+                      child: Container(
+                        width: 110,
+                        height: 110,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: gold.withValues(alpha: 0.35),
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                strings.nearbySalons,
+                                style: const TextStyle(
+                                  color: gold,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 2,
+                                ),
+                              ),
+                              const Spacer(),
+                              DemoChip(store: store),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            strings.heroTitle,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 28,
+                              fontWeight: FontWeight.w900,
+                              height: 1.15,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            strings.heroSub,
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                          const SizedBox(height: 16),
+                          // Glass-style live queue summary.
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.10),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.22),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.groups_outlined,
+                                  color: gold,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    store.hindi
+                                        ? '${openSalons.length} सैलून खुले · $totalWaiting इंतज़ार में'
+                                        : '${openSalons.length} salons open · $totalWaiting waiting',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                if (shortest != null)
+                                  Flexible(
+                                    child: Text(
+                                      store.hindi
+                                          ? 'सबसे छोटी लाइन: ${shortest.name}'
+                                          : 'Shortest line: ${shortest.name}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.end,
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
             const SizedBox(height: 16),
             TextField(
               onChanged: (value) => setState(() => _query = value),
               decoration: InputDecoration(
-                hintText: 'Search salon, area or service',
+                hintText: strings.searchHint,
                 prefixIcon: const Icon(Icons.search),
                 filled: true,
                 fillColor: Colors.white,
@@ -220,132 +472,209 @@ class _SalonListScreenState extends State<SalonListScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Open only'),
+              title: Text(strings.openOnly),
               value: _openOnly,
               onChanged: (value) => setState(() => _openOnly = value),
             ),
             if (salons.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(top: 40),
-                child: Center(child: Text('No salon found.')),
+              Padding(
+                padding: const EdgeInsets.only(top: 40),
+                child: Center(
+                  child: Text(
+                    store.hindi ? 'कोई सैलून नहीं मिला।' : 'No salon found.',
+                  ),
+                ),
               ),
             for (final salon in salons)
               Card(
-                margin: const EdgeInsets.only(bottom: 12),
+                margin: const EdgeInsets.only(bottom: 16),
                 elevation: 0,
                 color: Colors.white,
+                clipBehavior: Clip.antiAlias,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: const BorderSide(color: Color(0xFFE7DFD3)),
+                  borderRadius: BorderRadius.circular(20),
+                  side: const BorderSide(color: _cardBorder),
                 ),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => SalonDetailScreen(
-                          store: widget.store,
+                          store: store,
                           salon: salon,
                           onBooked: widget.onBooked,
                         ),
                       ),
                     );
                   },
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Stack(
+                        children: [
+                          SalonCover(salon: salon),
+                          Positioned(
+                            left: 12,
+                            top: 12,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.star,
+                                    size: 15,
+                                    color: gold,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '${salon.rating.toStringAsFixed(1)} (${salon.reviewCount})',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            right: 12,
+                            top: 12,
+                            child: OpenBadge(
+                              isOpen: salon.isOpen,
+                              hindi: store.hindi,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            SalonAvatar(salon: salon),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                salon.name,
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    salon.name,
+                                    style: const TextStyle(
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  store.hindi
+                                      ? '₹${salon.cheapestPrice} से'
+                                      : 'From ₹${salon.cheapestPrice}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    color: copper,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.place_outlined,
+                                  size: 16,
+                                  color: Colors.black54,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '${salon.area} · ${store.distanceKmTo(salon).toStringAsFixed(1)} km',
+                                  style: const TextStyle(
+                                    color: Colors.black54,
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                const Icon(
+                                  Icons.schedule_outlined,
+                                  size: 16,
+                                  color: Colors.black54,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  salon.hoursText,
+                                  style: const TextStyle(
+                                    color: Colors.black54,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: cream,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: _cardBorder),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    salon.isOpen
+                                        ? Icons.confirmation_number_outlined
+                                        : Icons.schedule_outlined,
+                                    size: 18,
+                                    color: copper,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      queueText(salon, hindi: store.hindi),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  if (salon.isOpen)
+                                    Text(
+                                      '${strings.nextToken} ${salon.lastToken + 1}',
+                                      style: const TextStyle(
+                                        color: copper,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (salon.barberQueues.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                salon.barberQueues
+                                    .map(
+                                      (q) =>
+                                          '${q.barber}: ${q.waiting} ${store.hindi ? 'इंतज़ार में' : 'waiting'}',
+                                    )
+                                    .join(' · '),
                                 style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
+                                  color: Colors.black54,
+                                  fontSize: 13,
                                 ),
                               ),
-                            ),
-                            OpenBadge(isOpen: salon.isOpen),
+                            ],
                           ],
                         ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.place_outlined,
-                              size: 16,
-                              color: Colors.black54,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${salon.area} · ${widget.store.distanceKmTo(salon).toStringAsFixed(1)} km',
-                              style: const TextStyle(color: Colors.black54),
-                            ),
-                            const Spacer(),
-                            RatingText(salon: salon),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.schedule_outlined,
-                              size: 16,
-                              color: Colors.black54,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              salon.hoursText,
-                              style: const TextStyle(color: Colors.black54),
-                            ),
-                            const Spacer(),
-                            Text(
-                              'From ₹${salon.cheapestPrice}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: copper,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.phone_outlined,
-                              size: 16,
-                              color: Colors.black54,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(salon.phone),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 9,
-                          ),
-                          decoration: BoxDecoration(
-                            color: cream,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            queueText(salon),
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -375,7 +704,6 @@ class SalonDetailScreen extends StatefulWidget {
 class _SalonDetailScreenState extends State<SalonDetailScreen> {
   SalonService? _selected;
   String? _barber;
-  String? _slot;
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _reviewNameController = TextEditingController();
@@ -418,7 +746,6 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
       customerName: _nameController.text,
       customerPhone: _phoneController.text,
       barber: _barber ?? '',
-      timeSlot: _slot ?? '',
     );
     if (!mounted) return;
     setState(() => _booking = false);
@@ -436,7 +763,7 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
       setState(() => _formError = 'Please write your review first.');
       return;
     }
-    await widget.store.postReview(
+    final accepted = await widget.store.postReview(
       widget.salon,
       stars: _reviewStars,
       text: text,
@@ -444,8 +771,13 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
     );
     if (!mounted) return;
     setState(() {
-      _reviewPosted = true;
-      _reviewTextController.clear();
+      _reviewPosted = accepted;
+      if (accepted) _reviewTextController.clear();
+      if (!accepted) {
+        _formError = widget.store.hindi
+            ? 'रिव्यू सिर्फ़ पूरी हुई बुकिंग पर दिया जा सकता है।'
+            : 'Reviews are only for a finished booking.';
+      }
     });
   }
 
@@ -455,20 +787,28 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
       listenable: widget.store,
       builder: (context, _) {
         final salon = widget.salon;
-        _selected ??= salon.services.first;
+        final store = widget.store;
+        final strings = store.strings;
+        _selected ??= salon.services.isEmpty ? null : salon.services.first;
         _barber ??= salon.barbers.isNotEmpty ? salon.barbers.first : '';
-        _slot ??= bookingTimeSlots.first;
-        final reviews = widget.store.reviewsFor(salon);
+        final reviews = store.reviewsFor(salon);
+        // Barber-wise numbers when the backend sends them, else salon-level.
+        final barberQueue = (_barber == null || _barber!.isEmpty)
+            ? null
+            : salon.queueForBarber(_barber!);
 
         return Scaffold(
           appBar: AppBar(title: Text(salon.name)),
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: SalonCover(salon: salon, height: 150),
+              ),
+              const SizedBox(height: 14),
               Row(
                 children: [
-                  SalonAvatar(salon: salon, radius: 30),
-                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -476,13 +816,13 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                         RatingText(salon: salon),
                         const SizedBox(height: 4),
                         Text(
-                          '${salon.area} · ${widget.store.distanceKmTo(salon).toStringAsFixed(1)} km',
+                          '${salon.area} · ${store.distanceKmTo(salon).toStringAsFixed(1)} km',
                           style: const TextStyle(color: Colors.black54),
                         ),
                       ],
                     ),
                   ),
-                  OpenBadge(isOpen: salon.isOpen),
+                  OpenBadge(isOpen: salon.isOpen, hindi: store.hindi),
                 ],
               ),
               const SizedBox(height: 12),
@@ -494,16 +834,29 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                 ],
               ),
               const SizedBox(height: 6),
-              Row(
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
                 children: [
                   const Icon(Icons.phone_outlined, size: 18),
-                  const SizedBox(width: 6),
                   SelectableText(salon.phone),
-                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: () => openWhatsApp(
+                      context,
+                      salon.whatsapp.isNotEmpty
+                          ? salon.whatsapp
+                          : salon.phone,
+                      message: store.hindi
+                          ? 'नमस्ते, मुझे ${salon.name} में नंबर बुक करना है।'
+                          : 'Hello, I want to book a number at ${salon.name}.',
+                    ),
+                    icon: const Icon(Icons.chat_outlined, size: 18),
+                    label: const Text('WhatsApp'),
+                  ),
                   TextButton.icon(
                     onPressed: () => openDirections(context, salon),
                     icon: const Icon(Icons.directions_outlined, size: 18),
-                    label: const Text('Directions'),
+                    label: Text(store.hindi ? 'रास्ता' : 'Directions'),
                   ),
                 ],
               ),
@@ -518,21 +871,31 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
                     _QueueStat(
-                      label: 'Now serving',
-                      value: salon.queueEmpty ? '—' : '${salon.currentNumber}',
+                      label: strings.nowServing,
+                      value: !salon.isOpen
+                          ? '—'
+                          : '${barberQueue?.nowServing ?? salon.currentNumber}',
                     ),
-                    _QueueStat(label: 'Waiting', value: '${salon.waiting}'),
                     _QueueStat(
-                      label: 'Next token',
-                      value: salon.isOpen ? '${salon.lastToken + 1}' : '—',
+                      label: strings.waiting,
+                      value: '${barberQueue?.waiting ?? salon.waiting}',
+                    ),
+                    _QueueStat(
+                      label: strings.nextToken,
+                      value: salon.isOpen
+                          ? '${barberQueue?.nextToken ?? salon.lastToken + 1}'
+                          : '—',
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 20),
-              const Text(
-                'Choose a service',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              Text(
+                strings.chooseService,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 10),
               for (final service in salon.services)
@@ -554,7 +917,7 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                       service.name,
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
-                    subtitle: Text('About ${service.minutes} minutes'),
+                    subtitle: Text(store.hindi ? 'लगभग ${service.minutes} मिनट' : 'About ${service.minutes} minutes'),
                     trailing: Text(
                       '₹${service.price}',
                       style: const TextStyle(
@@ -567,9 +930,12 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                   ),
                 ),
               const SizedBox(height: 10),
-              const Text(
-                'Choose a barber',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              Text(
+                strings.chooseBarber,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 10),
               Wrap(
@@ -578,7 +944,11 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                 children: [
                   for (final barber in salon.barbers)
                     ChoiceChip(
-                      label: Text(barber),
+                      label: Text(
+                        salon.queueForBarber(barber) == null
+                            ? barber
+                            : '$barber · ${salon.queueForBarber(barber)!.waiting} ${strings.waiting}',
+                      ),
                       selected: _barber == barber,
                       onSelected: (_) => setState(() => _barber = barber),
                     ),
@@ -587,49 +957,34 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                 ],
               ),
               const SizedBox(height: 16),
-              const Text(
-                'Choose a time slot',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final slot in bookingTimeSlots)
-                    ChoiceChip(
-                      label: Text(slot),
-                      selected: _slot == slot,
-                      onSelected: (_) => setState(() => _slot = slot),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Your details',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              Text(
+                strings.yourDetails,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: _nameController,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Your name',
+                decoration: InputDecoration(
+                  labelText: strings.yourName,
                   filled: true,
                   fillColor: Colors.white,
-                  border: OutlineInputBorder(),
+                  border: const OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: _phoneController,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: 'Phone number',
-                  hintText: '10-digit mobile number',
+                decoration: InputDecoration(
+                  labelText: strings.phoneNumber,
+                  hintText: strings.phoneHint,
                   filled: true,
                   fillColor: Colors.white,
-                  border: OutlineInputBorder(),
+                  border: const OutlineInputBorder(),
                 ),
               ),
               if (_formError != null) ...[
@@ -641,7 +996,9 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
               ],
               const SizedBox(height: 16),
               FilledButton(
-                onPressed: salon.isOpen && !_booking ? _book : null,
+                onPressed: salon.isOpen && !_booking && _selected != null
+                    ? _book
+                    : null,
                 style: FilledButton.styleFrom(
                   backgroundColor: ink,
                   padding: const EdgeInsets.symmetric(vertical: 16),
@@ -651,10 +1008,10 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                 ),
                 child: Text(
                   _booking
-                      ? 'Booking...'
+                      ? strings.booking
                       : salon.isOpen
-                      ? 'Book my number'
-                      : 'Salon is closed',
+                      ? strings.bookMyNumber
+                      : strings.salonClosed,
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -663,16 +1020,17 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                salon.upiId.isNotEmpty
-                    ? 'Pay at the salon. No advance payment. UPI ID: ${salon.upiId}'
-                    : 'Pay at the salon. No advance payment.',
+                strings.payAtSalon,
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.black54),
               ),
               const SizedBox(height: 24),
-              const Text(
-                'Reviews',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              Text(
+                strings.reviews,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 10),
               if (reviews.isEmpty)
@@ -726,8 +1084,16 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                   ),
                 ),
               const SizedBox(height: 12),
-              const Text(
-                'Write a review',
+              if (!store.canReview(salon) && !_reviewPosted)
+                Text(
+                  store.hindi
+                      ? 'बुकिंग पूरी होने के बाद यहाँ रिव्यू दे सकते हो।'
+                      : 'You can write a review here after your booking is done.',
+                  style: const TextStyle(color: Colors.black54),
+                ),
+              if (store.canReview(salon)) ...[
+              Text(
+                store.hindi ? 'रिव्यू लिखो' : 'Write a review',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 8),
@@ -761,8 +1127,9 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
               const SizedBox(height: 10),
               OutlinedButton(
                 onPressed: _postReview,
-                child: const Text('Post review'),
+                child: Text(store.hindi ? 'रिव्यू भेजो' : 'Post review'),
               ),
+              ],
               if (_reviewPosted)
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
@@ -840,6 +1207,44 @@ class MyBookingScreen extends StatefulWidget {
 }
 
 class _MyBookingScreenState extends State<MyBookingScreen> {
+  String _upiLink(Salon salon, Booking booking) {
+    final params = <String, String>{
+      'pa': salon.upiId,
+      'pn': salon.name,
+      'am': '20',
+      'cu': 'INR',
+      'tn': 'Token ${booking.token} advance',
+    };
+    final query = params.entries
+        .map((e) => '${e.key}=${Uri.encodeComponent(e.value)}')
+        .join('&');
+    return 'upi://pay?$query';
+  }
+
+  Future<void> _payAdvance(
+    BuildContext context,
+    Salon salon,
+    Booking booking,
+  ) async {
+    final link = _upiLink(salon, booking);
+    try {
+      final opened = await launchUrl(
+        Uri.parse(link),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened) throw Exception('no UPI app');
+    } catch (_) {
+      await Clipboard.setData(ClipboardData(text: link));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No UPI app opened. UPI link copied instead.'),
+          ),
+        );
+      }
+    }
+  }
+
   int _stars = 5;
   final _reviewTextController = TextEditingController();
 
@@ -856,45 +1261,73 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
       builder: (context, _) {
         final booking = widget.store.booking;
         final salon = widget.store.bookedSalon;
+        final store = widget.store;
+        final strings = store.strings;
         if (booking == null || salon == null) {
-          return const Center(
+          return Center(
             child: Padding(
-              padding: EdgeInsets.all(24),
+              padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.confirmation_number_outlined, size: 56),
-                  SizedBox(height: 12),
-                  Text(
-                    'No booking yet',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                  const Icon(
+                    Icons.confirmation_number_outlined,
+                    size: 56,
+                    color: copper,
                   ),
-                  SizedBox(height: 6),
+                  const SizedBox(height: 12),
                   Text(
-                    'Pick a nearby salon and book your number.',
+                    strings.noBookingYet,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    store.hindi
+                        ? 'पास का सैलून चुनो और अपना नंबर बुक करो।'
+                        : 'Pick a nearby salon and book your number.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.black54),
+                    style: const TextStyle(color: Colors.black54),
                   ),
+                  const SizedBox(height: 12),
+                  DemoChip(store: store),
                 ],
               ),
             ),
           );
         }
 
-        final status = widget.store.isDone
-            ? 'Done. Thank you!'
-            : widget.store.isMyTurn
-            ? 'Your turn now. Please go in.'
-            : widget.store.peopleAhead() == 0
-            ? 'You are next after the current customer.'
-            : '${widget.store.peopleAhead()} people ahead of you.';
+        final status = store.isDone
+            ? (store.hindi ? 'हो गया। धन्यवाद!' : 'Done. Thank you!')
+            : store.isMyTurn
+            ? (store.hindi
+                  ? 'आपकी बारी है। अंदर जाओ।'
+                  : 'Your turn now. Please go in.')
+            : store.peopleAhead() == 0
+            ? (store.hindi
+                  ? 'मौजूदा ग्राहक के बाद आप हो।'
+                  : 'You are next after the current customer.')
+            : (store.hindi
+                  ? 'आपसे आगे ${store.peopleAhead()} लोग हैं।'
+                  : '${store.peopleAhead()} people ahead of you.');
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
-            const Text(
-              'My booking',
-              style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+            Row(
+              children: [
+                Text(
+                  strings.myBooking,
+                  style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const Spacer(),
+                DemoChip(store: store),
+              ],
             ),
             const SizedBox(height: 16),
             Container(
@@ -923,19 +1356,14 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                       'Barber: ${booking.barber}',
                       style: const TextStyle(color: Colors.white70),
                     ),
-                  if (booking.timeSlot.isNotEmpty)
-                    Text(
-                      'Slot: ${booking.timeSlot}',
-                      style: const TextStyle(color: Colors.white70),
-                    ),
                   if (booking.customerName.isNotEmpty)
                     Text(
                       booking.customerName,
                       style: const TextStyle(color: Colors.white70),
                     ),
                   const SizedBox(height: 16),
-                  const Text(
-                    'YOUR NUMBER',
+                  Text(
+                    store.hindi ? 'आपका नंबर' : 'YOUR NUMBER',
                     style: TextStyle(
                       color: Colors.white70,
                       letterSpacing: 2,
@@ -977,34 +1405,129 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                 child: Column(
                   children: [
                     _InfoRow(
-                      label: 'Now serving',
-                      value: salon.queueEmpty ? '—' : '${salon.currentNumber}',
-                    ),
-                    _InfoRow(
-                      label: 'People ahead',
-                      value: '${widget.store.peopleAhead()}',
-                    ),
-                    _InfoRow(
-                      label: 'Estimated wait',
-                      value: widget.store.isDone || widget.store.isMyTurn
+                      label: strings.nowServing,
+                      value: salon.queueEmpty && store.myCurrentNumber == 0
                           ? '—'
-                          : 'About ${widget.store.estimatedWaitMinutes()} minutes',
+                          : '${store.myCurrentNumber}',
                     ),
-                    _InfoRow(label: 'Salon phone', value: salon.phone),
-                    _InfoRow(label: 'Hours', value: salon.hoursText),
+                    _InfoRow(
+                      label: store.hindi ? 'आगे लोग' : 'People ahead',
+                      value: '${store.peopleAhead()}',
+                    ),
+                    _InfoRow(
+                      label: store.hindi ? 'अंदाज़ इंतज़ार' : 'Estimated wait',
+                      value: store.isDone || store.isMyTurn
+                          ? '—'
+                          : store.hindi
+                          ? 'लगभग ${store.estimatedWaitMinutes()} मिनट'
+                          : 'About ${store.estimatedWaitMinutes()} minutes',
+                    ),
+                    _InfoRow(
+                      label: store.hindi ? 'सैलून फ़ोन' : 'Salon phone',
+                      value: salon.phone,
+                    ),
+                    _InfoRow(
+                      label: store.hindi ? 'समय' : 'Hours',
+                      value: salon.hoursText,
+                    ),
                   ],
                 ),
               ),
             ),
-            if (widget.store.isDone) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => openWhatsApp(
+                context,
+                salon.whatsapp.isNotEmpty ? salon.whatsapp : salon.phone,
+                message: store.hindi
+                    ? 'नमस्ते, मेरा टोकन नंबर ${booking.token} है (${booking.serviceName})।'
+                    : 'Hello, my token number is ${booking.token} (${booking.serviceName}).',
+              ),
+              icon: const Icon(Icons.chat_outlined),
+              label: Text(
+                store.hindi ? 'सैलून को WhatsApp करो' : 'WhatsApp the salon',
+              ),
+            ),
+            if (salon.upiId.isNotEmpty && !store.isDone) ...[
+              const SizedBox(height: 12),
+              Card(
+                elevation: 0,
+                color: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: const BorderSide(color: _cardBorder),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        store.hindi
+                            ? 'चाहो तो ₹20 एडवांस (वैकल्पिक)'
+                            : 'Optional ₹20 advance',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        store.hindi
+                            ? 'डिफ़ॉल्ट: सैलून पर पैसे दो। एडवांस भेजो तो सैलून कन्फर्म करेगा।'
+                            : 'Default is pay at the salon. If you send the advance, the salon will confirm it.',
+                        style: const TextStyle(color: Colors.black54),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: () => _payAdvance(context, salon, booking),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: ink,
+                              ),
+                              child: Text(
+                                store.hindi ? 'UPI से ₹20 भेजो' : 'Pay ₹20 by UPI',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton(
+                            onPressed: () async {
+                              await Clipboard.setData(
+                                ClipboardData(text: _upiLink(salon, booking)),
+                              );
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      store.hindi
+                                          ? 'UPI लिंक कॉपी हो गया।'
+                                          : 'UPI link copied.',
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                            child: Text(store.hindi ? 'लिंक कॉपी' : 'Copy link'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            if (store.isDone) ...[
               const SizedBox(height: 20),
-              const Text(
-                'How was your haircut?',
+              Text(
+                store.hindi ? 'हेयरकट कैसा रहा?' : 'How was your haircut?',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 8),
               if (widget.store.ratingGiven)
-                const Text('Thanks for your rating.')
+                Text(store.hindi ? 'रेटिंग के लिए धन्यवाद।' : 'Thanks for your rating.')
               else ...[
                 _StarPicker(
                   stars: _stars,
@@ -1023,21 +1546,21 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                 ),
                 const SizedBox(height: 10),
                 FilledButton(
-                  onPressed: () => widget.store.giveRating(
+                  onPressed: () => store.giveRating(
                     _stars,
                     text: _reviewTextController.text,
                     name: booking.customerName,
                   ),
                   style: FilledButton.styleFrom(backgroundColor: ink),
-                  child: const Text('Submit rating'),
+                  child: Text(store.hindi ? 'रेटिंग भेजो' : 'Submit rating'),
                 ),
               ],
             ],
             const SizedBox(height: 20),
             OutlinedButton(
-              onPressed: widget.store.cancelBooking,
+              onPressed: store.cancelBooking,
               child: Text(
-                widget.store.isDone ? 'Clear booking' : 'Cancel booking',
+                store.isDone ? strings.clearBooking : strings.cancelBooking,
               ),
             ),
           ],
@@ -1080,14 +1603,77 @@ class OwnerLoginScreen extends StatefulWidget {
 class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _regNameController = TextEditingController();
+  final _regAreaController = TextEditingController();
+  final _regPhoneController = TextEditingController();
+  final _regUsernameController = TextEditingController();
+  final _regPasswordController = TextEditingController();
+  final _regUpiController = TextEditingController();
   String? _error;
+  String? _registerMessage;
   bool _busy = false;
+  bool _registerBusy = false;
 
   @override
   void dispose() {
     _usernameController.dispose();
     _passwordController.dispose();
+    _regNameController.dispose();
+    _regAreaController.dispose();
+    _regPhoneController.dispose();
+    _regUsernameController.dispose();
+    _regPasswordController.dispose();
+    _regUpiController.dispose();
     super.dispose();
+  }
+
+  Future<void> _register() async {
+    setState(() {
+      _registerBusy = true;
+      _registerMessage = null;
+    });
+    final error = await widget.store.registerSalon(
+      name: _regNameController.text,
+      area: _regAreaController.text,
+      phone: _regPhoneController.text,
+      username: _regUsernameController.text,
+      password: _regPasswordController.text,
+      upiId: _regUpiController.text,
+    );
+    if (!mounted) return;
+    setState(() {
+      _registerBusy = false;
+      _registerMessage =
+          error ??
+          (widget.store.hindi
+              ? 'सैलून जुड़ गया। अब ऊपर लॉगिन करो।'
+              : 'Salon added. Now log in above.');
+      if (error == null) {
+        _usernameController.text = _regUsernameController.text.trim();
+      }
+    });
+  }
+
+  Widget _field(
+    TextEditingController controller,
+    String label, {
+    bool obscure = false,
+    TextInputType? keyboardType,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TextField(
+        controller: controller,
+        obscureText: obscure,
+        keyboardType: keyboardType,
+        decoration: InputDecoration(
+          labelText: label,
+          filled: true,
+          fillColor: Colors.white,
+          border: const OutlineInputBorder(),
+        ),
+      ),
+    );
   }
 
   Future<void> _login() async {
@@ -1109,42 +1695,47 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final store = widget.store;
+    final strings = store.strings;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
       children: [
         const Icon(Icons.admin_panel_settings_outlined, size: 56, color: copper),
         const SizedBox(height: 12),
-        const Text(
-          'Salon owner login',
+        Text(
+          strings.ownerLogin,
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 6),
-        const Text(
-          'Log in to manage your salon queue. Your username is your salon id.',
+        Text(
+          store.hindi
+              ? 'अपने सैलून की कतार संभालने के लिए लॉगिन करो।'
+              : 'Log in to manage your salon queue.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.black54),
+          style: const TextStyle(color: Colors.black54),
         ),
+        const SizedBox(height: 10),
+        Center(child: DemoChip(store: store)),
         const SizedBox(height: 24),
         TextField(
           controller: _usernameController,
-          decoration: const InputDecoration(
-            labelText: 'Username (salon id)',
-            hintText: 'e.g. royal-look',
+          decoration: InputDecoration(
+            labelText: store.hindi ? 'यूज़रनेम' : 'Username',
             filled: true,
             fillColor: Colors.white,
-            border: OutlineInputBorder(),
+            border: const OutlineInputBorder(),
           ),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _passwordController,
           obscureText: true,
-          decoration: const InputDecoration(
-            labelText: 'Password',
+          decoration: InputDecoration(
+            labelText: store.hindi ? 'पासवर्ड' : 'Password',
             filled: true,
             fillColor: Colors.white,
-            border: OutlineInputBorder(),
+            border: const OutlineInputBorder(),
           ),
         ),
         if (_error != null) ...[
@@ -1165,8 +1756,77 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
             ),
           ),
           child: Text(
-            _busy ? 'Logging in...' : 'Log in',
+            _busy
+                ? (store.hindi ? 'लॉगिन हो रहा है...' : 'Logging in...')
+                : strings.logIn,
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+        ),
+        const SizedBox(height: 20),
+        Card(
+          elevation: 0,
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: _cardBorder),
+          ),
+          child: ExpansionTile(
+            title: Text(
+              strings.addSalon,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            subtitle: Text(
+              store.hindi
+                  ? 'नया सैलून है? यहाँ जोड़ो।'
+                  : 'New salon? Register it here.',
+            ),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            children: [
+              _field(
+                _regNameController,
+                store.hindi ? 'सैलून का नाम' : 'Salon name',
+              ),
+              _field(_regAreaController, store.hindi ? 'इलाका' : 'Area'),
+              _field(
+                _regPhoneController,
+                strings.phoneNumber,
+                keyboardType: TextInputType.phone,
+              ),
+              _field(
+                _regUsernameController,
+                store.hindi ? 'यूज़रनेम चुनो' : 'Choose a username',
+              ),
+              _field(
+                _regPasswordController,
+                store.hindi ? 'पासवर्ड चुनो' : 'Choose a password',
+                obscure: true,
+              ),
+              _field(
+                _regUpiController,
+                store.hindi
+                    ? 'UPI ID (वैकल्पिक, ₹20 एडवांस के लिए)'
+                    : 'UPI ID (optional, for ₹20 advance)',
+              ),
+              if (_registerMessage != null) ...[
+                Text(
+                  _registerMessage!,
+                  style: const TextStyle(color: copper),
+                ),
+                const SizedBox(height: 8),
+              ],
+              FilledButton(
+                onPressed: _registerBusy ? null : _register,
+                style: FilledButton.styleFrom(
+                  backgroundColor: copper,
+                  minimumSize: const Size.fromHeight(48),
+                ),
+                child: Text(
+                  _registerBusy
+                      ? strings.booking
+                      : (store.hindi ? 'सैलून जोड़ो' : 'Register salon'),
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -1191,10 +1851,52 @@ class SalonPanelScreen extends StatefulWidget {
 }
 
 class _SalonPanelScreenState extends State<SalonPanelScreen> {
+  /// '' means all barbers / salon-level queue.
+  String _barber = '';
+
   @override
   void initState() {
     super.initState();
-    widget.store.refreshOwnerBookings();
+    // Starts 5-second live polling + loads bookings and today's report.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => widget.store.setOwnerPanelOpen(true),
+    );
+  }
+
+  @override
+  void dispose() {
+    widget.store.setOwnerPanelOpen(false);
+    super.dispose();
+  }
+
+  Widget _statCard(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.black54, fontSize: 12),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -1203,13 +1905,26 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
       listenable: widget.store,
       builder: (context, _) {
         final salon = widget.salon;
+        final store = widget.store;
+        final strings = store.strings;
+        final report = store.ownerReport ?? store.localReport(salon);
+        final barberQueue = _barber.isEmpty
+            ? null
+            : salon.queueForBarber(_barber);
+        final currentNumber = barberQueue?.nowServing ?? salon.currentNumber;
+        final queueEmpty = barberQueue != null
+            ? barberQueue.nowServing == 0
+            : salon.queueEmpty;
         final bookings =
             widget.store.todayBookings
                 .where((b) => b.salonId == salon.id)
                 .toList()
               ..sort((a, b) => a.token.compareTo(b.token));
         final current = bookings.where(
-          (b) => b.token == salon.currentNumber && b.status == 'waiting',
+          (b) =>
+              b.token == currentNumber &&
+              b.status == 'waiting' &&
+              (_barber.isEmpty || b.barber == _barber),
         );
 
         return ListView(
@@ -1226,23 +1941,30 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
                     ),
                   ),
                 ),
+                DemoChip(store: store),
                 TextButton(
-                  onPressed: widget.store.logoutOwner,
-                  child: const Text('Log out'),
+                  onPressed: store.logoutOwner,
+                  child: Text(strings.logOut),
                 ),
               ],
             ),
             const SizedBox(height: 4),
-            const Text(
-              'For the salon owner. One tap on Next and every customer sees the new number live.',
-              style: TextStyle(color: Colors.black54),
+            Text(
+              store.hindi
+                  ? 'NEXT दबाओ, हर ग्राहक को नया नंबर लाइव दिखेगा।'
+                  : 'One tap on NEXT and every customer sees the new number live.',
+              style: const TextStyle(color: Colors.black54),
             ),
             const SizedBox(height: 16),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(salon.isOpen ? 'Salon is Open' : 'Salon is Closed'),
+              title: Text(
+                salon.isOpen
+                    ? (store.hindi ? 'सैलून खुला है' : 'Salon is Open')
+                    : (store.hindi ? 'सैलून बंद है' : 'Salon is Closed'),
+              ),
               value: salon.isOpen,
-              onChanged: (value) => widget.store.setOpen(salon, value),
+              onChanged: (value) => store.setOpen(salon, value),
             ),
             const SizedBox(height: 8),
             Container(
@@ -1255,21 +1977,51 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
                   _QueueStat(
-                    label: 'Now serving',
-                    value: salon.queueEmpty ? '—' : '${salon.currentNumber}',
+                    label: strings.nowServing,
+                    value: queueEmpty ? '—' : '$currentNumber',
                   ),
-                  _QueueStat(label: 'Waiting', value: '${salon.waiting}'),
                   _QueueStat(
-                    label: 'Last token',
-                    value: salon.isOpen ? '${salon.lastToken}' : '—',
+                    label: strings.waiting,
+                    value: '${barberQueue?.waiting ?? salon.waiting}',
+                  ),
+                  _QueueStat(
+                    label: store.hindi ? 'आखिरी टोकन' : 'Last token',
+                    value: salon.isOpen
+                        ? '${barberQueue != null ? barberQueue.nextToken - 1 : salon.lastToken}'
+                        : '—',
                   ),
                 ],
               ),
             ),
+            if (salon.barbers.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: Text(store.hindi ? 'सभी बार्बर' : 'All barbers'),
+                    selected: _barber.isEmpty,
+                    onSelected: (_) => setState(() => _barber = ''),
+                  ),
+                  for (final barber in salon.barbers)
+                    ChoiceChip(
+                      label: Text(
+                        salon.queueForBarber(barber) == null
+                            ? barber
+                            : '$barber · ${salon.queueForBarber(barber)!.waiting} ${strings.waiting}',
+                      ),
+                      selected: _barber == barber,
+                      onSelected: (_) => setState(() => _barber = barber),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 20),
             FilledButton(
-              onPressed: salon.isOpen && !salon.queueEmpty
-                  ? () => widget.store.queueActionOnline(salon, 'next')
+              onPressed: salon.isOpen && !queueEmpty
+                  ? () =>
+                        store.queueActionOnline(salon, 'next', barber: _barber)
                   : null,
               style: FilledButton.styleFrom(
                 backgroundColor: copper,
@@ -1286,23 +2038,94 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
             const SizedBox(height: 10),
             Text(
               !salon.isOpen
-                  ? 'Open the salon to start the queue.'
-                  : salon.queueEmpty
-                  ? 'No one is waiting right now.'
-                  : 'Tap NEXT when the current customer is done.',
+                  ? (store.hindi
+                        ? 'कतार शुरू करने के लिए सैलून खोलो।'
+                        : 'Open the salon to start the queue.')
+                  : queueEmpty
+                  ? (store.hindi
+                        ? 'अभी कोई इंतज़ार में नहीं है।'
+                        : 'No one is waiting right now.')
+                  : (store.hindi
+                        ? 'मौजूदा ग्राहक हो जाए तो NEXT दबाओ।'
+                        : 'Tap NEXT when the current customer is done.'),
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.black54),
             ),
             const SizedBox(height: 24),
-            const Text(
-              "Today's bookings",
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    store.hindi ? 'आज का हिसाब' : "Today's report",
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: store.hindi ? 'ताज़ा करो' : 'Refresh',
+                  onPressed: () {
+                    store.refreshOwnerBookings();
+                    store.loadOwnerReport();
+                  },
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+            if (!store.api.isOnline)
+              Text(
+                store.hindi
+                    ? 'डेमो: इस फ़ोन की बुकिंग से अंदाज़ हिसाब।'
+                    : 'Demo: estimated from bookings on this device.',
+                style: const TextStyle(color: Colors.black54, fontSize: 12),
+              ),
+            const SizedBox(height: 10),
+            GridView.count(
+              crossAxisCount: 3,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 1.35,
+              children: [
+                _statCard(
+                  store.hindi ? 'आज कुल' : 'Total today',
+                  '${report.total}',
+                ),
+                _statCard(store.hindi ? 'हो गया' : 'Done', '${report.done}'),
+                _statCard('No-show', '${report.noShow}'),
+                _statCard(
+                  store.hindi ? 'रद्द' : 'Cancelled',
+                  '${report.cancelled}',
+                ),
+                _statCard(
+                  store.hindi ? 'अंदाज़ कमाई' : 'Est. earnings',
+                  '₹${report.estimatedEarnings}',
+                ),
+                _statCard(
+                  store.hindi ? 'व्यस्त घंटा' : 'Busiest hour',
+                  report.busiestHour,
+                ),
+                _statCard(
+                  store.hindi ? 'दोबारा आए' : 'Repeat customers',
+                  '${report.repeatCustomers}',
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            Text(
+              strings.todaysBookings,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
             ),
             const SizedBox(height: 10),
             if (bookings.isEmpty)
-              const Text(
-                'No bookings yet today.',
-                style: TextStyle(color: Colors.black54),
+              Text(
+                store.hindi ? 'आज अभी कोई बुकिंग नहीं।' : 'No bookings yet today.',
+                style: const TextStyle(color: Colors.black54),
               ),
             for (final b in bookings)
               Card(
@@ -1348,8 +2171,6 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
                                     b.serviceName,
                                     if (b.barber.isNotEmpty)
                                       'Barber: ${b.barber}',
-                                    if (b.timeSlot.isNotEmpty)
-                                      'Slot: ${b.timeSlot}',
                                   ].join(' · '),
                                   style: const TextStyle(
                                     color: Colors.black54,
@@ -1365,25 +2186,46 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
                               ],
                             ),
                           ),
-                          _BookingStatusChip(status: b.status),
+                          if (whatsappNumber(b.customerPhone).isNotEmpty)
+                            IconButton(
+                              tooltip: 'WhatsApp',
+                              onPressed: () => openWhatsApp(
+                                context,
+                                b.customerPhone,
+                                message: store.hindi
+                                    ? 'नमस्ते ${b.customerName}, ${salon.name} में आपका टोकन नंबर ${b.token} है।'
+                                    : 'Hello ${b.customerName}, your token at ${salon.name} is ${b.token}.',
+                              ),
+                              icon: const Icon(
+                                Icons.chat_outlined,
+                                color: Color(0xFF1E7A46),
+                              ),
+                            ),
+                          _BookingStatusChip(status: b.status, hindi: store.hindi),
                         ],
                       ),
                       if (current.any((c) => c.token == b.token)) ...[
                         const SizedBox(height: 10),
                         Row(
                           children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: () => widget.store
-                                    .queueActionOnline(salon, 'skip'),
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: () => store.queueActionOnline(
+                                    salon,
+                                    'skip',
+                                    barber: _barber,
+                                  ),
                                 child: const Text('Skip'),
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: () => widget.store
-                                    .queueActionOnline(salon, 'no-show'),
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: () => store.queueActionOnline(
+                                    salon,
+                                    'no-show',
+                                    barber: _barber,
+                                  ),
                                 child: const Text('No-show'),
                               ),
                             ),
@@ -1402,22 +2244,25 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
 }
 
 class _BookingStatusChip extends StatelessWidget {
-  const _BookingStatusChip({required this.status});
+  const _BookingStatusChip({required this.status, this.hindi = false});
 
   final String status;
+  final bool hindi;
 
   @override
   Widget build(BuildContext context) {
     final label = switch (status) {
-      'done' => 'Done',
-      'skipped' => 'Skipped',
+      'done' => hindi ? 'हो गया' : 'Done',
+      'skipped' => hindi ? 'छोड़ा' : 'Skipped',
       'no-show' => 'No-show',
-      _ => 'Waiting',
+      'cancelled' => hindi ? 'रद्द' : 'Cancelled',
+      _ => hindi ? 'इंतज़ार में' : 'Waiting',
     };
     final color = switch (status) {
       'done' => const Color(0xFF1E7A46),
       'skipped' => const Color(0xFF8A6D00),
       'no-show' => const Color(0xFFB3261E),
+      'cancelled' => const Color(0xFFB3261E),
       _ => copper,
     };
     return Container(

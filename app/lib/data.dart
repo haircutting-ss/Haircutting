@@ -23,6 +23,12 @@ List<Salon> sampleSalons() {
       openTime: '9:00 AM',
       closeTime: '9:00 PM',
       barbers: const ['Ramesh', 'Suresh', 'Amit'],
+      // Demo per-barber queues so the barber-wise UI is visible offline.
+      barberQueues: [
+        BarberQueue(barber: 'Ramesh', nowServing: 7, waiting: 2, nextToken: 12),
+        BarberQueue(barber: 'Suresh', nowServing: 7, waiting: 1, nextToken: 12),
+        BarberQueue(barber: 'Amit', nowServing: 7, waiting: 1, nextToken: 12),
+      ],
       latitude: 24.7521,
       longitude: 84.3743,
       upiId: '',

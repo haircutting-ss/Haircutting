@@ -10,6 +10,54 @@ import 'data.dart';
 import 'models.dart';
 import 'notifications.dart';
 
+/// Main UI strings in English / Hindi. Only the main screens' main text
+/// is translated; salon/service names stay as the salon wrote them.
+class AppStrings {
+  const AppStrings(this.hindi);
+
+  final bool hindi;
+
+  String get salons => hindi ? 'सैलून' : 'Salons';
+  String get myBooking => hindi ? 'मेरी बुकिंग' : 'My booking';
+  String get salonOwner => hindi ? 'सैलून मालिक' : 'Salon owner';
+  String get nearbySalons => hindi ? 'पास के सैलून' : 'Nearby salons';
+  String get heroTitle =>
+      hindi ? 'अपना नंबर बुक करो,\nलाइन में मत खड़े रहो' : 'Book your number,\nskip the waiting line';
+  String get heroSub => hindi
+      ? 'लाइव कतार देखो और अपनी बारी पर पहुँचो।'
+      : 'Watch the live queue and reach on your turn.';
+  String get searchHint =>
+      hindi ? 'सैलून, इलाका या सर्विस खोजो' : 'Search salon, area or service';
+  String get openOnly => hindi ? 'सिर्फ खुले सैलून' : 'Open only';
+  String get open => hindi ? 'खुला' : 'Open';
+  String get closed => hindi ? 'बंद' : 'Closed';
+  String get demoChip => hindi ? 'डेमो · नमूना सैलून' : 'Demo · sample salons';
+  String get chooseService => hindi ? 'सर्विस चुनो' : 'Choose a service';
+  String get chooseBarber => hindi ? 'बार्बर चुनो' : 'Choose a barber';
+  String get yourDetails => hindi ? 'आपकी जानकारी' : 'Your details';
+  String get yourName => hindi ? 'आपका नाम' : 'Your name';
+  String get phoneNumber => hindi ? 'फ़ोन नंबर' : 'Phone number';
+  String get phoneHint => hindi ? '10 अंकों का मोबाइल नंबर' : '10-digit mobile number';
+  String get bookMyNumber => hindi ? 'मेरा नंबर बुक करो' : 'Book my number';
+  String get booking => hindi ? 'बुक हो रहा है...' : 'Booking...';
+  String get salonClosed => hindi ? 'सैलून बंद है' : 'Salon is closed';
+  String get nowServing => hindi ? 'अभी चल रहा है' : 'Now serving';
+  String get waiting => hindi ? 'इंतज़ार में' : 'Waiting';
+  String get nextToken => hindi ? 'अगला टोकन' : 'Next token';
+  String get reviews => hindi ? 'रिव्यू' : 'Reviews';
+  String get cancelBooking => hindi ? 'बुकिंग रद्द करो' : 'Cancel booking';
+  String get clearBooking => hindi ? 'बुकिंग हटाओ' : 'Clear booking';
+  String get noBookingYet => hindi ? 'अभी कोई बुकिंग नहीं' : 'No booking yet';
+  String get ownerLogin => hindi ? 'सैलून मालिक लॉगिन' : 'Salon owner login';
+  String get logIn => hindi ? 'लॉगिन करो' : 'Log in';
+  String get logOut => hindi ? 'लॉग आउट' : 'Log out';
+  String get addSalon => hindi ? 'अपना सैलून जोड़ो' : 'Add your salon';
+  String get todaysBookings => hindi ? 'आज की बुकिंग' : "Today's bookings";
+  String get payAtSalon => hindi
+      ? 'सैलून पर पैसे दो। एडवांस ज़रूरी नहीं।'
+      : 'Pay at the salon. No advance needed.';
+}
+
 /// Where a booking is saved so it survives an app restart.
 abstract class BookingPersistence {
   Future<Booking?> loadBooking();
@@ -105,6 +153,18 @@ class HaircuttingStore extends ChangeNotifier {
   Booking? booking;
   bool ratingGiven = false;
 
+  /// UI language. Remembered on the device.
+  bool hindi = false;
+  AppStrings get strings => AppStrings(hindi);
+
+  Timer? _pollTimer;
+  bool _ownerPanelOpen = false;
+  String? _notifiedFor;
+
+  /// Last owner report from the server; null in demo mode (local stats
+  /// are computed instead).
+  SalonReport? ownerReport;
+
   /// Today's bookings per salon, shown in the owner panel. In demo mode
   /// these are seeded from the sample queue and grow as customers book.
   List<Booking> todayBookings = [];
@@ -145,10 +205,85 @@ class HaircuttingStore extends ChangeNotifier {
   Future<void> init() async {
     booking = await _persistence.loadBooking();
     if (booking != null) ratingGiven = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      hindi = prefs.getBool('hindi') ?? false;
+    } catch (_) {
+      // Language just stays English.
+    }
     if (api.isOnline) {
       await refreshFromServer();
     }
+    _syncPolling();
     notifyListeners();
+  }
+
+  Future<void> setHindi(bool value) async {
+    hindi = value;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('hindi', value);
+    } catch (_) {
+      // Choice still applies for this session.
+    }
+  }
+
+  /// Owner panel calls this so polling also runs while it is open.
+  void setOwnerPanelOpen(bool open) {
+    _ownerPanelOpen = open;
+    _syncPolling();
+    if (open) {
+      refreshOwnerBookings();
+      loadOwnerReport();
+    }
+  }
+
+  /// Live refresh every 5 seconds while a booking is waiting or the
+  /// owner panel is open. Demo mode has nothing to poll.
+  void _syncPolling() {
+    final needed =
+        api.isOnline &&
+        ((booking != null && booking!.status == 'waiting') ||
+            (_ownerPanelOpen && isOwnerLoggedIn));
+    if (needed && _pollTimer == null) {
+      _pollTimer = Timer.periodic(
+        const Duration(seconds: 5),
+        (_) => _poll(),
+      );
+    } else if (!needed) {
+      _pollTimer?.cancel();
+      _pollTimer = null;
+    }
+  }
+
+  Future<void> _poll() async {
+    await refreshFromServer();
+    final current = booking;
+    if (current != null && current.id.isNotEmpty) {
+      try {
+        final fresh = await api.fetchBooking(current.id);
+        if (fresh.status != current.status) {
+          booking = fresh;
+          await _persistence.saveBooking(fresh);
+        }
+      } catch (_) {
+        // Keep the last known booking.
+      }
+    }
+    if (_ownerPanelOpen && isOwnerLoggedIn) {
+      await refreshOwnerBookings();
+    }
+    _checkTurnNotification();
+    _syncPolling();
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    super.dispose();
   }
 
   /// Pulls the salon list from the backend. Keeps the demo list on failure.
@@ -156,9 +291,27 @@ class HaircuttingStore extends ChangeNotifier {
     try {
       final fresh = await api.fetchSalons();
       if (fresh.isEmpty) return;
-      salons
-        ..clear()
-        ..addAll(fresh);
+      // Merge into the existing objects so open screens (which hold a
+      // Salon reference) see the new queue numbers too.
+      for (final incoming in fresh) {
+        final index = salons.indexWhere((s) => s.id == incoming.id);
+        if (index < 0) {
+          salons.add(incoming);
+        } else {
+          final local = salons[index];
+          local
+            ..isOpen = incoming.isOpen
+            ..currentNumber = incoming.currentNumber
+            ..lastToken = incoming.lastToken
+            ..rating = incoming.rating
+            ..reviewCount = incoming.reviewCount
+            ..upiId = incoming.upiId
+            ..whatsapp = incoming.whatsapp
+            ..barberQueues = incoming.barberQueues
+            ..services = incoming.services
+            ..barbers = incoming.barbers;
+        }
+      }
       notifyListeners();
     } catch (_) {
       // Offline or server down: keep the local demo salons.
@@ -211,7 +364,6 @@ class HaircuttingStore extends ChangeNotifier {
                 salon.barbers.isEmpty
                     ? ''
                     : salon.barbers[(token - 1) % salon.barbers.length],
-            timeSlot: bookingTimeSlots[(token - 1) % bookingTimeSlots.length],
           ),
         );
       }
@@ -247,8 +399,10 @@ class HaircuttingStore extends ChangeNotifier {
     );
     todayBookings.add(booking!);
     ratingGiven = false;
+    _notifiedFor = null;
     _persistence.saveBooking(booking!);
     _checkTurnNotification();
+    _syncPolling();
     notifyListeners();
     return booking;
   }
@@ -261,7 +415,7 @@ class HaircuttingStore extends ChangeNotifier {
     required String customerName,
     required String customerPhone,
     required String barber,
-    required String timeSlot,
+    String timeSlot = '',
   }) async {
     if (!salon.isOpen) return null;
     if (api.isOnline) {
@@ -272,20 +426,22 @@ class HaircuttingStore extends ChangeNotifier {
           barber: barber,
           customerName: customerName,
           customerPhone: customerPhone,
-          timeSlot: timeSlot,
         );
         booking = created;
         todayBookings.add(created);
         ratingGiven = false;
+        _notifiedFor = null;
         await _persistence.saveBooking(created);
         try {
           final fresh = await api.fetchSalon(salon.id);
           salon.currentNumber = fresh.currentNumber;
           salon.lastToken = fresh.lastToken;
+          salon.barberQueues = fresh.barberQueues;
         } catch (_) {
           // Queue numbers stay as they were; the booking itself is saved.
         }
         _checkTurnNotification();
+        _syncPolling();
         notifyListeners();
         return created;
       } catch (_) {
@@ -302,24 +458,73 @@ class HaircuttingStore extends ChangeNotifier {
     );
   }
 
+  /// Cancels my booking on the server too (when online), then locally.
+  /// Local cancel always happens so the customer is never stuck.
   Future<void> cancelBooking() async {
+    final current = booking;
+    if (current != null) {
+      if (api.isOnline && current.id.isNotEmpty) {
+        try {
+          await api.cancelBooking(current.id, current.customerPhone);
+        } catch (_) {
+          // Server unreachable: still cancel on this device.
+        }
+      }
+      for (var i = 0; i < todayBookings.length; i++) {
+        final b = todayBookings[i];
+        final same = current.id.isNotEmpty
+            ? b.id == current.id
+            : b.salonId == current.salonId && b.token == current.token;
+        if (same && b.status == 'waiting') {
+          todayBookings[i] = b.copyWith(status: 'cancelled');
+        }
+      }
+    }
     booking = null;
     ratingGiven = false;
+    _notifiedFor = null;
     await _persistence.clearBooking();
+    _syncPolling();
     notifyListeners();
   }
 
   // ------------------------------------------------------------- queue moves
 
-  void _markCurrent(Salon salon, String status) {
+  void _markCurrent(Salon salon, String status, {String barber = ''}) {
+    final queue = barber.isEmpty ? null : salon.queueForBarber(barber);
+    final current = queue?.nowServing ?? salon.currentNumber;
     for (var i = 0; i < todayBookings.length; i++) {
       final b = todayBookings[i];
       if (b.salonId == salon.id &&
-          b.token == salon.currentNumber &&
+          b.token == current &&
+          (barber.isEmpty || b.barber == barber) &&
           b.status == 'waiting') {
         todayBookings[i] = b.copyWith(status: status);
       }
     }
+  }
+
+  /// Advances one barber's queue when [barber] has its own queue,
+  /// otherwise the salon-level queue. Returns false when empty.
+  bool _advance(Salon salon, String status, String barber) {
+    if (!salon.isOpen) return false;
+    final queue = barber.isEmpty ? null : salon.queueForBarber(barber);
+    if (queue != null) {
+      if (queue.nowServing == 0) return false;
+      _markCurrent(salon, status, barber: barber);
+      queue.nowServing += 1;
+      if (queue.waiting > 0) queue.waiting -= 1;
+      if (queue.nextToken <= queue.nowServing) {
+        queue.nextToken = queue.nowServing + 1;
+      }
+    } else {
+      if (salon.queueEmpty) return false;
+      _markCurrent(salon, status, barber: barber);
+      salon.currentNumber += 1;
+    }
+    _checkTurnNotification();
+    notifyListeners();
+    return true;
   }
 
   /// Marks waiting bookings behind the served number as done after a server
@@ -336,41 +541,31 @@ class HaircuttingStore extends ChangeNotifier {
   }
 
   /// Salon panel action: the current customer is done, call the next number.
-  void nextNumber(Salon salon) {
-    if (!salon.isOpen || salon.queueEmpty) return;
-    _markCurrent(salon, 'done');
-    salon.currentNumber += 1;
-    _checkTurnNotification();
-    notifyListeners();
-  }
+  void nextNumber(Salon salon, {String barber = ''}) =>
+      _advance(salon, 'done', barber);
 
   /// Salon panel action: skip the current customer, call the next number.
-  void skipCurrent(Salon salon) {
-    if (!salon.isOpen || salon.queueEmpty) return;
-    _markCurrent(salon, 'skipped');
-    salon.currentNumber += 1;
-    _checkTurnNotification();
-    notifyListeners();
-  }
+  void skipCurrent(Salon salon, {String barber = ''}) =>
+      _advance(salon, 'skipped', barber);
 
   /// Salon panel action: the current customer did not show up.
-  void markNoShow(Salon salon) {
-    if (!salon.isOpen || salon.queueEmpty) return;
-    _markCurrent(salon, 'no-show');
-    salon.currentNumber += 1;
-    _checkTurnNotification();
-    notifyListeners();
-  }
+  void markNoShow(Salon salon, {String barber = ''}) =>
+      _advance(salon, 'no-show', barber);
 
   /// Queue action through the backend when configured, otherwise locally.
   /// [action] is 'next', 'skip' or 'no-show'.
-  Future<void> queueActionOnline(Salon salon, String action) async {
+  Future<void> queueActionOnline(
+    Salon salon,
+    String action, {
+    String barber = '',
+  }) async {
     if (api.isOnline) {
       try {
-        await api.queueAction(salon.id, action);
+        await api.queueAction(salon.id, action, barber: barber);
         final fresh = await api.fetchSalon(salon.id);
         salon.currentNumber = fresh.currentNumber;
         salon.lastToken = fresh.lastToken;
+        salon.barberQueues = fresh.barberQueues;
         _syncBookingsWithQueue(salon);
         await refreshOwnerBookings();
         _checkTurnNotification();
@@ -382,11 +577,11 @@ class HaircuttingStore extends ChangeNotifier {
     }
     switch (action) {
       case 'skip':
-        skipCurrent(salon);
+        skipCurrent(salon, barber: barber);
       case 'no-show':
-        markNoShow(salon);
+        markNoShow(salon, barber: barber);
       default:
-        nextNumber(salon);
+        nextNumber(salon, barber: barber);
     }
   }
 
@@ -406,25 +601,43 @@ class HaircuttingStore extends ChangeNotifier {
 
   // -------------------------------------------------------------- my booking
 
-  /// People ahead of my token, not counting the person being served now.
-  int peopleAhead() {
+  /// Number being served for my booking: my barber's queue when the
+  /// backend sends one, otherwise the salon-level number.
+  int get myCurrentNumber {
     final b = booking;
     final salon = bookedSalon;
     if (b == null || salon == null) return 0;
-    final ahead = b.token - salon.currentNumber - 1;
+    final queue = b.barber.isEmpty ? null : salon.queueForBarber(b.barber);
+    return queue?.nowServing ?? salon.currentNumber;
+  }
+
+  /// People ahead of my token, not counting the person being served now.
+  int peopleAhead() {
+    final b = booking;
+    if (b == null || bookedSalon == null) return 0;
+    if (myCurrentNumber == 0) {
+      // Nobody serving yet: the barber queue's waiting count includes me.
+      final queue =
+          b.barber.isEmpty ? null : bookedSalon!.queueForBarber(b.barber);
+      final waiting = queue?.waiting ?? 1;
+      return waiting > 0 ? waiting - 1 : 0;
+    }
+    final ahead = b.token - myCurrentNumber - 1;
     return ahead < 0 ? 0 : ahead;
   }
 
   bool get isMyTurn {
     final b = booking;
-    final salon = bookedSalon;
-    return b != null && salon != null && salon.currentNumber == b.token;
+    return b != null &&
+        bookedSalon != null &&
+        b.status == 'waiting' &&
+        myCurrentNumber == b.token;
   }
 
   bool get isDone {
     final b = booking;
-    final salon = bookedSalon;
-    return b != null && salon != null && salon.currentNumber > b.token;
+    if (b == null || bookedSalon == null) return false;
+    return b.status == 'done' || myCurrentNumber > b.token;
   }
 
   /// Rough wait in minutes: the person being served plus everyone ahead.
@@ -441,89 +654,197 @@ class HaircuttingStore extends ChangeNotifier {
   /// When my turn is 2 numbers away (one person ahead besides the one being
   /// served), tell the customer with a local notification.
   void _checkTurnNotification() {
-    if (booking != null && peopleAhead() == 1) {
-      _notifications.showTurnNext(
-        salonName: bookedSalon?.name ?? 'Salon',
-      );
+    final b = booking;
+    if (b == null || isDone || isMyTurn) return;
+    // Turn is 2 numbers away (one person ahead). Once per booking, even
+    // though polling checks every 5 seconds.
+    if (peopleAhead() <= 1) {
+      final key = '${b.salonId}:${b.id}:${b.token}';
+      if (_notifiedFor == key) return;
+      _notifiedFor = key;
+      _notifications.showTurnNext(salonName: bookedSalon?.name ?? 'Salon');
     }
   }
 
   // ----------------------------------------------------------------- rating
 
-  /// Records a star rating, and a written review when [text] is given.
+  /// True when my booking at [salon] is finished, so a review is allowed.
+  bool canReview(Salon salon) =>
+      booking != null &&
+      booking!.salonId == salon.id &&
+      isDone &&
+      !ratingGiven;
+
+  /// Records a star rating for my finished booking, and a written review
+  /// when [text] is given. Online it posts booking_id + phone so the
+  /// server can verify the booking really happened.
   void giveRating(int stars, {String text = '', String name = ''}) {
     final salon = bookedSalon;
-    if (salon == null || ratingGiven || stars < 1 || stars > 5) return;
+    final current = booking;
+    if (salon == null || current == null || ratingGiven) return;
+    if (!isDone || stars < 1 || stars > 5) return;
     final total = salon.rating * salon.reviewCount + stars;
     salon.reviewCount += 1;
     salon.rating = total / salon.reviewCount;
     ratingGiven = true;
     final trimmed = text.trim();
+    final displayName = name.trim().isEmpty
+        ? (current.customerName.isEmpty ? 'Customer' : current.customerName)
+        : name.trim();
     if (trimmed.isNotEmpty) {
       _reviews.putIfAbsent(salon.id, () => []).add(
-        Review(
-          name: name.trim().isEmpty ? 'Customer' : name.trim(),
-          stars: stars,
-          text: trimmed,
-        ),
+        Review(name: displayName, stars: stars, text: trimmed),
       );
-      if (api.isOnline) {
-        unawaited(
-          api
-              .postReview(
-                salon.id,
-                stars: stars,
-                text: trimmed,
-                name: name.trim().isEmpty ? 'Customer' : name.trim(),
-              )
-              .then((_) {}, onError: (_) {}),
-        );
-      }
+    }
+    if (api.isOnline) {
+      unawaited(
+        api
+            .postReview(
+              salon.id,
+              stars: stars,
+              text: trimmed,
+              name: displayName,
+              bookingId: current.id,
+              phone: current.customerPhone,
+            )
+            .then((_) {}, onError: (_) {}),
+      );
     }
     notifyListeners();
   }
 
-  /// Posts a written review from the salon detail page.
-  Future<void> postReview(
+  /// Posts a written review from the salon detail page. Only for a
+  /// finished booking at this salon. Returns true when accepted.
+  Future<bool> postReview(
     Salon salon, {
     required int stars,
     required String text,
     required String name,
   }) async {
     final trimmed = text.trim();
-    if (trimmed.isEmpty || stars < 1 || stars > 5) return;
-    final review = Review(
-      name: name.trim().isEmpty ? 'Customer' : name.trim(),
-      stars: stars,
-      text: trimmed,
+    if (trimmed.isEmpty || stars < 1 || stars > 5) return false;
+    if (!canReview(salon)) return false;
+    giveRating(stars, text: trimmed, name: name);
+    return true;
+  }
+
+  // ---------------------------------------------------------- owner report
+
+  /// Loads today's report from the server. Demo mode keeps ownerReport
+  /// null and the panel shows [localReport] instead.
+  Future<void> loadOwnerReport() async {
+    final salon = ownerSalon;
+    if (salon == null || !api.isOnline) return;
+    try {
+      ownerReport = await api.fetchReport(salon.id);
+      notifyListeners();
+    } catch (_) {
+      // Panel falls back to local stats.
+    }
+  }
+
+  /// Basic stats from this device's booking list (demo mode / fallback).
+  /// Earnings are an estimate from service prices of done bookings;
+  /// busiest hour is unknown without server timestamps.
+  SalonReport localReport(Salon salon) {
+    final list = todayBookings.where((b) => b.salonId == salon.id).toList();
+    int count(String status) => list.where((b) => b.status == status).length;
+    var earnings = 0;
+    for (final b in list.where((b) => b.status == 'done')) {
+      for (final service in salon.services) {
+        if (service.name == b.serviceName) earnings += service.price;
+      }
+    }
+    final seen = <String>{};
+    var repeat = 0;
+    for (final b in list) {
+      final key = normalizeIndianPhone(b.customerPhone);
+      if (key.isEmpty) continue;
+      if (!seen.add(key)) repeat += 1;
+    }
+    return SalonReport(
+      total: list.length,
+      done: count('done'),
+      noShow: count('no-show'),
+      cancelled: count('cancelled'),
+      estimatedEarnings: earnings,
+      busiestHour: '—',
+      repeatCustomers: repeat,
     );
+  }
+
+  // --------------------------------------------------------- salon register
+
+  /// Registers a new salon. Online: POST /api/salons/register. Demo:
+  /// adds it to the local list so the owner can try the panel.
+  /// Returns an error message, or null on success.
+  Future<String?> registerSalon({
+    required String name,
+    required String area,
+    required String phone,
+    required String username,
+    required String password,
+    String upiId = '',
+  }) async {
+    if (name.trim().length < 2) return 'Please enter the salon name.';
+    if (validateCustomerPhone(phone) != null) {
+      return 'Please enter a valid 10-digit phone number.';
+    }
+    if (username.trim().isEmpty || password.isEmpty) {
+      return 'Please choose a username and password.';
+    }
     if (api.isOnline) {
       try {
-        final posted = await api.postReview(
-          salon.id,
-          stars: stars,
-          text: trimmed,
-          name: review.name,
-        );
-        _reviews.putIfAbsent(salon.id, () => []).add(posted);
+        final created = await api.registerSalon({
+          'name': name.trim(),
+          'area': area.trim(),
+          'phone': phone.trim(),
+          'username': username.trim(),
+          'password': password,
+          if (upiId.trim().isNotEmpty) 'upi_id': upiId.trim(),
+        });
+        if (created != null &&
+            !salons.any((s) => s.id == created.id)) {
+          salons.add(created);
+        }
+        await refreshFromServer();
+        notifyListeners();
+        return null;
       } catch (_) {
-        _reviews.putIfAbsent(salon.id, () => []).add(review);
+        return 'Could not register. Please try again.';
       }
-    } else {
-      _reviews.putIfAbsent(salon.id, () => []).add(review);
     }
-    final total = salon.rating * salon.reviewCount + stars;
-    salon.reviewCount += 1;
-    salon.rating = total / salon.reviewCount;
+    final id = username.trim().toLowerCase();
+    if (salons.any((s) => s.id == id)) {
+      return 'That username is already taken.';
+    }
+    salons.add(
+      Salon(
+        id: id,
+        name: name.trim(),
+        area: area.trim(),
+        distanceKm: 0,
+        rating: 0,
+        reviewCount: 0,
+        phone: phone.trim(),
+        isOpen: true,
+        currentNumber: 0,
+        lastToken: 0,
+        upiId: upiId.trim(),
+        services: const [
+          SalonService(name: 'Haircut', price: 150, minutes: 20),
+        ],
+      ),
+    );
     notifyListeners();
+    return null;
   }
 
   // ------------------------------------------------------------ owner login
 
   /// Logs the owner in. With a backend, POST /api/auth/login; in offline
-  /// demo mode the salon id is the username and the password is "demo1234".
-  /// Returns true on success. Only that owner's salon is then visible in
-  /// the panel.
+  /// demo mode the salon id is the username. Returns true on success.
+  /// Only that owner's salon is then visible in the panel.
   Future<bool> loginOwner(String username, String password) async {
     final name = username.trim();
     if (api.isOnline) {
@@ -532,6 +853,8 @@ class HaircuttingStore extends ChangeNotifier {
         ownerToken = session.token;
         ownerSalonId = session.salonId;
         await refreshOwnerBookings();
+        await loadOwnerReport();
+        _syncPolling();
         notifyListeners();
         return true;
       } catch (_) {
@@ -542,6 +865,7 @@ class HaircuttingStore extends ChangeNotifier {
     if (exists && password == 'demo1234') {
       ownerToken = 'demo-token';
       ownerSalonId = name;
+      _syncPolling();
       notifyListeners();
       return true;
     }
@@ -551,7 +875,9 @@ class HaircuttingStore extends ChangeNotifier {
   void logoutOwner() {
     ownerSalonId = null;
     ownerToken = null;
+    ownerReport = null;
     api.ownerToken = null;
+    _syncPolling();
     notifyListeners();
   }
 

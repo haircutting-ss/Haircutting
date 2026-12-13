@@ -45,6 +45,25 @@ class HaircuttingApp extends StatelessWidget {
             color: ink,
             fontSize: 20,
             fontWeight: FontWeight.w800,
+            letterSpacing: 0.2,
+          ),
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          backgroundColor: Colors.white,
+          indicatorColor: gold.withValues(alpha: 0.25),
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (states) => TextStyle(
+              fontWeight: states.contains(WidgetState.selected)
+                  ? FontWeight.w800
+                  : FontWeight.w600,
+              color: ink,
+            ),
+          ),
+        ),
+        chipTheme: ChipThemeData(
+          labelStyle: const TextStyle(fontWeight: FontWeight.w700),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
           ),
         ),
       ),
@@ -98,6 +117,7 @@ class _HomeShellState extends State<HomeShell> {
             OwnerLoginScreen(store: _store),
         ];
 
+        final strings = _store.strings;
         return Scaffold(
           appBar: AppBar(
             title: const Row(
@@ -107,26 +127,47 @@ class _HomeShellState extends State<HomeShell> {
                 Text('Haircutting'),
               ],
             ),
+            actions: [
+              // Small Hindi / English switch, remembered on the device.
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  style: SegmentedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    selectedBackgroundColor: ink,
+                    selectedForegroundColor: Colors.white,
+                  ),
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('EN')),
+                    ButtonSegment(value: true, label: Text('हिंदी')),
+                  ],
+                  selected: {_store.hindi},
+                  onSelectionChanged: (selection) =>
+                      _store.setHindi(selection.first),
+                ),
+              ),
+            ],
           ),
           body: IndexedStack(index: _tab, children: pages),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tab,
             onDestinationSelected: (index) => setState(() => _tab = index),
-            destinations: const [
+            destinations: [
               NavigationDestination(
-                icon: Icon(Icons.storefront_outlined),
-                selectedIcon: Icon(Icons.storefront),
-                label: 'Salons',
+                icon: const Icon(Icons.storefront_outlined),
+                selectedIcon: const Icon(Icons.storefront),
+                label: strings.salons,
               ),
               NavigationDestination(
-                icon: Icon(Icons.confirmation_number_outlined),
-                selectedIcon: Icon(Icons.confirmation_number),
-                label: 'My Number',
+                icon: const Icon(Icons.confirmation_number_outlined),
+                selectedIcon: const Icon(Icons.confirmation_number),
+                label: strings.myBooking,
               ),
               NavigationDestination(
-                icon: Icon(Icons.admin_panel_settings_outlined),
-                selectedIcon: Icon(Icons.admin_panel_settings),
-                label: 'Salon Panel',
+                icon: const Icon(Icons.admin_panel_settings_outlined),
+                selectedIcon: const Icon(Icons.admin_panel_settings),
+                label: strings.salonOwner,
               ),
             ],
           ),
