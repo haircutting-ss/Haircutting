@@ -56,17 +56,14 @@ class NotificationService {
           priority: Priority.high,
         ),
       );
-      // flutter_local_notifications 20+/23: id/title/body are named, but
-      // the NotificationDetails argument is still POSITIONAL in show()
-      // (unlike periodicallyShow, where it is named). Passing it as
-      // `notificationDetails: details` is a compile error.
+      // flutter_local_notifications 23: show() takes named arguments only.
       await _plugin.show(
         id: 0,
         title: hindi ? 'आपकी बारी आने वाली है' : 'Your turn is next',
         body: hindi
             ? '$salonName पहुँचो, आपका नंबर आने वाला है।'
             : 'Please head to $salonName, your number is coming up.',
-        details,
+        notificationDetails: details,
       );
     } catch (_) {
       // Notifications must never break booking or the queue.
