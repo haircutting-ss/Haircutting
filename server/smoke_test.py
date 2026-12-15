@@ -19,7 +19,12 @@ photo upload (data URI jpeg/png/webp, exactly 200 KB accept, oversize/
 galat type/galat base64 reject, https URL, empty = photo hatao) aur
 city/area + search (q/search se city/area/naam match, no-match khaali
 list, register/edit city save, galat type/lambi city 400, search +
-lat/lng nearby sort, purani DB me city column + sample backfill).
+lat/lng nearby sort, purani DB me city column + sample backfill) aur
+cycle-1 (gallery/amenities/languages/offer/weekly_hours/holidays/
+queue_paused/verified-ignore, duration_min/active, services-list
+booking + note/style_link/total/est/proof, closed/paused 409, walk-in,
+history, cancel reason, barber_rating/owner reply, salon report,
+recovery code/reset/change password).
 Prints PASS/FAIL for each step and a final verdict.
 
 Run from the server/ folder:  python smoke_test.py
@@ -27,6 +32,7 @@ Run from the server/ folder:  python smoke_test.py
 import base64
 import json
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 import sqlite3
 import subprocess
@@ -219,7 +225,7 @@ def main():
 
         # Closed salon booking reject.
         status, _, _ = book("classic-cuts", "9000000009", "Rajesh Kumar")
-        check("closed salon booking rejected (400)", status == 400, f"status={status}")
+        check("closed salon booking rejected (409)", status == 409, f"status={status}")
 
         # 5. Cancel: wrong phone 403, right phone cancels + queue shrinks.
         status, _, _ = call("POST", f"/api/bookings/{b3['id']}/cancel",
@@ -517,7 +523,19 @@ def main():
             check("purani DB migration (columns jude, data bacha, "
                   "sample coords + city backfill)",
                   started and status == 200 and len(migrated) == 2
-                  and {"latitude", "longitude", "city"} <= columns
+                  and {"latitude", "longitude", "city", "gallery",
+                       "amenities", "languages", "offer", "weekly_hours",
+                       "holidays", "queue_paused", "verified"} <= columns
+                  and purana.get("gallery") == []
+                  and purana.get("amenities") == []
+                  and purana.get("languages") == []
+                  and purana.get("offer") is None
+                  and purana.get("weekly_hours") is None
+                  and purana.get("holidays") == []
+                  and purana.get("queue_paused") is False
+                  and purana.get("verified") is False
+                  and purana["services"][0].get("duration_min") == 20
+                  and purana["services"][0].get("active") is True
                   and royal_old.get("city") == "Aurangabad"
                   and purana.get("city") == ""
                   and purana.get("name") == "Purana Salon"
@@ -809,11 +827,13 @@ def main():
         ]
         check("khaali body / galat JSON / list body -> 4xx",
               all(400 <= s < 500 for s in raw_statuses), f"{raw_statuses}")
+        # Register ko gallery photo ke liye 2 MB tak chhoot hai, usse
+        # bada body phir bhi 413.
         big_body = json.dumps({
             "name": "Big Body Salon", "phone": "9500000017",
-            "password": "owner-pass-b", "padding": "x" * 300000}).encode()
+            "password": "owner-pass-b", "padding": "x" * 2100000}).encode()
         status_big = call_raw("POST", "/api/salons/register", big_body)
-        check("bada JSON body (300KB) -> 413", status_big == 413,
+        check("bada JSON body (2.1MB) -> 413", status_big == 413,
               f"status={status_big}")
         bad_statuses = []
         for bad_services in (
@@ -1193,6 +1213,481 @@ def main():
               and after_bad.get("city") == "Patna",
               f"register={bad_statuses} put={st_put} "
               f"city={after_bad.get('city')}")
+        # 26. Cycle-1: salon profile fields, offer, weekly hours, holidays.
+        all_open_hours = {day: {"open": "00:00", "close": "24:00",
+                                "closed": False}
+                          for day in ("mon", "tue", "wed", "thu", "fri",
+                                      "sat", "sun")}
+        today_key = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[
+            datetime.now(IST).weekday()]
+        today_iso = datetime.now(IST).date().isoformat()
+        status, regc, _ = call("POST", "/api/salons/register", {
+            "name": "Cycle Salon", "area": "Cycle Road", "city": "Gaya",
+            "phone": "9810000099", "password": "owner-pass-cycle",
+            "barbers": ["C1", "C2"],
+            "services": [
+                {"name": "Haircut", "price": 200, "duration_min": 30},
+                {"name": "Beard", "price": 101, "duration_min": 15},
+                {"name": "Facial", "price": 500, "duration_min": 60,
+                 "active": False}],
+            "gallery": ["https://example.com/g1.jpg"],
+            "amenities": ["AC", "WiFi"], "languages": ["Hindi", "English"],
+            "offer": {"title": "Festive", "percent": 10},
+            "weekly_hours": all_open_hours, "holidays": ["2099-01-01"],
+            "verified": True})
+        cycle = regc.get("salon") or {}
+        cycle_id, cycle_token = cycle.get("id"), regc.get("token")
+        check("cycle register: profile fields + verified owner set nahi kar sakta",
+              status == 201 and cycle.get("gallery")
+              == ["https://example.com/g1.jpg"]
+              and cycle.get("amenities") == ["AC", "WiFi"]
+              and cycle.get("languages") == ["Hindi", "English"]
+              and cycle.get("offer") == {"title": "Festive", "percent": 10}
+              and cycle.get("weekly_hours") == all_open_hours
+              and cycle.get("holidays") == ["2099-01-01"]
+              and cycle.get("queue_paused") is False
+              and cycle.get("verified") is False
+              and cycle.get("is_open") is True
+              and bool(re.fullmatch(r"[A-Z0-9]{4}-[A-Z0-9]{4}",
+                                    regc.get("recovery_code") or "")),
+              f"status={status} salon={cycle}")
+        bad_statuses = []
+        for bad_put in (
+                {"gallery": ["https://example.com/x.jpg"] * 6},
+                {"gallery": ["javascript:alert(1)"]},
+                {"gallery": [""]},
+                {"amenities": [f"A{i}" for i in range(13)]},
+                {"languages": [f"L{i}" for i in range(7)]},
+                {"offer": {"title": "X", "percent": 91}},
+                {"offer": {"percent": 10}},
+                {"offer": {"title": "X", "percent": "das"}},
+                {"weekly_hours": {"funday": {"open": "09:00",
+                                             "close": "21:00",
+                                             "closed": False}}},
+                {"weekly_hours": {today_key: {"open": "21:00",
+                                              "close": "09:00",
+                                              "closed": False}}},
+                {"weekly_hours": {today_key: {"open": "9 baje",
+                                              "close": "21:00",
+                                              "closed": False}}},
+                {"holidays": ["01-01-2099"]},
+                {"holidays": ["2099-02-30"]},
+                {"holidays": ["2099-01-01"] * 31},
+                {"queue_paused": "yes"}):
+            st, _, _ = call("PUT", f"/api/salons/{cycle_id}", bad_put,
+                            token=cycle_token)
+            bad_statuses.append(st)
+        _, after_bad, _ = call("GET", f"/api/salons/{cycle_id}")
+        check("cycle profile galat value -> 400, purana profile bacha",
+              bad_statuses == [400] * 15
+              and after_bad.get("offer", {}).get("percent") == 10
+              and after_bad.get("gallery")
+              == ["https://example.com/g1.jpg"],
+              f"{bad_statuses}")
+        bad_statuses = []
+        for bad_services in (
+                [{"name": "Haircut", "price": 200, "duration_min": 4}],
+                [{"name": "Haircut", "price": 200, "duration_min": 481}],
+                [{"name": "Haircut", "price": 200, "active": "yes"}]):
+            st, _, _ = call("PUT", f"/api/salons/{cycle_id}",
+                            {"services": bad_services}, token=cycle_token)
+            bad_statuses.append(st)
+        status, edited, _ = call("PUT", f"/api/salons/{cycle_id}", {
+            "services": [{"name": "Haircut", "price": 200},
+                         {"name": "Beard", "price": 101, "duration_min": 15},
+                         {"name": "Facial", "price": 500,
+                          "duration_min": 60, "active": False}]},
+            token=cycle_token)
+        svc = {s["name"]: s for s in edited.get("services", [])}
+        check("service duration_min/active default (30/true), galat -> 400",
+              bad_statuses == [400] * 3 and status == 200
+              and svc["Haircut"].get("duration_min") == 30
+              and svc["Haircut"].get("minutes") == 30
+              and svc["Haircut"].get("active") is True
+              and svc["Facial"].get("active") is False,
+              f"{bad_statuses} {svc}")
+        status, edited, _ = call("PUT", f"/api/salons/{cycle_id}", {
+            "barbers": ["C1", "C2", "C3"],
+            "gallery": ["https://example.com/g1.jpg",
+                        "https://example.com/g2.jpg"],
+            "amenities": ["AC", "Parking"], "languages": ["Hindi", "Magahi"],
+            "verified": True}, token=cycle_token)
+        check("PUT barbers/gallery/amenities/languages edit, verified ignore",
+              status == 200 and edited.get("barbers") == ["C1", "C2", "C3"]
+              and len(edited.get("gallery", [])) == 2
+              and edited.get("amenities") == ["AC", "Parking"]
+              and edited.get("languages") == ["Hindi", "Magahi"]
+              and edited.get("verified") is False, f"{edited}")
+
+        # Booking: services list + note/style_link + offer total + proof.
+        status, cb1, _ = call("POST", "/api/bookings", {
+            "salon_id": cycle_id, "services": ["Haircut", "Beard"],
+            "barber": "C1", "customer_name": "Cycle One",
+            "customer_phone": "9810000001", "note": "side chhota rakho",
+            "style_link": "https://example.com/style.jpg"})
+        check("booking services list: total offer ke saath round, est, proof",
+              status == 200 and cb1.get("services") == ["Haircut", "Beard"]
+              and cb1.get("service") == "Haircut, Beard"
+              and cb1.get("total_price") == 271  # (200+101) ka 90% = 270.9
+              and cb1.get("price") == 271
+              and cb1.get("est_minutes") == 45
+              and bool(re.fullmatch(r"[A-Z0-9]{6}",
+                                    cb1.get("proof_code") or ""))
+              and cb1.get("source") == "online"
+              and cb1.get("note") == "side chhota rakho"
+              and cb1.get("style_link") == "https://example.com/style.jpg"
+              and cb1.get("cancel_reason") == "",
+              f"status={status} b={cb1}")
+        status, cb2, _ = call("POST", "/api/bookings", {
+            "salon_id": cycle_id, "service": "Haircut", "barber": "any",
+            "customer_name": "Cycle Two", "customer_phone": "9810000002"})
+        check("purana service string bhi chale (total/est/proof alag)",
+              status == 200 and cb2.get("services") == ["Haircut"]
+              and cb2.get("total_price") == 180
+              and cb2.get("est_minutes") == 30
+              and cb2.get("barber") == "C2"
+              and cb2.get("proof_code") != cb1.get("proof_code")
+              and cb2.get("note") == "" and cb2.get("style_link") == "",
+              f"{cb2}")
+        bad_statuses = []
+        for i, bad_booking in enumerate((
+                {"services": ["Facial"]},               # inactive service
+                {"service": "Haircut", "style_link": "javascript:alert(1)"},
+                {"service": "Haircut", "note": "x" * 301},
+                {"services": ["Haircut", "Massage"]})):  # unknown service
+            st, _, _ = call("POST", "/api/bookings", {
+                "salon_id": cycle_id, "barber": "C1",
+                "customer_name": "Bad Booking",
+                "customer_phone": f"981000001{i}", **bad_booking})
+            bad_statuses.append(st)
+        check("inactive service / galat style_link / lamba note -> 400",
+              bad_statuses == [400] * 4, f"{bad_statuses}")
+
+        # Queue paused: salon open dikhe, online booking 409, walk-in chale.
+        call("PUT", f"/api/salons/{cycle_id}", {"queue_paused": True},
+             token=cycle_token)
+        _, paused_salon, _ = call("GET", f"/api/salons/{cycle_id}")
+        st_book, paused_err, _ = book(cycle_id, "9810000003", "C1",
+                                      name="Cycle Three")
+        check("queue_paused: is_open true, online booking 409 saaf error",
+              paused_salon.get("is_open") is True
+              and paused_salon.get("queue_paused") is True
+              and st_book == 409 and "paused" in (paused_err.get("detail")
+                                                  or ""),
+              f"salon_open={paused_salon.get('is_open')} st={st_book} "
+              f"err={paused_err}")
+        status, walk1, _ = call("POST", f"/api/salons/{cycle_id}/walk-in",
+                                {"customer_name": "Walk In One",
+                                 "service": "Haircut"}, token=cycle_token)
+        check("walk-in bina phone: token, source, phone null, auto barber",
+              status == 200 and walk1.get("token") == 3
+              and walk1.get("source") == "walk_in"
+              and walk1.get("phone") is None
+              and walk1.get("customer_phone") is None
+              and walk1.get("barber") == "C3"
+              and walk1.get("auto_assigned") is True
+              and walk1.get("total_price") == 180
+              and bool(re.fullmatch(r"[A-Z0-9]{6}",
+                                    walk1.get("proof_code") or "")),
+              f"status={status} w={walk1}")
+        st_noauth, _, _ = call("POST", f"/api/salons/{cycle_id}/walk-in",
+                               {"customer_name": "X", "service": "Haircut"})
+        st_other, _, _ = call("POST", f"/api/salons/{cycle_id}/walk-in",
+                              {"customer_name": "X", "service": "Haircut"},
+                              token=queue_token)
+        st_badsvc, _, _ = call("POST", f"/api/salons/{cycle_id}/walk-in",
+                               {"customer_name": "X", "service": "Facial"},
+                               token=cycle_token)
+        st_badphone, _, _ = call("POST", f"/api/salons/{cycle_id}/walk-in",
+                                 {"customer_name": "X", "service": "Haircut",
+                                  "phone": "123"}, token=cycle_token)
+        check("walk-in auth/inactive-service/galat-phone -> 401/403/400/400",
+              (st_noauth, st_other, st_badsvc, st_badphone)
+              == (401, 403, 400, 400),
+              f"{(st_noauth, st_other, st_badsvc, st_badphone)}")
+        call("PUT", f"/api/salons/{cycle_id}", {"queue_paused": False},
+             token=cycle_token)
+
+        # Holiday aaj -> effective closed + booking 409; hatao toh open.
+        call("PUT", f"/api/salons/{cycle_id}", {"holidays": [today_iso]},
+             token=cycle_token)
+        _, holiday_salon, _ = call("GET", f"/api/salons/{cycle_id}")
+        st_book, holiday_err, _ = book(cycle_id, "9810000004", "C1",
+                                       name="Cycle Four")
+        call("PUT", f"/api/salons/{cycle_id}", {"holidays": []},
+             token=cycle_token)
+        _, restored, _ = call("GET", f"/api/salons/{cycle_id}")
+        check("aaj holiday: is_open false (manual true), booking 409, phir open",
+              holiday_salon.get("is_open") is False
+              and holiday_salon.get("manual_is_open") is True
+              and st_book == 409
+              and "holiday" in (holiday_err.get("detail") or "")
+              and restored.get("is_open") is True,
+              f"st={st_book} err={holiday_err}")
+        # Weekly hours: aaj closed, phir aaj ke hours ke bahar, phir open.
+        closed_hours = dict(all_open_hours)
+        closed_hours[today_key] = {"open": "09:00", "close": "21:00",
+                                   "closed": True}
+        call("PUT", f"/api/salons/{cycle_id}",
+             {"weekly_hours": closed_hours}, token=cycle_token)
+        _, weekly_salon, _ = call("GET", f"/api/salons/{cycle_id}")
+        st_closed_day, _, _ = book(cycle_id, "9810000005", "C1",
+                                   name="Cycle Five")
+        now_hour = datetime.now(IST).hour
+        outside = ({"open": f"{now_hour + 1:02d}:00", "close": "24:00",
+                    "closed": False} if now_hour < 23
+                   else {"open": "00:00", "close": "00:30", "closed": False})
+        outside_hours = dict(all_open_hours)
+        outside_hours[today_key] = outside
+        call("PUT", f"/api/salons/{cycle_id}",
+             {"weekly_hours": outside_hours}, token=cycle_token)
+        _, outside_salon, _ = call("GET", f"/api/salons/{cycle_id}")
+        st_outside, _, _ = book(cycle_id, "9810000006", "C1",
+                                name="Cycle Six")
+        call("PUT", f"/api/salons/{cycle_id}",
+             {"weekly_hours": all_open_hours}, token=cycle_token)
+        _, open_again, _ = call("GET", f"/api/salons/{cycle_id}")
+        check("weekly_hours closed day / hours ke bahar -> closed + 409",
+              weekly_salon.get("is_open") is False and st_closed_day == 409
+              and outside_salon.get("is_open") is False and st_outside == 409
+              and open_again.get("is_open") is True,
+              f"closed_day={st_closed_day} outside={st_outside}")
+
+        # Cancel reason save; lamba reason 400.
+        st_long, _, _ = call("POST", f"/api/bookings/{cb2['id']}/cancel",
+                             {"phone": "9810000002", "reason": "x" * 201})
+        status, cancelled2, _ = call(
+            "POST", f"/api/bookings/{cb2['id']}/cancel",
+            {"phone": "9810000002", "reason": "plan badal gaya"})
+        check("cancel reason save hota hai, lamba reason 400",
+              st_long == 400 and status == 200
+              and cancelled2.get("status") == "cancelled"
+              and cancelled2.get("cancel_reason") == "plan badal gaya",
+              f"long={st_long} c={cancelled2}")
+
+        # Owner ki aaj ki list: naam/phone/service/token/status/proof.
+        status, owner_today, _ = call(
+            "GET", f"/api/salons/{cycle_id}/bookings", token=cycle_token)
+        first = next((b for b in owner_today if b["token"] == 1), {})
+        walk_row = next((b for b in owner_today if b["token"] == 3), {})
+        check("owner bookings list me naam/phone/service/token/status/proof",
+              status == 200 and first.get("customer_name") == "Cycle One"
+              and first.get("phone") == "9810000001"
+              and first.get("service") == "Haircut, Beard"
+              and first.get("status") == "waiting"
+              and first.get("proof_code") == cb1.get("proof_code")
+              and walk_row.get("phone") is None
+              and walk_row.get("source") == "walk_in",
+              f"first={first} walk={walk_row}")
+
+        # Review barber_rating + owner reply.
+        call("POST", f"/api/salons/{cycle_id}/next", {"barber": "C1"},
+             token=cycle_token)
+        call("POST", f"/api/salons/{cycle_id}/next", {"barber": "C1"},
+             token=cycle_token)  # token 1 done
+        bad_statuses = []
+        for bad_rating in (0, 6, "5", True):
+            st, _, _ = call("POST", f"/api/salons/{cycle_id}/reviews", {
+                "booking_id": cb1["id"], "phone": "9810000001", "stars": 5,
+                "barber_rating": bad_rating, "text": "x"})
+            bad_statuses.append(st)
+        status, cycle_review, _ = call(
+            "POST", f"/api/salons/{cycle_id}/reviews", {
+                "booking_id": cb1["id"], "phone": "9810000001", "stars": 5,
+                "barber_rating": 5, "text": "Bahut badhiya"})
+        check("review barber_rating save, galat rating 400, reply khaali",
+              bad_statuses == [400] * 4 and status == 200
+              and cycle_review.get("barber_rating") == 5
+              and cycle_review.get("owner_reply") == "",
+              f"{bad_statuses} r={cycle_review}")
+        review_id = cycle_review.get("id")
+        st_other, _, _ = call(
+            "PUT", f"/api/salons/{cycle_id}/reviews/{review_id}/reply",
+            {"reply": "dhanyavaad"}, token=queue_token)
+        st_long, _, _ = call(
+            "PUT", f"/api/salons/{cycle_id}/reviews/{review_id}/reply",
+            {"reply": "x" * 501}, token=cycle_token)
+        status, replied, _ = call(
+            "PUT", f"/api/salons/{cycle_id}/reviews/{review_id}/reply",
+            {"reply": "Dhanyavaad bhai, phir aana!"}, token=cycle_token)
+        _, review_list, _ = call("GET", f"/api/salons/{cycle_id}/reviews")
+        check("owner reply save + list me dikhe, doosra owner 403, lamba 400",
+              st_other == 403 and st_long == 400 and status == 200
+              and replied.get("owner_reply") == "Dhanyavaad bhai, phir aana!"
+              and review_list and review_list[0].get("owner_reply")
+              == "Dhanyavaad bhai, phir aana!"
+              and review_list[0].get("barber_rating") == 5,
+              f"other={st_other} long={st_long} r={replied}")
+
+        # Booking history by phone: nayi pehle, validate, rate limit.
+        _, cb3, _ = call("POST", "/api/bookings", {
+            "salon_id": cycle_id, "service": "Beard", "barber": "C2",
+            "customer_name": "Cycle One", "customer_phone": "9810000001"})
+        status, history, _ = call(
+            "GET", "/api/bookings/history?phone=%2B91%2098100%2000001")
+        st_bad, _, _ = call("GET", "/api/bookings/history?phone=123")
+        st_none, _, _ = call("GET", "/api/bookings/history")
+        check("history phone se nayi pehle, galat/missing phone 400",
+              status == 200 and [b["id"] for b in history]
+              == [cb3.get("id"), cb1.get("id")]
+              and history[0].get("proof_code") == cb3.get("proof_code")
+              and st_bad == 400 and st_none == 400,
+              f"history={[b.get('id') for b in history]} "
+              f"bad={st_bad} none={st_none}")
+        history_statuses = []
+        for _ in range(21):
+            st, _, _ = call("GET",
+                            "/api/bookings/history?phone=9899999999")
+            history_statuses.append(st)
+        check("history rate limit (20 ok, 21st 429)",
+              history_statuses == [200] * 20 + [429],
+              f"{history_statuses}")
+
+        # Walk-in phone ke saath + explicit barber.
+        status, walk2, _ = call("POST", f"/api/salons/{cycle_id}/walk-in",
+                                {"customer_name": "Walk In Two",
+                                 "phone": "+91 98100 00010",
+                                 "service": "Beard", "barber": "C2"},
+                                token=cycle_token)
+        check("walk-in phone+barber ke saath save",
+              status == 200 and walk2.get("phone") == "9810000010"
+              and walk2.get("barber") == "C2"
+              and walk2.get("auto_assigned") is False
+              and walk2.get("source") == "walk_in", f"{walk2}")
+
+        # Salon report (shikayat): ok, validation, rate limit, owner list nahi.
+        status, report_resp, _ = call(
+            "POST", f"/api/salons/{cycle_id}/report",
+            {"reason": "price zyada liya", "phone": "9810000001"})
+        st_empty, _, _ = call("POST", f"/api/salons/{cycle_id}/report",
+                              {"reason": "  "})
+        st_long, _, _ = call("POST", f"/api/salons/{cycle_id}/report",
+                             {"reason": "x" * 501})
+        st_phone, _, _ = call("POST", f"/api/salons/{cycle_id}/report",
+                              {"reason": "theek nahi", "phone": "123"})
+        st_fifth, _, _ = call("POST", f"/api/salons/{cycle_id}/report",
+                              {"reason": "doosri shikayat"})
+        st_sixth, _, _ = call("POST", f"/api/salons/{cycle_id}/report",
+                              {"reason": "teesri shikayat"})
+        conn = sqlite3.connect(tmp.name)
+        report_count = conn.execute(
+            "SELECT COUNT(*) FROM reports WHERE salon_id=?",
+            (cycle_id,)).fetchone()[0]
+        conn.close()
+        _, owner_report, _ = call("GET", f"/api/salons/{cycle_id}/report",
+                                  token=cycle_token)
+        check("salon report ok+save, validation 400, rate limit 429, "
+              "owner ko list nahi",
+              status == 200 and report_resp.get("ok") is True
+              and (st_empty, st_long, st_phone) == (400, 400, 400)
+              and st_fifth == 200 and st_sixth == 429
+              and report_count == 2 and "reports" not in owner_report,
+              f"st={status} empty={st_empty} long={st_long} "
+              f"phone={st_phone} fifth={st_fifth} sixth={st_sixth} "
+              f"db={report_count}")
+
+        # Offer/weekly_hours null se clear.
+        status, cleared, _ = call("PUT", f"/api/salons/{cycle_id}",
+                                  {"offer": None, "weekly_hours": None},
+                                  token=cycle_token)
+        check("offer/weekly_hours null -> clear, salon open",
+              status == 200 and cleared.get("offer") is None
+              and cleared.get("weekly_hours") is None
+              and cleared.get("is_open") is True, f"{cleared}")
+
+        # 27. Recovery code + reset/change password.
+        status, reg_rec, _ = call("POST", "/api/salons/register", {
+            "name": "Recovery Salon", "area": "Recovery Road",
+            "phone": "9810000098", "password": "rec-pass-1"})
+        rec_id = (reg_rec.get("salon") or {}).get("id")
+        rec_token, rec_code = reg_rec.get("token"), reg_rec.get("recovery_code")
+        conn = sqlite3.connect(tmp.name)
+        owner_row = conn.execute(
+            "SELECT recovery_salt, recovery_hash FROM owners "
+            "WHERE salon_id=?", (rec_id,)).fetchone()
+        conn.close()
+        check("register recovery_code XXXX-XXXX, DB me sirf hash",
+              status == 201
+              and bool(re.fullmatch(r"[A-Z0-9]{4}-[A-Z0-9]{4}",
+                                    rec_code or ""))
+              and owner_row and owner_row[1]
+              and rec_code.replace("-", "") not in str(owner_row)
+              and len(owner_row[1]) == 64,
+              f"status={status} code_format_ok="
+              f"{bool(re.fullmatch(r'[A-Z0-9]{4}-[A-Z0-9]{4}', rec_code or ''))}")
+        st_wrong, _, _ = call("POST", "/api/auth/reset-password", {
+            "salon_id": rec_id, "recovery_code": "ZZZZ-ZZZZ",
+            "new_password": "rec-pass-2"})
+        status, reset_resp, _ = call("POST", "/api/auth/reset-password", {
+            "salon_id": rec_id, "recovery_code": (rec_code or "").lower(),
+            "new_password": "rec-pass-2"})
+        st_old_login, _, _ = call("POST", "/api/auth/login", {
+            "username": rec_id, "password": "rec-pass-1"})
+        st_new_login, auth_rec, _ = call("POST", "/api/auth/login", {
+            "username": rec_id, "password": "rec-pass-2"})
+        rec_token = auth_rec.get("token") or rec_token
+        st_reuse, _, _ = call("POST", "/api/auth/reset-password", {
+            "salon_id": rec_id, "recovery_code": rec_code,
+            "new_password": "rec-pass-x"})
+        check("reset-password: galat code 401, sahi se badle, code reuse 401",
+              st_wrong == 401 and status == 200
+              and reset_resp.get("ok") is True
+              and st_old_login == 401 and st_new_login == 200
+              and st_reuse == 401,
+              f"wrong={st_wrong} reset={status} old={st_old_login} "
+              f"new={st_new_login} reuse={st_reuse}")
+        st_noauth, _, _ = call("POST", "/api/auth/recovery-code",
+                               {"salon_id": rec_id})
+        st_other, _, _ = call("POST", "/api/auth/recovery-code",
+                              {"salon_id": rec_id}, token=cycle_token)
+        _, code_a, _ = call("POST", "/api/auth/recovery-code",
+                            {"salon_id": rec_id}, token=rec_token)
+        _, code_b, _ = call("POST", "/api/auth/recovery-code",
+                            {"salon_id": rec_id}, token=rec_token)
+        st_old_code, _, _ = call("POST", "/api/auth/reset-password", {
+            "salon_id": rec_id,
+            "recovery_code": code_a.get("recovery_code"),
+            "new_password": "rec-pass-3"})
+        status, _, _ = call("POST", "/api/auth/reset-password", {
+            "salon_id": rec_id,
+            "recovery_code": code_b.get("recovery_code"),
+            "new_password": "rec-pass-3"})
+        st_login3, auth_rec, _ = call("POST", "/api/auth/login", {
+            "username": rec_id, "password": "rec-pass-3"})
+        rec_token = auth_rec.get("token") or rec_token
+        check("recovery-code naya bane toh purana invalid, auth zaroori",
+              st_noauth == 401 and st_other == 403
+              and code_a.get("recovery_code")
+              != code_b.get("recovery_code")
+              and st_old_code == 401 and status == 200
+              and st_login3 == 200,
+              f"noauth={st_noauth} other={st_other} old={st_old_code} "
+              f"reset={status} login={st_login3}")
+        st_wrong_cur, _, _ = call("POST", "/api/auth/change-password", {
+            "salon_id": rec_id, "current_password": "galat-pass",
+            "new_password": "rec-pass-4"}, token=rec_token)
+        st_noauth, _, _ = call("POST", "/api/auth/change-password", {
+            "salon_id": rec_id, "current_password": "rec-pass-3",
+            "new_password": "rec-pass-4"})
+        status, _, _ = call("POST", "/api/auth/change-password", {
+            "salon_id": rec_id, "current_password": "rec-pass-3",
+            "new_password": "rec-pass-4"}, token=rec_token)
+        st_login4, _, _ = call("POST", "/api/auth/login", {
+            "username": rec_id, "password": "rec-pass-4"})
+        check("change-password: galat current 401, sahi se badle+login",
+              st_wrong_cur == 401 and st_noauth == 401 and status == 200
+              and st_login4 == 200,
+              f"wrong={st_wrong_cur} noauth={st_noauth} change={status} "
+              f"login={st_login4}")
+        # Reset rate limit: upar 5 attempts ho chuke, 5 aur 401, phir 429.
+        reset_statuses = []
+        for _ in range(6):
+            st, _, _ = call("POST", "/api/auth/reset-password", {
+                "salon_id": rec_id, "recovery_code": "ZZZZ-ZZZZ",
+                "new_password": "rec-pass-9"})
+            reset_statuses.append(st)
+        check("reset-password rate limit (10 attempts, phir 429)",
+              reset_statuses == [401] * 5 + [429], f"{reset_statuses}")
     finally:
         proc.terminate()
         try:

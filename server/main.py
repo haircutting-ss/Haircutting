@@ -75,6 +75,20 @@ MAX_SERVICES = 50
 MAX_BARBERS = 50
 MAX_SERVICE_PRICE = 1_000_000
 MAX_SERVICE_MINUTES = 1440
+# Cycle-1 salon profile fields.
+MAX_GALLERY = 5
+MAX_AMENITIES = 12
+MAX_AMENITY_LEN = 60
+MAX_LANGUAGES = 6
+MAX_LANGUAGE_LEN = 30
+MAX_OFFER_TITLE = 80
+MAX_HOLIDAYS = 30
+MAX_BOOKING_SERVICES = 10
+MAX_NOTE = 300
+MAX_STYLE_LINK = 500
+MAX_CANCEL_REASON = 200
+MAX_REPORT_REASON = 500
+MAX_OWNER_REPLY = 500
 
 app = FastAPI(title="Haircutting API")
 
@@ -84,8 +98,11 @@ async def limit_body_size(request, call_next):
     # Bahut bada JSON body server ko phansa sakta hai — pehle hi 413.
     # Sirf salon PUT (photo data URI) ko badi limit milti hai, upar dekho.
     limit = MAX_BODY_BYTES
-    if request.method == "PUT" \
-            and re.fullmatch(r"/api/salons/[^/]+", request.url.path):
+    # Gallery (max 5 photo) register/PUT dono me aa sakti hai.
+    if (request.method == "PUT"
+            and re.fullmatch(r"/api/salons/[^/]+", request.url.path)) \
+            or (request.method == "POST"
+                and request.url.path == "/api/salons/register"):
         limit = MAX_PHOTO_BODY_BYTES
     length = request.headers.get("content-length")
     try:
@@ -228,6 +245,9 @@ def client_ip(request):
 # Fine for a single-process server; resets on restart.
 _booking_attempts = {}
 _login_failures = {}
+_history_attempts = {}
+_report_attempts = {}
+_reset_attempts = {}
 _rate_lock = threading.Lock()
 
 
@@ -274,25 +294,67 @@ def validate_services(raw):
             raise HTTPException(400, "each service needs a name")
         name = clean_str(item.get("name"), "service name",
                          MAX_SERVICE_NAME, required=True)
-        price_raw, minutes_raw = item.get("price", 0), item.get("minutes", 0)
+        price_raw = item.get("price", 0)
+        # duration_min naya naam hai; purana minutes bhi chalta hai.
+        # Dono na hon toh default 30.
+        if item.get("duration_min") is not None:
+            minutes_raw, explicit = item["duration_min"], True
+        elif item.get("minutes") is not None:
+            minutes_raw, explicit = item["minutes"], True
+        else:
+            minutes_raw, explicit = 30, False
         if isinstance(price_raw, bool) or isinstance(minutes_raw, bool) \
                 or not isinstance(price_raw, (int, float, str)) \
                 or not isinstance(minutes_raw, (int, float, str)):
             raise HTTPException(400, "service price/minutes must be numbers")
         try:
             price = float(price_raw)
-            minutes = int(float(minutes_raw))
+            minutes_float = float(minutes_raw)
+            minutes = int(minutes_float)
         except (TypeError, ValueError, OverflowError):
             raise HTTPException(400, "service price/minutes must be numbers")
-        if not math.isfinite(price) or price < 0 or price > MAX_SERVICE_PRICE \
-                or minutes < 0 or minutes > MAX_SERVICE_MINUTES:
+        if not math.isfinite(price) or price < 0 or price > MAX_SERVICE_PRICE:
             raise HTTPException(400, "service price/minutes out of range")
+        if explicit and (not math.isfinite(minutes_float)
+                         or minutes_float != minutes
+                         or minutes < 5 or minutes > 480):
+            raise HTTPException(
+                400, "service duration_min must be between 5 and 480")
+        active_raw = item.get("active", True)
+        if isinstance(active_raw, bool):
+            active = active_raw
+        elif active_raw in (0, 1):
+            active = bool(active_raw)
+        else:
+            raise HTTPException(400, "service active must be true or false")
         services.append({
             "name": name,
             "price": int(price) if price == int(price) else price,
             "minutes": minutes,
+            "duration_min": minutes,
+            "active": active,
         })
     return services
+
+
+def normalize_service(service):
+    """Purani stored service ko naye shape me lao (duration_min/active)."""
+    if not isinstance(service, dict):
+        return service
+    out = dict(service)
+    duration = out.get("duration_min", out.get("minutes"))
+    try:
+        duration = int(float(duration)) if duration is not None else 30
+    except (TypeError, ValueError, OverflowError):
+        duration = 30
+    if duration < 5:
+        duration = 30 if duration <= 0 else 5
+    if duration > 480:
+        duration = 480
+    out["duration_min"] = duration
+    out["minutes"] = duration
+    out["active"] = bool(out.get("active", True))
+    return out
 
 
 def validate_barbers(raw):
@@ -357,6 +419,197 @@ def validate_photo_url(value):
     return value
 
 
+def validate_gallery(raw):
+    if not isinstance(raw, list):
+        raise HTTPException(400, "gallery must be a list of photos")
+    if len(raw) > MAX_GALLERY:
+        raise HTTPException(400, f"too many gallery photos (max {MAX_GALLERY})")
+    gallery = []
+    for photo in raw:
+        # Har photo wahi validation jo photo_url ki hai; khaali item galat.
+        cleaned = validate_photo_url(photo)
+        if cleaned is None:
+            raise HTTPException(400, "gallery photos must not be empty")
+        gallery.append(cleaned)
+    return gallery
+
+
+def _validate_str_list(raw, field, max_items, max_len):
+    if not isinstance(raw, list):
+        raise HTTPException(400, f"{field} must be a list")
+    if len(raw) > max_items:
+        raise HTTPException(400, f"too many {field} (max {max_items})")
+    items = []
+    for value in raw:
+        value = clean_str(value, field, max_len)
+        if value and value not in items:
+            items.append(value)
+    return items
+
+
+def validate_offer(raw):
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise HTTPException(400, "offer must be an object or null")
+    title = clean_str(raw.get("title"), "offer title",
+                      MAX_OFFER_TITLE, required=True)
+    percent_raw = raw.get("percent")
+    if isinstance(percent_raw, bool) \
+            or not isinstance(percent_raw, (int, float, str)):
+        raise HTTPException(400, "offer percent must be a number 0 to 90")
+    try:
+        percent = float(percent_raw)
+    except (TypeError, ValueError, OverflowError):
+        raise HTTPException(400, "offer percent must be a number 0 to 90")
+    if not math.isfinite(percent) or percent < 0 or percent > 90:
+        raise HTTPException(400, "offer percent must be between 0 and 90")
+    return {"title": title,
+            "percent": int(percent) if percent == int(percent) else percent}
+
+
+WEEK_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def _parse_hhmm(value, field, allow_24=False):
+    """'HH:MM' (24h) -> minutes since midnight. Close me 24:00 bhi chalega."""
+    if not isinstance(value, str):
+        raise HTTPException(400, f"{field} must be HH:MM")
+    match = re.fullmatch(r"(\d{1,2}):(\d{2})", value.strip())
+    if not match:
+        raise HTTPException(400, f"{field} must be HH:MM")
+    hour, minute = int(match.group(1)), int(match.group(2))
+    if minute > 59 or hour > 23 and not (allow_24 and hour == 24 and minute == 0):
+        raise HTTPException(400, f"{field} must be HH:MM")
+    return hour * 60 + minute
+
+
+def _hhmm(minutes):
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def validate_weekly_hours(raw):
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or not raw:
+        raise HTTPException(400, "weekly_hours must be an object or null")
+    unknown = set(raw) - set(WEEK_DAYS)
+    if unknown:
+        raise HTTPException(
+            400, "weekly_hours days must be mon, tue, wed, thu, fri, sat, sun")
+    hours = {}
+    for day in WEEK_DAYS:
+        entry = raw.get(day)
+        if entry is None:
+            # Din nahi bheja -> default 09:00-21:00 khula (contract me
+            # saare 7 din bhejna hai; band din closed:true se batao).
+            hours[day] = {"open": "09:00", "close": "21:00", "closed": False}
+            continue
+        if not isinstance(entry, dict):
+            raise HTTPException(400, f"weekly_hours.{day} must be an object")
+        closed_raw = entry.get("closed", False)
+        if isinstance(closed_raw, bool):
+            closed = closed_raw
+        elif closed_raw in (0, 1):
+            closed = bool(closed_raw)
+        else:
+            raise HTTPException(
+                400, f"weekly_hours.{day}.closed must be true or false")
+        open_min = _parse_hhmm(entry.get("open", "09:00"),
+                               f"weekly_hours.{day}.open")
+        close_min = _parse_hhmm(entry.get("close", "21:00"),
+                                f"weekly_hours.{day}.close", allow_24=True)
+        if not closed and close_min <= open_min:
+            raise HTTPException(
+                400, f"weekly_hours.{day}.close must be after open")
+        hours[day] = {"open": _hhmm(open_min), "close": _hhmm(close_min),
+                      "closed": closed}
+    return hours
+
+
+def validate_holidays(raw):
+    if not isinstance(raw, list):
+        raise HTTPException(400, "holidays must be a list of YYYY-MM-DD dates")
+    if len(raw) > MAX_HOLIDAYS:
+        raise HTTPException(400, f"too many holidays (max {MAX_HOLIDAYS})")
+    holidays = []
+    for value in raw:
+        if not isinstance(value, str) \
+                or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value.strip()):
+            raise HTTPException(400, "holidays must be YYYY-MM-DD dates")
+        value = value.strip()
+        try:
+            date.fromisoformat(value)
+        except ValueError:
+            raise HTTPException(400, "holidays must be valid YYYY-MM-DD dates")
+        if value not in holidays:
+            holidays.append(value)
+    return sorted(holidays)
+
+
+def validate_bool_field(value, field):
+    if isinstance(value, bool):
+        return value
+    if value in (0, 1):
+        return bool(value)
+    raise HTTPException(400, f"{field} must be true or false")
+
+
+def salon_profile_fields(body, existing=None):
+    """Register/PUT ke naye profile fields. existing ho toh sirf bheje
+    gaye field badlo; na ho toh defaults. 'verified' owner khud set
+    nahi kar sakta — bheja bhi jaye toh ignore (reject nahi)."""
+    profile = dict(existing) if existing else {
+        "gallery": [], "amenities": [], "languages": [], "offer": None,
+        "weekly_hours": None, "holidays": [], "queue_paused": False,
+        "verified": False,
+    }
+    if "gallery" in body:
+        profile["gallery"] = validate_gallery(body["gallery"])
+    if "amenities" in body:
+        profile["amenities"] = _validate_str_list(
+            body["amenities"], "amenities", MAX_AMENITIES, MAX_AMENITY_LEN)
+    if "languages" in body:
+        profile["languages"] = _validate_str_list(
+            body["languages"], "languages", MAX_LANGUAGES, MAX_LANGUAGE_LEN)
+    if "offer" in body:
+        profile["offer"] = validate_offer(body["offer"])
+    if "weekly_hours" in body:
+        profile["weekly_hours"] = validate_weekly_hours(body["weekly_hours"])
+    if "holidays" in body:
+        profile["holidays"] = validate_holidays(body["holidays"])
+    if "queue_paused" in body:
+        profile["queue_paused"] = validate_bool_field(
+            body["queue_paused"], "queue_paused")
+    return profile
+
+
+def effective_open(manual_open, holidays, weekly_hours, moment=None):
+    """is_open effective: manual open AND aaj holiday nahi AND
+    weekly_hours ho toh abhi (IST) us din ke time range me.
+    queue_paused isme nahi hai — woh alag field hai."""
+    if not manual_open:
+        return False
+    moment = moment or now_local()
+    if moment.date().isoformat() in (holidays or []):
+        return False
+    if weekly_hours:
+        entry = weekly_hours.get(WEEK_DAYS[moment.weekday()])
+        if entry:
+            if entry.get("closed"):
+                return False
+            try:
+                open_min = _parse_hhmm(entry.get("open", "09:00"), "open")
+                close_min = _parse_hhmm(entry.get("close", "21:00"), "close",
+                                        allow_24=True)
+            except HTTPException:
+                return True  # purana kharab data salon band na kare
+            now_min = moment.hour * 60 + moment.minute
+            if not open_min <= now_min < close_min:
+                return False
+    return True
+
+
 def slugify(name):
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
     return slug or "salon"
@@ -409,7 +662,7 @@ def haversine_km(lat1, lng1, lat2, lng2):
 # never stored, and this filter keeps it out of uvicorn's access log too
 # (which would otherwise log the full query string).
 _LOCATION_IN_LOG = re.compile(
-    r"([?&](?:lat|lng|latitude|longitude)=)[^&\s\"']+", re.IGNORECASE)
+    r"([?&](?:lat|lng|latitude|longitude|phone)=)[^&\s\"']+", re.IGNORECASE)
 
 
 class _RedactLocationFilter(logging.Filter):
@@ -527,18 +780,40 @@ def _init_db_once():
             stars INTEGER, text TEXT, name TEXT, created_date TEXT,
             booking_id INTEGER
         );
+        CREATE TABLE IF NOT EXISTS reports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, salon_id TEXT,
+            reason TEXT, phone TEXT, created_date TEXT, created_at TEXT
+        );
     """)
     # Migrate a DB created by an older version (no data is lost).
     _ensure_columns(conn, "salons", {"photo_url": "TEXT", "upi_id": "TEXT",
                                      "latitude": "REAL", "longitude": "REAL",
-                                     "city": "TEXT"})
+                                     "city": "TEXT",
+                                     "gallery": "TEXT", "amenities": "TEXT",
+                                     "languages": "TEXT", "offer": "TEXT",
+                                     "weekly_hours": "TEXT",
+                                     "holidays": "TEXT",
+                                     "queue_paused": "INTEGER DEFAULT 0",
+                                     "verified": "INTEGER DEFAULT 0"})
+    # Recovery code DB me sirf salt+hash; asal code ek baar dikhta hai.
+    _ensure_columns(conn, "owners", {"recovery_salt": "TEXT",
+                                     "recovery_hash": "TEXT"})
     # price = booking ke time ka service price (report ki kamai sahi rahe
     # agar owner baad me price badal de). Purani rows me NULL -> report
     # current price use karega.
     _ensure_columns(conn, "bookings", {"created_at": "TEXT", "created_date": "TEXT",
                                        "price": "NUMERIC",
-                                       "auto_assigned": "INTEGER DEFAULT 0"})
-    _ensure_columns(conn, "reviews", {"booking_id": "INTEGER"})
+                                       "auto_assigned": "INTEGER DEFAULT 0",
+                                       "note": "TEXT", "style_link": "TEXT",
+                                       "services": "TEXT",
+                                       "total_price": "NUMERIC",
+                                       "est_minutes": "INTEGER",
+                                       "proof_code": "TEXT",
+                                       "source": "TEXT DEFAULT 'online'",
+                                       "cancel_reason": "TEXT"})
+    _ensure_columns(conn, "reviews", {"booking_id": "INTEGER",
+                                      "barber_rating": "INTEGER",
+                                      "owner_reply": "TEXT"})
     # Duplicate token / duplicate review DB level par bhi ruke. Purani DB
     # me pehle se duplicates hon toh index nahi banega — app phir bhi
     # chale, isliye error ignore (nayi bookings transaction se safe hain).
@@ -551,7 +826,13 @@ def _init_db_once():
             "CREATE INDEX IF NOT EXISTS idx_bookings_queue "
             "ON bookings(salon_id, created_date, status, token_number)",
             "CREATE INDEX IF NOT EXISTS idx_reviews_salon "
-            "ON reviews(salon_id)"):
+            "ON reviews(salon_id)",
+            "CREATE INDEX IF NOT EXISTS idx_bookings_phone "
+            "ON bookings(customer_phone, id)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_booking_proof "
+            "ON bookings(proof_code) WHERE proof_code IS NOT NULL",
+            "CREATE INDEX IF NOT EXISTS idx_reports_salon "
+            "ON reports(salon_id)"):
         try:
             conn.execute(index_sql)
         except sqlite3.IntegrityError:
@@ -596,8 +877,9 @@ def _init_db_once():
             )
             salt = secrets.token_hex(16)
             pw_hash = hash_password(OWNER_SEED_PASSWORD, salt)
-            conn.execute("INSERT INTO owners VALUES (?,?,?,?)",
-                         (s["id"], s["id"], salt, pw_hash))
+            conn.execute(
+                "INSERT INTO owners (username, salon_id, salt, pw_hash) "
+                "VALUES (?,?,?,?)", (s["id"], s["id"], salt, pw_hash))
     conn.commit()
     conn.close()
 
@@ -637,15 +919,40 @@ def barber_queues(salon_id, barbers, conn):
     return _queues_from_rows(barbers, rows)
 
 
+def _json_loads(raw, default):
+    try:
+        value = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError):
+        return default
+    return default if value is None else value
+
+
 def salon_to_dict(row, conn=None, queue_rows=None):
     d = dict(row)
     d.setdefault("latitude", None)   # very old rows / pre-migration safety
     d["city"] = d.get("city") or ""  # purani row / bina city wala salon
     d["area"] = d.get("area") or ""
     d.setdefault("longitude", None)
-    d["is_open"] = bool(d["is_open"])
-    d["services"] = json.loads(d["services"] or "[]")
-    d["barbers"] = json.loads(d["barbers"] or "[]")
+    # Manual switch alag rakho; is_open effective hai (holiday/hours ke
+    # saath). PUT manual value raw row se leta hai, yahan se nahi.
+    manual_open = bool(d.get("is_open"))
+    d["manual_is_open"] = manual_open
+    services = _json_loads(d.get("services"), [])
+    d["services"] = [normalize_service(s) for s in services] \
+        if isinstance(services, list) else []
+    barbers = _json_loads(d.get("barbers"), [])
+    d["barbers"] = barbers if isinstance(barbers, list) else []
+    for field in ("gallery", "amenities", "languages", "holidays"):
+        value = _json_loads(d.get(field), [])
+        d[field] = value if isinstance(value, list) else []
+    offer = _json_loads(d.get("offer"), None)
+    d["offer"] = offer if isinstance(offer, dict) else None
+    weekly = _json_loads(d.get("weekly_hours"), None)
+    d["weekly_hours"] = weekly if isinstance(weekly, dict) else None
+    d["queue_paused"] = bool(d.get("queue_paused"))
+    d["verified"] = bool(d.get("verified"))
+    d["is_open"] = effective_open(manual_open, d["holidays"],
+                                  d["weekly_hours"])
     if queue_rows is not None:
         # Caller ne sab salon ki queue rows ek query se la di hain.
         d["barber_queues"] = _queues_from_rows(d["barbers"], queue_rows)
@@ -670,6 +977,9 @@ def get_salon_or_404(salon_id):
     return row
 
 
+WALK_IN_PHONE_PREFIX = "walkin-"
+
+
 def booking_to_dict(row):
     """Bookings carry 'token' + 'service' (what the app/website read) and
     'token_number' + 'service_name' (the DB column names)."""
@@ -679,6 +989,32 @@ def booking_to_dict(row):
     # Barber backend ne khud chuna tha ya customer ne? Purani rows me
     # column NULL/0 hai -> False.
     d["auto_assigned"] = bool(d.get("auto_assigned"))
+    # Walk-in bina phone: DB me dummy unique internal phone hai, woh
+    # kabhi bahar nahi dikhega — phone null aayega.
+    phone = d.get("customer_phone")
+    if isinstance(phone, str) and phone.startswith(WALK_IN_PHONE_PREFIX):
+        phone = None
+    d["customer_phone"] = phone
+    d["phone"] = phone
+    services = _json_loads(d.get("services"), None)
+    if not isinstance(services, list) or not services:
+        services = [d["service_name"]] if d.get("service_name") else []
+    d["services"] = services
+    if d.get("total_price") is None:
+        d["total_price"] = d.get("price")
+    d.setdefault("est_minutes", None)
+    d.setdefault("proof_code", None)
+    d["source"] = d.get("source") or "online"
+    d["note"] = d.get("note") or ""
+    d["style_link"] = d.get("style_link") or ""
+    d["cancel_reason"] = d.get("cancel_reason") or ""
+    return d
+
+
+def review_to_dict(row):
+    d = dict(row)
+    d.setdefault("barber_rating", None)
+    d["owner_reply"] = d.get("owner_reply") or ""
     return d
 
 
@@ -686,6 +1022,44 @@ def booking_to_dict(row):
 def hash_password(password, salt):
     # PBKDF2 with 100k rounds — no extra dependency needed.
     return hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100_000).hex()
+
+
+# Recovery code: XXXX-XXXX, confusing akshar (0/O/1/I) nahi. DB me sirf
+# salt+PBKDF2 hash; asal code sirf ek baar response me dikhta hai.
+_RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def make_recovery_code():
+    part = lambda: "".join(secrets.choice(_RECOVERY_ALPHABET)
+                           for _ in range(4))
+    return f"{part()}-{part()}"
+
+
+def _normalize_recovery_code(raw):
+    if not isinstance(raw, str) or len(raw) > 20:
+        return None
+    code = re.sub(r"[^A-Za-z0-9]", "", raw).upper()
+    return code or None
+
+
+def store_recovery_code(conn, salon_id):
+    """Naya recovery code banao, hash save karo (purana invalid), code do."""
+    code = make_recovery_code()
+    salt = secrets.token_hex(16)
+    conn.execute(
+        "UPDATE owners SET recovery_salt=?, recovery_hash=? WHERE salon_id=?",
+        (salt, hash_password(_normalize_recovery_code(code), salt), salon_id))
+    return code
+
+
+def make_proof_code(conn):
+    """6-char uppercase alphanum proof code, DB me pehle se na ho."""
+    for _ in range(20):
+        code = "".join(secrets.choice(_RECOVERY_ALPHABET) for _ in range(6))
+        if not conn.execute("SELECT 1 FROM bookings WHERE proof_code=?",
+                            (code,)).fetchone():
+            return code
+    return "".join(secrets.choice(_RECOVERY_ALPHABET) for _ in range(6))
 
 
 def make_token(salon_id):
@@ -845,8 +1219,14 @@ def register_salon(body: dict):
     closing_time = clean_str(body.get("closing_time"), "closing_time",
                              MAX_TIME) or "9:00 PM"
     services = validate_services(body["services"]) if body.get("services") is not None \
-        else [{"name": "Haircut", "price": 150, "minutes": 20}]
+        else [{"name": "Haircut", "price": 150, "minutes": 20,
+               "duration_min": 20, "active": True}]
     barbers = validate_barbers(body["barbers"]) if body.get("barbers") is not None else []
+    profile = salon_profile_fields(body)
+    manual_open = validate_bool_field(body["is_open"], "is_open") \
+        if "is_open" in body else True
+    photo_url = validate_photo_url(body["photo_url"]) \
+        if "photo_url" in body else None
     upi_id = clean_str(body.get("upi_id"), "upi_id", MAX_UPI) or None
     latitude, longitude, sent = body_coordinates(body)
     if len(sent) == 1:
@@ -886,15 +1266,28 @@ def register_salon(body: dict):
             "INSERT INTO salons (id, name, area, city, distance_km, rating,"
             " review_count, phone, is_open, current_number, last_token,"
             " opening_time, closing_time, services, barbers, photo_url,"
-            " upi_id, latitude, longitude)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (salon_id, name, area, city, 0, 0, 0, phone, 1, 0, 0,
+            " upi_id, latitude, longitude, gallery, amenities, languages,"
+            " offer, weekly_hours, holidays, queue_paused, verified)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (salon_id, name, area, city, 0, 0, 0, phone,
+             1 if manual_open else 0, 0, 0,
              opening_time, closing_time, json.dumps(services),
-             json.dumps(barbers), None, upi_id, latitude, longitude),
+             json.dumps(barbers), photo_url, upi_id, latitude, longitude,
+             json.dumps(profile["gallery"]), json.dumps(profile["amenities"]),
+             json.dumps(profile["languages"]),
+             json.dumps(profile["offer"]) if profile["offer"] else None,
+             json.dumps(profile["weekly_hours"])
+             if profile["weekly_hours"] else None,
+             json.dumps(profile["holidays"]),
+             1 if profile["queue_paused"] else 0, 0),
         )
         salt = secrets.token_hex(16)
-        conn.execute("INSERT INTO owners VALUES (?,?,?,?)",
-                     (salon_id, salon_id, salt, hash_password(password, salt)))
+        conn.execute(
+            "INSERT INTO owners (username, salon_id, salt, pw_hash) "
+            "VALUES (?,?,?,?)",
+            (salon_id, salon_id, salt, hash_password(password, salt)))
+        # Recovery code ek hi baar response me; DB me sirf hash gaya.
+        recovery_code = store_recovery_code(conn, salon_id)
         conn.commit()
         row = conn.execute("SELECT * FROM salons WHERE id=?", (salon_id,)).fetchone()
         salon = salon_to_dict(row, conn)
@@ -904,7 +1297,8 @@ def register_salon(body: dict):
     finally:
         conn.close()
     return JSONResponse(status_code=201,
-                        content={"salon": salon, "token": make_token(salon_id)})
+                        content={"salon": salon, "token": make_token(salon_id),
+                                 "recovery_code": recovery_code})
 
 
 @app.put("/api/salons/{salon_id}")
@@ -929,10 +1323,16 @@ def update_salon(salon_id: str, body: dict, authorization: str = Header(None)):
         salon["barbers"] = validate_barbers(body["barbers"])
     if "services" in body:
         salon["services"] = validate_services(body["services"])
+    # Manual switch: body me aaya toh wahi, warna purana manual value
+    # (effective is_open holiday/hours se false ho sakta hai, woh manual
+    # ko overwrite nahi karega).
+    manual_open = salon["manual_is_open"]
     if "is_open" in body:
-        if not isinstance(body["is_open"], bool) and body["is_open"] not in (0, 1):
-            raise HTTPException(400, "is_open must be true or false")
-        salon["is_open"] = bool(body["is_open"])
+        manual_open = validate_bool_field(body["is_open"], "is_open")
+    profile = salon_profile_fields(body, existing={
+        field: salon[field] for field in
+        ("gallery", "amenities", "languages", "offer", "weekly_hours",
+         "holidays", "queue_paused", "verified")})
     if "upi_id" in body:
         salon["upi_id"] = clean_str(body["upi_id"], "upi_id", MAX_UPI) or None
     if "photo_url" in body:
@@ -950,12 +1350,20 @@ def update_salon(salon_id: str, body: dict, authorization: str = Header(None)):
     conn.execute(
         "UPDATE salons SET name=?, area=?, city=?, phone=?, is_open=?, "
         "opening_time=?, closing_time=?, upi_id=?, photo_url=?, services=?, "
-        "barbers=?, latitude=?, longitude=? WHERE id=?",
+        "barbers=?, latitude=?, longitude=?, gallery=?, amenities=?, "
+        "languages=?, offer=?, weekly_hours=?, holidays=?, queue_paused=? "
+        "WHERE id=?",
         (salon["name"], salon["area"], salon.get("city") or "", salon["phone"],
-         1 if salon["is_open"] else 0, salon["opening_time"], salon["closing_time"],
+         1 if manual_open else 0, salon["opening_time"], salon["closing_time"],
          salon["upi_id"], salon["photo_url"], json.dumps(salon["services"]),
          json.dumps(salon["barbers"]), salon.get("latitude"),
-         salon.get("longitude"), salon_id),
+         salon.get("longitude"), json.dumps(profile["gallery"]),
+         json.dumps(profile["amenities"]), json.dumps(profile["languages"]),
+         json.dumps(profile["offer"]) if profile["offer"] else None,
+         json.dumps(profile["weekly_hours"])
+         if profile["weekly_hours"] else None,
+         json.dumps(profile["holidays"]),
+         1 if profile["queue_paused"] else 0, salon_id),
     )
     conn.commit()
     row = conn.execute("SELECT * FROM salons WHERE id=?", (salon_id,)).fetchone()
@@ -965,18 +1373,171 @@ def update_salon(salon_id: str, body: dict, authorization: str = Header(None)):
 
 
 # --- bookings ---------------------------------------------------------------
+def _closed_reason(row):
+    """Salon abhi band hai toh saaf wajah, warna None. queue_paused
+    isme nahi hai (woh alag hai, salon open dikh sakta hai)."""
+    if not row["is_open"]:
+        return "salon is closed right now"
+    holidays = _json_loads(row["holidays"] if "holidays" in row.keys()
+                           else None, [])
+    weekly = _json_loads(row["weekly_hours"] if "weekly_hours" in row.keys()
+                         else None, None)
+    moment = now_local()
+    if moment.date().isoformat() in (holidays or []):
+        return "salon is closed today (holiday)"
+    if not effective_open(True, [], weekly, moment):
+        return "salon is closed right now (outside opening hours)"
+    return None
+
+
+def _parse_service_names(body):
+    """services list (names ya {name} objects) ya purana service string.
+    Returns list of names, ya None agar kuch bheja hi nahi."""
+    if body.get("services") is not None:
+        raw = body["services"]
+        if not isinstance(raw, list) or not raw:
+            raise HTTPException(400, "services must be a non-empty list")
+        if len(raw) > MAX_BOOKING_SERVICES:
+            raise HTTPException(
+                400, f"too many services (max {MAX_BOOKING_SERVICES})")
+        names = []
+        for item in raw:
+            if isinstance(item, dict):
+                item = item.get("name")
+            name = clean_str(item, "service", MAX_SERVICE_NAME, required=True)
+            if name not in names:
+                names.append(name)
+        return names
+    service_raw = body.get("service") if body.get("service") is not None \
+        else body.get("service_name")
+    if service_raw is None:
+        return None
+    name = clean_str(service_raw, "service", MAX_SERVICE_NAME)
+    return [name] if name else None
+
+
+def _resolve_booking_services(salon_services, names):
+    """Names -> (total_price_before_offer, est_minutes). Unknown ya
+    inactive service -> 400. Salon ke paas service list hi na ho toh
+    purana behaviour: naam chalega, price 0, 30 minute."""
+    if not salon_services:
+        return 0, 30 * len(names)
+    by_name = {s["name"]: normalize_service(s) for s in salon_services
+               if isinstance(s, dict) and s.get("name")}
+    total, minutes = 0, 0
+    for name in names:
+        service = by_name.get(name)
+        if service is None:
+            raise HTTPException(400, "no such service at this salon")
+        if not service["active"]:
+            raise HTTPException(
+                400, f"service '{name}' is not available right now")
+        total += service.get("price") or 0
+        minutes += service["duration_min"]
+    return total, minutes
+
+
+def _apply_offer(total, offer):
+    percent = (offer or {}).get("percent") or 0
+    try:
+        percent = float(percent)
+    except (TypeError, ValueError):
+        percent = 0
+    if percent <= 0:
+        return int(total) if float(total) == int(total) else total
+    discounted = total * (100 - percent) / 100
+    return int(math.floor(discounted + 0.5))  # round half up
+
+
+def _assign_barber(conn, salon_id, today, barbers, barber):
+    """Barber empty/missing/'any' -> aaj ke active bookings gin ke sabse
+    khaali barber (tie par barbers order me pehla). Transaction ke andar
+    chalao taaki parallel booking balance rahe."""
+    if not barber or barber.lower() == "any":
+        if not barbers:
+            return "", False
+        rows = conn.execute(
+            "SELECT barber, COUNT(*) AS n FROM bookings "
+            "WHERE salon_id=? AND created_date=? "
+            "AND status IN ('waiting','serving') GROUP BY barber",
+            (salon_id, today)).fetchall()
+        counts = {r["barber"]: r["n"] for r in rows}
+        return min(barbers, key=lambda name: counts.get(name, 0)), True
+    if barber not in barbers:
+        raise HTTPException(400, "no such barber at this salon")
+    return barber, False
+
+
+def _insert_booking(conn, row, *, customer_name, phone, names, barber,
+                    auto_assigned, time_slot, note, style_link, source):
+    """Token + proof_code ke saath booking insert (transaction ke andar,
+    commit caller karega). price column = total_price snapshot, report
+    ki kamai isi se banti hai."""
+    salon_id = row["id"]
+    services = _json_loads(row["services"], [])
+    services = services if isinstance(services, list) else []
+    offer = _json_loads(row["offer"] if "offer" in row.keys() else None, None)
+    subtotal, est_minutes = _resolve_booking_services(services, names)
+    total_price = _apply_offer(subtotal, offer if isinstance(offer, dict)
+                               else None)
+    today = today_local().isoformat()
+    token = row["last_token"] + 1
+    proof_code = make_proof_code(conn)
+    now = now_local()
+    service_name = ", ".join(names)
+    cur = conn.execute(
+        "INSERT INTO bookings (salon_id, token_number, service_name, barber,"
+        " customer_name, customer_phone, time_slot, status, created_date,"
+        " created_at, price, auto_assigned, note, style_link, services,"
+        " total_price, est_minutes, proof_code, source, cancel_reason)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (salon_id, token, service_name, barber or None, customer_name,
+         phone, time_slot or None, "waiting", today,
+         now.isoformat(timespec="seconds"), total_price,
+         1 if auto_assigned else 0, note or "", style_link or "",
+         json.dumps(names), total_price, est_minutes, proof_code, source,
+         None),
+    )
+    conn.execute("UPDATE salons SET last_token=? WHERE id=?",
+                 (token, salon_id))
+    return booking_to_dict({
+        "id": cur.lastrowid, "salon_id": salon_id, "token_number": token,
+        "service_name": service_name, "barber": barber or None,
+        "customer_name": customer_name, "customer_phone": phone,
+        "time_slot": time_slot or None, "status": "waiting",
+        "created_date": today,
+        "created_at": now.isoformat(timespec="seconds"),
+        "price": total_price, "auto_assigned": 1 if auto_assigned else 0,
+        "note": note or "", "style_link": style_link or "",
+        "services": names, "total_price": total_price,
+        "est_minutes": est_minutes, "proof_code": proof_code,
+        "source": source, "cancel_reason": None,
+    })
+
+
+def _validate_style_link(raw):
+    link = clean_str(raw, "style_link", MAX_STYLE_LINK)
+    if not link:
+        return ""
+    if not re.fullmatch(r"https?://[^\s/]+[^\s]*", link, re.IGNORECASE):
+        raise HTTPException(
+            400, "style_link must be an http(s) link or empty")
+    return link
+
+
 @app.post("/api/bookings")
 def create_booking(body: dict, request: Request):
     init_db()
     salon_id = clean_str(body.get("salon_id"), "salon_id", MAX_USERNAME + 20)
-    # 'service' is the contract name; 'service_name' (old clients) also works.
-    service_raw = body.get("service") if body.get("service") is not None \
-        else body.get("service_name")
-    service_name = clean_str(service_raw, "service", MAX_SERVICE_NAME)
+    names = _parse_service_names(body)
     barber = clean_str(body.get("barber"), "barber", MAX_NAME)
     customer_name = clean_str(body.get("customer_name"), "customer_name", MAX_NAME)
     raw_phone = body.get("customer_phone")
+    if raw_phone is None:
+        raw_phone = body.get("phone")
     time_slot = clean_str(body.get("time_slot"), "time_slot", MAX_TIME)
+    note = clean_str(body.get("note"), "note", MAX_NOTE)
+    style_link = _validate_style_link(body.get("style_link"))
     phone = normalize_phone(raw_phone)
 
     # Rate limit: max 5 booking attempts per phone (and per phone+IP pair)
@@ -988,7 +1549,7 @@ def create_booking(body: dict, request: Request):
     if over_phone or over_pair:
         raise HTTPException(429, "too many booking attempts, try again later")
 
-    if not all([salon_id, service_name, customer_name]) or raw_phone is None \
+    if not salon_id or not names or not customer_name or raw_phone is None \
             or (isinstance(raw_phone, str) and not raw_phone.strip()):
         raise HTTPException(400, "salon_id, service, customer_name and "
                                  "customer_phone are all required")
@@ -998,81 +1559,124 @@ def create_booking(body: dict, request: Request):
     conn = connect()
     try:
         # BEGIN IMMEDIATE: token number salon row se isi transaction me
-        # banta hai — 20 parallel booking me bhi token duplicate nahi hoga
-        # aur duplicate-phone check bhi race nahi karega.
+        # banta hai — parallel booking me token duplicate nahi hoga aur
+        # duplicate-phone check bhi race nahi karega.
         conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT * FROM salons WHERE id=?",
                            (salon_id,)).fetchone()
         if row is None:
             raise HTTPException(404, "salon not found")
-        # Write lock ke andar salon_to_dict mat chalao — woh barber_queues
-        # ki alag query chalata hai aur baaki writers utni der rukte hain
-        # (200 parallel booking load test). Sirf chahiye wale field lo.
-        if not row["is_open"]:
-            raise HTTPException(400, "salon is closed right now")
-        services = json.loads(row["services"] or "[]")
-        barbers = json.loads(row["barbers"] or "[]")
-        service = next((s for s in services
-                        if s["name"] == service_name), None)
-        if services and service is None:
-            raise HTTPException(400, "no such service at this salon")
+        # Band (manual/holiday/hours) ya queue paused -> 409 saaf error.
+        reason = _closed_reason(row)
+        if reason:
+            raise HTTPException(409, reason)
+        if row["queue_paused"]:
+            raise HTTPException(
+                409, "queue is paused, new bookings are not being "
+                     "accepted right now")
+        barbers = _json_loads(row["barbers"], [])
+        barbers = barbers if isinstance(barbers, list) else []
         today = today_local().isoformat()
-        # Barber auto-assign: barber empty/missing/"any" (case-insensitive,
-        # aas-paas ke space clean_str ne hata diye) ho toh aaj ke active
-        # (waiting+serving) bookings gin ke sabse khaali barber chuno;
-        # tie par salon.barbers order me pehla (min pehla hi deta hai).
-        # Ye ginati isi BEGIN IMMEDIATE transaction ke andar hai, isliye
-        # parallel "any" bookings bhi ek hi barber par nahi girengi.
-        auto_assigned = False
-        if not barber or barber.lower() == "any":
-            if barbers:
-                rows = conn.execute(
-                    "SELECT barber, COUNT(*) AS n FROM bookings "
-                    "WHERE salon_id=? AND created_date=? "
-                    "AND status IN ('waiting','serving') GROUP BY barber",
-                    (salon_id, today)).fetchall()
-                counts = {r["barber"]: r["n"] for r in rows}
-                barber = min(barbers,
-                             key=lambda name: counts.get(name, 0))
-                auto_assigned = True
-            else:
-                # Salon ke paas barber hi nahi — purana behaviour: bina
-                # barber booking ban jaye, auto_assigned False.
-                barber = ""
-        elif barber not in barbers:
-            raise HTTPException(400, "no such barber at this salon")
+        barber, auto_assigned = _assign_barber(
+            conn, salon_id, today, barbers, barber)
         # One active (waiting/serving) booking per phone per salon.
         active = conn.execute(
             "SELECT customer_phone FROM bookings WHERE salon_id=? AND created_date=? "
             "AND status IN ('waiting','serving')", (salon_id, today)).fetchall()
         if any(normalize_phone(r["customer_phone"]) == phone for r in active):
             raise HTTPException(409, "this phone already has an active booking at this salon")
-        token = row["last_token"] + 1
-        now = now_local()
-        cur = conn.execute(
-            "INSERT INTO bookings (salon_id, token_number, service_name, barber,"
-            " customer_name, customer_phone, time_slot, status, created_date,"
-            " created_at, price, auto_assigned) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (salon_id, token, service_name, barber or None, customer_name,
-             phone, time_slot or None, "waiting", today,
-             now.isoformat(timespec="seconds"),
-             service["price"] if service else None,
-             1 if auto_assigned else 0),
-        )
-        conn.execute("UPDATE salons SET last_token=? WHERE id=?", (token, salon_id))
+        booking = _insert_booking(
+            conn, row, customer_name=customer_name, phone=phone, names=names,
+            barber=barber, auto_assigned=auto_assigned,
+            time_slot=time_slot, note=note, style_link=style_link,
+            source="online")
         conn.commit()
-        # Commit ke baad row phir SELECT karne ki zaroorat nahi — saare
-        # field yahin pata hain (ek query bachi, parallel load me kaam ki).
-        return booking_to_dict({
-            "id": cur.lastrowid, "salon_id": salon_id,
-            "token_number": token, "service_name": service_name,
-            "barber": barber or None, "customer_name": customer_name,
-            "customer_phone": phone, "time_slot": time_slot or None,
-            "status": "waiting", "created_date": today,
-            "created_at": now.isoformat(timespec="seconds"),
-            "price": service["price"] if service else None,
-            "auto_assigned": 1 if auto_assigned else 0,
-        })
+        return booking
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+@app.get("/api/bookings/history")
+def booking_history(request: Request, phone: str = None):
+    """Us phone ki bookings, nayi pehle, max 50. Phone validate +
+    rate limit (20/hour per IP+phone); phone log me redacted hai."""
+    init_db()
+    normalized = normalize_phone(phone)
+    if normalized is None:
+        raise HTTPException(400, "phone must be a valid 10-digit Indian number")
+    if _rate_limited(_history_attempts, (client_ip(request), normalized),
+                     20, 3600):
+        raise HTTPException(429, "too many history requests, try again later")
+    conn = connect()
+    rows = conn.execute(
+        "SELECT * FROM bookings WHERE customer_phone=? "
+        "ORDER BY created_at DESC, id DESC LIMIT 50",
+        (normalized,)).fetchall()
+    # Purani rows me phone +91 format me ho sakta hai — woh bhi milein.
+    if len(rows) < 50:
+        extra = conn.execute(
+            "SELECT * FROM bookings WHERE customer_phone LIKE ? "
+            "ORDER BY created_at DESC, id DESC LIMIT 50",
+            ("%" + normalized,)).fetchall()
+        seen = {r["id"] for r in rows}
+        rows = list(rows) + [r for r in extra
+                             if r["id"] not in seen
+                             and normalize_phone(r["customer_phone"])
+                             == normalized]
+        rows.sort(key=lambda r: (r["created_at"] or "", r["id"]),
+                  reverse=True)
+        rows = rows[:50]
+    conn.close()
+    return [booking_to_dict(r) for r in rows]
+
+
+@app.post("/api/salons/{salon_id}/walk-in")
+def walk_in_booking(salon_id: str, body: dict,
+                    authorization: str = Header(None)):
+    """Owner dukaan par aaye customer ko queue me jode. Phone optional:
+    na ho toh dummy unique internal phone (response me phone null).
+    Owner khud jod raha hai, isliye closed/queue_paused online booking
+    rokta hai, walk-in nahi. Barber na do toh auto-assign."""
+    init_db()
+    require_owner(salon_id, authorization)
+    customer_name = clean_str(body.get("customer_name"), "customer_name",
+                              MAX_NAME, required=True)
+    names = _parse_service_names(body)
+    if not names:
+        raise HTTPException(400, "service is required")
+    barber = clean_str(body.get("barber"), "barber", MAX_NAME)
+    note = clean_str(body.get("note"), "note", MAX_NOTE)
+    raw_phone = body.get("phone")
+    if raw_phone is None:
+        raw_phone = body.get("customer_phone")
+    if raw_phone is None or (isinstance(raw_phone, str)
+                             and not raw_phone.strip()):
+        phone = WALK_IN_PHONE_PREFIX + secrets.token_hex(8)
+    else:
+        phone = normalize_phone(raw_phone)
+        if phone is None:
+            raise HTTPException(
+                400, "phone must be a valid 10-digit Indian number")
+    conn = connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT * FROM salons WHERE id=?",
+                           (salon_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "salon not found")
+        barbers = _json_loads(row["barbers"], [])
+        barbers = barbers if isinstance(barbers, list) else []
+        barber, auto_assigned = _assign_barber(
+            conn, salon_id, today_local().isoformat(), barbers, barber)
+        booking = _insert_booking(
+            conn, row, customer_name=customer_name, phone=phone, names=names,
+            barber=barber, auto_assigned=auto_assigned, time_slot=None,
+            note=note, style_link="", source="walk_in")
+        conn.commit()
+        return booking
     except BaseException:
         conn.rollback()
         raise
@@ -1093,9 +1697,13 @@ def get_booking(booking_id: int):
 
 @app.post("/api/bookings/{booking_id}/cancel")
 def cancel_booking(booking_id: int, body: dict):
-    """Customer cancels their own booking — phone must match."""
+    """Customer cancels their own booking — phone must match.
+    reason optional (max 200), booking me cancel_reason save hota hai."""
     init_db()
     phone = normalize_phone(body.get("phone"))
+    reason_raw = body.get("reason") if body.get("reason") is not None \
+        else body.get("cancel_reason")
+    cancel_reason = clean_str(reason_raw, "reason", MAX_CANCEL_REASON)
     conn = connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -1107,8 +1715,9 @@ def cancel_booking(booking_id: int, body: dict):
             raise HTTPException(403, "phone does not match this booking")
         if row["status"] not in ("waiting", "serving"):
             raise HTTPException(409, f"a {row['status']} booking cannot be cancelled")
-        conn.execute("UPDATE bookings SET status='cancelled' WHERE id=?",
-                     (booking_id,))
+        conn.execute(
+            "UPDATE bookings SET status='cancelled', cancel_reason=? "
+            "WHERE id=?", (cancel_reason or None, booking_id))
         conn.commit()
         updated = conn.execute("SELECT * FROM bookings WHERE id=?",
                                (booking_id,)).fetchone()
@@ -1369,7 +1978,7 @@ def list_reviews(salon_id: str):
         "SELECT * FROM reviews WHERE salon_id=? ORDER BY id DESC", (salon_id,)
     ).fetchall()
     conn.close()
-    return [dict(r) for r in rows]
+    return [review_to_dict(r) for r in rows]
 
 
 @app.post("/api/salons/{salon_id}/reviews")
@@ -1386,6 +1995,12 @@ def add_review(salon_id: str, body: dict):
     if not isinstance(stars, int) or isinstance(stars, bool) or stars < 1 or stars > 5:
         raise HTTPException(400, "stars must be 1 to 5")
     text = clean_str(body.get("text"), "text", MAX_REVIEW_TEXT)
+    barber_rating = body.get("barber_rating")
+    if barber_rating is not None and (
+            not isinstance(barber_rating, int)
+            or isinstance(barber_rating, bool)
+            or barber_rating < 1 or barber_rating > 5):
+        raise HTTPException(400, "barber_rating must be 1 to 5")
     phone = normalize_phone(body.get("phone"))
     conn = connect()
     try:
@@ -1403,10 +2018,11 @@ def add_review(salon_id: str, body: dict):
                         (booking_id,)).fetchone():
             raise HTTPException(409, "this booking already has a review")
         cur = conn.execute(
-            "INSERT INTO reviews (salon_id, stars, text, name, created_date, booking_id)"
-            " VALUES (?,?,?,?,?,?)",
+            "INSERT INTO reviews (salon_id, stars, text, name, created_date,"
+            " booking_id, barber_rating, owner_reply)"
+            " VALUES (?,?,?,?,?,?,?,?)",
             (salon_id, stars, text, booking["customer_name"],
-             today_local().isoformat(), booking_id),
+             today_local().isoformat(), booking_id, barber_rating, None),
         )
         # Fold the new review into the salon's average rating (fresh row,
         # transaction ke andar — purana rating overwrite nahi hoga).
@@ -1419,12 +2035,69 @@ def add_review(salon_id: str, body: dict):
         conn.commit()
         review = conn.execute("SELECT * FROM reviews WHERE id=?",
                               (cur.lastrowid,)).fetchone()
-        return dict(review)
+        return review_to_dict(review)
     except BaseException:
         conn.rollback()
         raise
     finally:
         conn.close()
+
+
+@app.put("/api/salons/{salon_id}/reviews/{review_id}/reply")
+def reply_review(salon_id: str, review_id: int, body: dict,
+                 authorization: str = Header(None)):
+    """Owner review ka jawab de (reply max 500; khaali = jawab hatao)."""
+    init_db()
+    require_owner(salon_id, authorization)
+    reply = clean_str(body.get("reply"), "reply", MAX_OWNER_REPLY)
+    conn = connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT * FROM reviews WHERE id=? AND salon_id=?",
+            (review_id, salon_id)).fetchone()
+        if row is None:
+            raise HTTPException(404, "review not found at this salon")
+        conn.execute("UPDATE reviews SET owner_reply=? WHERE id=?",
+                     (reply or None, review_id))
+        conn.commit()
+        updated = conn.execute("SELECT * FROM reviews WHERE id=?",
+                               (review_id,)).fetchone()
+        return review_to_dict(updated)
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+@app.post("/api/salons/{salon_id}/report")
+def report_salon(salon_id: str, body: dict, request: Request):
+    """Customer salon ki shikayat kare. Reports table me save hoti hai;
+    owner ko report list nahi milti (koi list endpoint hi nahi hai).
+    Rate limit: 5/hour per IP+salon."""
+    init_db()
+    get_salon_or_404(salon_id)
+    if _rate_limited(_report_attempts, (client_ip(request), salon_id),
+                     5, 3600):
+        raise HTTPException(429, "too many reports, try again later")
+    reason = clean_str(body.get("reason"), "reason", MAX_REPORT_REASON,
+                       required=True)
+    phone = None
+    if body.get("phone") is not None and str(body["phone"]).strip():
+        phone = normalize_phone(body["phone"])
+        if phone is None:
+            raise HTTPException(
+                400, "phone must be a valid 10-digit Indian number")
+    conn = connect()
+    conn.execute(
+        "INSERT INTO reports (salon_id, reason, phone, created_date,"
+        " created_at) VALUES (?,?,?,?,?)",
+        (salon_id, reason, phone, today_local().isoformat(),
+         now_local().isoformat(timespec="seconds")))
+    conn.commit()
+    conn.close()
+    return {"ok": True}
 
 
 # --- auth -------------------------------------------------------------------
@@ -1454,3 +2127,111 @@ def login(body: dict, request: Request):
     with _rate_lock:
         _login_failures.pop(key, None)
     return {"token": make_token(row["salon_id"]), "salon_id": row["salon_id"]}
+
+
+def _validate_new_password(password):
+    if not isinstance(password, str) or len(password) < 4:
+        raise HTTPException(400, "password must be at least 4 characters")
+    if len(password) > MAX_PASSWORD:
+        raise HTTPException(
+            400, f"password is too long (max {MAX_PASSWORD} characters)")
+    return password
+
+
+def _set_owner_password(conn, salon_id, new_password):
+    salt = secrets.token_hex(16)
+    conn.execute("UPDATE owners SET salt=?, pw_hash=? WHERE salon_id=?",
+                 (salt, hash_password(new_password, salt), salon_id))
+
+
+@app.post("/api/auth/recovery-code")
+def new_recovery_code(body: dict, authorization: str = Header(None)):
+    """Owner naya recovery code banaye — purana turant invalid.
+    Code sirf is response me dikhta hai, DB me hash hai."""
+    init_db()
+    salon_id = clean_str(body.get("salon_id"), "salon_id",
+                         MAX_USERNAME + 20, required=True)
+    require_owner(salon_id, authorization)
+    conn = connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        if not conn.execute("SELECT 1 FROM owners WHERE salon_id=?",
+                            (salon_id,)).fetchone():
+            raise HTTPException(404, "salon not found")
+        code = store_recovery_code(conn, salon_id)
+        conn.commit()
+        return {"recovery_code": code, "salon_id": salon_id}
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+@app.post("/api/auth/reset-password")
+def reset_password(body: dict, request: Request):
+    """Recovery code se password badlo. Sahi code ek baar chalta hai
+    (use ke baad invalid). Rate limit: 10 attempts/hour per IP+salon.
+    Galat salon/code dono par ek hi 401 (enumeration na ho)."""
+    init_db()
+    salon_id = clean_str(body.get("salon_id"), "salon_id",
+                         MAX_USERNAME + 20, required=True)
+    new_password = _validate_new_password(body.get("new_password"))
+    code = _normalize_recovery_code(body.get("recovery_code"))
+    if _rate_limited(_reset_attempts, (client_ip(request), salon_id),
+                     10, 3600):
+        raise HTTPException(429, "too many reset attempts, try again later")
+    if code is None:
+        raise HTTPException(401, "invalid recovery code")
+    conn = connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT * FROM owners WHERE salon_id=?",
+                           (salon_id,)).fetchone()
+        if row is None or not row["recovery_hash"] \
+                or not row["recovery_salt"] or not hmac.compare_digest(
+                    hash_password(code, row["recovery_salt"]),
+                    row["recovery_hash"]):
+            raise HTTPException(401, "invalid recovery code")
+        _set_owner_password(conn, salon_id, new_password)
+        conn.execute(
+            "UPDATE owners SET recovery_salt=NULL, recovery_hash=NULL "
+            "WHERE salon_id=?", (salon_id,))
+        conn.commit()
+        return {"ok": True, "salon_id": salon_id}
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+@app.post("/api/auth/change-password")
+def change_password(body: dict, authorization: str = Header(None)):
+    """Owner login hote hue password badle (current password chahiye)."""
+    init_db()
+    salon_id = clean_str(body.get("salon_id"), "salon_id",
+                         MAX_USERNAME + 20, required=True)
+    require_owner(salon_id, authorization)
+    current = body.get("current_password")
+    if not isinstance(current, str) or len(current) > MAX_PASSWORD:
+        raise HTTPException(400, "current_password must be text")
+    new_password = _validate_new_password(body.get("new_password"))
+    conn = connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT * FROM owners WHERE salon_id=?",
+                           (salon_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "salon not found")
+        if not hmac.compare_digest(hash_password(current, row["salt"]),
+                                   row["pw_hash"]):
+            raise HTTPException(401, "current password is wrong")
+        _set_owner_password(conn, salon_id, new_password)
+        conn.commit()
+        return {"ok": True, "salon_id": salon_id}
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()

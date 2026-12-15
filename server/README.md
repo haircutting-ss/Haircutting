@@ -52,16 +52,40 @@ Passwords are stored as PBKDF2 hashes, tokens are HMAC-signed and last
 24 hours. Send the token as `Authorization: Bearer <token>`.
 An owner can only manage **their own** salon — another salon's token
 gets 403. Login is rate-limited: 10 failed attempts per IP+username in
-10 minutes → 429.
+10 minutes → 429. Register par ek **recovery code** (`XXXX-XXXX`)
+milta hai — password bhool jao toh usi se reset hota hai
+(`/api/auth/reset-password`); DB me code ka sirf salt+hash hai, asal
+code kabhi log/save nahi hota. Owner login hote hue naya code bana
+sakta hai (`/api/auth/recovery-code`, purana invalid) ya password
+badal sakta hai (`/api/auth/change-password`).
 
 ## API endpoints (all under `/api`)
 
-Salon objects carry the usual fields (`id, name, area, distance_km,
+Salon objects carry the usual fields (`id, name, area, city, distance_km,
 rating, review_count, phone, is_open, current_number, last_token,
 opening_time, closing_time, services, barbers, photo_url, upi_id,
-latitude, longitude`) plus
+latitude, longitude`) plus the profile fields `gallery` (list of photo
+strings, max 5, same validation as `photo_url`), `amenities` (max 12),
+`languages` (max 6), `offer` (`{title, percent}` with percent 0–90, or
+`null`), `weekly_hours`
+(`{mon..sun: {open: "09:00", close: "21:00", closed: bool}}` or `null`;
+close may be `"24:00"`), `holidays` (list of `YYYY-MM-DD`, max 30),
+`queue_paused` (bool), `verified` (bool — the owner cannot set it;
+sending it in register/PUT is ignored, never rejected) and
 `barber_queues`: `[{barber, now_serving, waiting, next_token}]` —
 barber-wise queue for today (tokens stay salon-wise).
+Each service is `{name, price, minutes, duration_min, active}`:
+`duration_min` is 5–480 (default 30; the old `minutes` name is still
+accepted and kept in sync), `active` defaults to `true` and an inactive
+service cannot be booked. Barbers are editable through PUT.
+
+**Effective `is_open`:** manual switch (`manual_is_open` in the salon
+object) **and** today is not a holiday **and** — when `weekly_hours` is
+set — the current IST time is inside today's range (and the day is not
+`closed`). `queue_paused` is separate: the salon can look open while
+new online bookings are refused. Booking a closed or queue-paused
+salon returns **409** with a clear message (closed / holiday / outside
+opening hours / queue paused).
 `latitude`/`longitude` are the salon's own location (`null` if the owner
 has not set one): the owner gives them voluntarily in the register/edit
 form, knowing they are public — that consent is what makes a salon's
@@ -103,25 +127,33 @@ aati hai.
 | GET | `/api/health` | — | `{"status": "ok"}` |
 | GET | `/api/salons` | — | All salons (stored `distance_km` order). With `?lat=&lng=`: real haversine `distance_km`, nearest first, no-coordinate salons last; galat/adhoora lat/lng → 400. Customer location is used only for the calculation — not stored, redacted from logs (see Privacy above) |
 | GET | `/api/salons/{id}` | — | One salon with services, barbers, `barber_queues` |
-| POST | `/api/salons/register` | — | New salon + owner. Body: `name, area, phone, password, opening_time?, closing_time?, services?:[{name,price,minutes}], barbers?:[names], upi_id?, latitude?, longitude?` (`lat`/`lng` also accepted; latitude -90..90, longitude -180..180, dono saath bhejo, number hi bhejo — string/null/galat value → 400). The owner sets the salon's public location here, by consent. Returns 201 `{salon, token}`; salon id is a unique slug of the name (same naam phir se → `slug-2`, `slug-3`...). Optional `username` bhejo toh wahi salon id/owner login banta hai; pehle se liya hua username → 409. Same phone se dusra salon register ho sakta hai (ek owner, do salon) |
-| PUT | `/api/salons/{id}` | Owner | Edit any of `name, area, phone, barbers, services, opening_time, closing_time, upi_id, photo_url, is_open, latitude, longitude` (same coordinate validation — bheja hai toh sahi number hona chahiye, `null`/string → 400) — only fields sent are updated. `photo_url` http(s) URL ya image data URI (jpeg/png/webp, decoded max 200 KB; `""`/`null` = photo hatao) — see Photo upload above |
-| POST | `/api/bookings` | — | Book a token. Body: `salon_id, customer_name, customer_phone, service, barber, time_slot?` (`service_name` also accepted). `barber` empty/missing/`"any"` → sabse khaali barber auto-assign, response me `auto_assigned: true/false` (see above). Phone must be a valid 10-digit Indian number (+91 optional, stored normalized). One active booking per phone+salon (duplicate → 409), max 5 attempts/hour per phone (→ 429), closed salon → 400 |
+| POST | `/api/salons/register` | — | New salon + owner. Body: `name, area, city?, phone, password, opening_time?, closing_time?, services?:[{name,price,duration_min?,active?}], barbers?:[names], upi_id?, photo_url?, latitude?, longitude?, gallery?, amenities?, languages?, offer?, weekly_hours?, holidays?, queue_paused?, is_open?` (`lat`/`lng` also accepted; latitude -90..90, longitude -180..180, dono saath bhejo, number hi bhejo — string/null/galat value → 400; `verified` bhejo toh ignore). The owner sets the salon's public location here, by consent. Returns 201 `{salon, token, recovery_code}` — the recovery code (`XXXX-XXXX`) is shown **only this once** (DB stores only its hash; save it somewhere safe). Salon id is a unique slug of the name (same naam phir se → `slug-2`, `slug-3`...). Optional `username` bhejo toh wahi salon id/owner login banta hai; pehle se liya hua username → 409. Same phone se dusra salon register ho sakta hai (ek owner, do salon) |
+| PUT | `/api/salons/{id}` | Owner | Edit any of `name, area, city, phone, barbers, services, opening_time, closing_time, upi_id, photo_url, is_open, latitude, longitude, gallery, amenities, languages, offer, weekly_hours, holidays, queue_paused` (same validation; `offer: null` / `weekly_hours: null` clears them; `verified` ignore hota hai) — only fields sent are updated. `photo_url`/`gallery` http(s) URL ya image data URI (jpeg/png/webp, decoded max 200 KB each; `photo_url: ""`/`null` = photo hatao) — see Photo upload above |
+| POST | `/api/bookings` | — | Book a token. Body: `salon_id, customer_name, customer_phone, service` **or** `services: [names]`, `barber?, time_slot?, note?` (max 300), `style_link?` (http/https link max 500, ya khaali). Response booking me `services, total_price` (offer percent lagakar round), `est_minutes` (kul), `proof_code` (6-char), `source: "online"`, `note, style_link, cancel_reason` sab aata hai. `barber` empty/missing/`"any"` → sabse khaali barber auto-assign, `auto_assigned: true/false`. Phone valid 10-digit Indian number (+91 optional, stored normalized). One active booking per phone+salon (duplicate → 409), max 5 attempts/hour per phone (→ 429), closed/holiday/outside-hours/queue-paused → 409, inactive/unknown service → 400 |
+| GET | `/api/bookings/history?phone=...` | — | Us phone ki bookings, nayi pehle, max 50. Phone validate hota hai (galat → 400), rate limit 20/hour per IP+phone (→ 429), phone access log me redacted |
 | GET | `/api/bookings/{id}` | — | One booking |
-| POST | `/api/bookings/{id}/cancel` | — | Body: `phone`. Cancels only if the phone matches (wrong phone → 403, already done → 409) |
-| GET | `/api/salons/{id}/bookings` | Owner | Today's bookings for that salon |
+| POST | `/api/bookings/{id}/cancel` | — | Body: `phone, reason?` (max 200, `cancel_reason` me save). Cancels only if the phone matches (wrong phone → 403, already done → 409) |
+| GET | `/api/salons/{id}/bookings` | Owner | Today's bookings for that salon — har booking me `customer_name, phone, service, token, status, proof_code` (aur baaki booking fields) |
+| POST | `/api/salons/{id}/walk-in` | Owner | Dukaan par aaye customer ko queue me jodo. Body: `customer_name, service` (ya `services`), `phone?, barber?, note?`. Token milta hai, `source: "walk_in"`; phone na ho toh response me `phone: null` (andar dummy unique phone, kabhi bahar nahi dikhta); barber na do toh auto-assign. Owner khud jod raha hai, isliye closed/queue-paused walk-in ko nahi rokta (online booking ko rokta hai) |
+| POST | `/api/salons/{id}/report` | — | Salon ki shikayat. Body: `reason` (max 500), `phone?`. `{"ok": true}` aata hai; reports table me save hoti hai, owner ko report list nahi milti. Rate limit 5/hour per IP+salon (→ 429) |
 | POST | `/api/salons/{id}/next` | Owner | Body optional `{barber}`. With barber: that barber's serving customer → `done`, next waiting → `serving`. Without: old salon-wise advance |
 | POST | `/api/salons/{id}/skip` | Owner | Same, but current customer → `skipped` |
 | POST | `/api/salons/{id}/no-show` | Owner | Same, but current customer → `no_show` |
 | GET | `/api/salons/{id}/report` | Owner | `{today:{total,done,no_show,cancelled,estimated_earnings,busiest_hour,repeat_customers}, repeat_reminders:[{name,phone,last_visit,days_ago}]}` — earnings = today's done bookings' service prices; reminders = last done visit 25+ days ago (max 20) |
-| GET | `/api/salons/{id}/reviews` | — | Reviews for a salon |
-| POST | `/api/salons/{id}/reviews` | — | Body: `booking_id, phone, stars, text?`. Only a `done` booking can review, phone must match, one review per booking (duplicate → 409) |
+| GET | `/api/salons/{id}/reviews` | — | Reviews for a salon (har review me `barber_rating, owner_reply`) |
+| POST | `/api/salons/{id}/reviews` | — | Body: `booking_id, phone, stars, text?, barber_rating?` (1–5). Only a `done` booking can review, phone must match, one review per booking (duplicate → 409) |
+| PUT | `/api/salons/{id}/reviews/{review_id}/reply` | Owner | Body: `reply` (max 500; khaali = jawab hatao). Updated review return hota hai |
 | POST | `/api/auth/login` | — | Body: `username, password`. Returns `{token, salon_id}` |
+| POST | `/api/auth/recovery-code` | Owner | Body: `salon_id`. Naya recovery code banata hai (purana turant invalid), `{recovery_code, salon_id}` — code sirf is response me dikhta hai, DB me hash |
+| POST | `/api/auth/reset-password` | — | Body: `salon_id, recovery_code, new_password`. Sahi code par password badalta hai aur code invalid ho jata hai (ek baar hi chalta hai); galat code/salon → 401. Rate limit 10 attempts/hour per IP+salon (→ 429) |
+| POST | `/api/auth/change-password` | Owner | Body: `salon_id, current_password, new_password`. Galat current password → 401 |
 
 CORS is open (`allow_origins=["*"]`) for now so the website/app can call
 the API from any origin.
 
-Input limits: request body max 256 KB (→ 413; sirf salon PUT ko photo
-data URI ke liye 2 MB tak ki chhoot hai, photo khud decoded 200 KB max);
+Input limits: request body max 256 KB (→ 413; salon register/PUT ko
+gallery photo data URI ke liye 2 MB tak ki chhoot hai, har photo khud
+decoded 200 KB max);
 naam/area/phone/service
 par length limits aur type checks hain — galat/badi input par hamesha
 4xx, 500 nahi. Parallel booking/register/next SQLite transaction
@@ -144,9 +176,14 @@ old-DB migration (a DB without the lat/lng columns is started and
 its data verified intact), parallel booking/register/next, cancel ke
 baad next, barber-wise alag queue, report exact numbers, duplicate
 phone/username, badi/galat input par 4xx, barber auto-assign
-(any/empty/missing, parallel balance) aur photo upload (data URI,
-200 KB limit, galat type/base64) — then prints PASS/FAIL
-per check (94 checks).
+(any/empty/missing, parallel balance), photo upload (data URI,
+200 KB limit, galat type/base64), city/search aur cycle-1 features
+(gallery/amenities/languages/offer/weekly_hours/holidays/queue_paused/
+verified-ignore, service duration_min/active, services-list booking +
+note/style_link/total_price/est_minutes/proof_code, closed/paused 409,
+walk-in, booking history, cancel reason, barber_rating + owner reply,
+salon report, recovery code/reset/change password) — then prints
+PASS/FAIL per check (129 checks).
 
 ## Deploy on Render (free)
 
