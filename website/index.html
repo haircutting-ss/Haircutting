@@ -6,7 +6,7 @@
   <title>Haircutting — Nearby salons, live number | पास के सैलून, लाइव नंबर</title>
   <meta name="description" content="See nearby salons, book your number, and watch the live queue from home. पास के सैलून देखो, घर से अपना नंबर बुक करो, और लाइव कतार देखो।">
   <meta name="theme-color" content="#17140f">
-  <link rel="manifest" href="manifest.json?v=5">
+  <link rel="manifest" href="manifest.json?v=6">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
@@ -31,11 +31,12 @@
        dns-prefetch only, so the home page pays nothing for the map. -->
   <link rel="dns-prefetch" href="https://unpkg.com">
   <link rel="dns-prefetch" href="https://tile.openstreetmap.org">
+  <link rel="dns-prefetch" href="https://nominatim.openstreetmap.org">
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <!-- Asset version ?v=5: bump on every deploy so a cached old
+  <!-- Asset version ?v=6: bump on every deploy so a cached old
        app.js/styles.css can never mix with a fresh index.html
        (that mix once showed raw i18n keys + a dead dark toggle). -->
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
   <script>
     // Theme before first paint: saved choice, else system preference.
     try {
@@ -89,9 +90,20 @@
           <h1 class="hero-title" data-i18n="heroTitle">Your chair is waiting. Skip the wait.</h1>
           <p class="hero-sub" data-i18n="heroSub">See the live number at nearby salons, book your token from home, and walk in when your turn comes.</p>
           <div class="hero-search">
-            <input id="search" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="Search salon, area or service" aria-label="Search salon, area or service">
+            <input id="search" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="Search salon, city, area or service" aria-label="Search salon, city, area or service">
           </div>
-          <div class="hero-meta">
+          <div class="place-search">
+            <input id="place-search" type="search" autocomplete="off" data-i18n-placeholder="placePlaceholder" placeholder="Search your city or place — e.g. Aurangabad, Patna" aria-label="Search your city or place">
+            <div id="place-suggestions" class="place-suggestions" role="listbox" hidden></div>
+            <p id="place-msg" class="place-msg" role="status"></p>
+            <div id="place-selected" class="place-selected" hidden>
+              <span id="place-selected-label"></span>
+              <button id="place-clear" type="button" data-i18n="placeClear">Clear place</button>
+            </div>
+            <p class="place-note"><span data-i18n="placeNote">Place search text goes to OpenStreetMap Nominatim to find the place. Your GPS location is never sent to our server.</span>
+              <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></p>
+          </div>
+          <div class="hero-meta filter-bar">
             <label class="switch-label">
               <input id="open-only" type="checkbox">
               <span data-i18n="openOnly">Open only</span>
@@ -105,14 +117,16 @@
               <span data-i18n="freeNow">Free right now</span>
             </label>
             <select id="price-sort" class="sort-select" aria-label="Sort salons">
-              <option value="default" data-i18n="sortDefault">Sort: nearest first</option>
+              <option value="default" data-i18n="sortDefault">Sort: nearby first</option>
+              <option value="rating" data-i18n="sortRating">Rating: high first</option>
               <option value="low" data-i18n="sortPriceLow">Price: low to high</option>
               <option value="high" data-i18n="sortPriceHigh">Price: high to low</option>
             </select>
+            <button id="near-me-btn" class="near-me-btn" type="button" data-i18n="nearMe">Near me</button>
+            <button id="clear-filters-bar" class="clear-filters-bar" type="button" data-i18n="clearFilters">Clear search &amp; filters</button>
             <span id="demo-note" class="demo-chip" hidden data-i18n="demoChip">Sample data · demo</span>
           </div>
           <div class="near-me-row">
-            <button id="near-me-btn" class="near-me-btn" type="button" data-i18n="nearMe">Near me</button>
             <span id="near-me-msg" class="near-me-msg" role="status"></span>
           </div>
         </div>
@@ -120,8 +134,23 @@
       </div>
 
       <div class="list-head">
-        <h2 class="section-title" data-i18n="nearbySalons">Nearby salons</h2>
-        <p class="section-sub" data-i18n="nearbySub">Live queue, honest prices — pay at the salon.</p>
+        <div>
+          <h2 class="section-title" data-i18n="nearbySalons">Nearby salons</h2>
+          <p class="section-sub" data-i18n="nearbySub">Live queue, honest prices — pay at the salon.</p>
+        </div>
+        <div class="view-toggle" role="group" aria-label="List or map">
+          <button id="view-list-btn" class="view-toggle-btn active" type="button" aria-pressed="true" data-i18n="viewList">List</button>
+          <button id="view-map-btn" class="view-toggle-btn" type="button" aria-pressed="false" data-i18n="viewMap">Map</button>
+        </div>
+      </div>
+      <div id="salon-map-wrap" class="salon-map-wrap" hidden>
+        <div id="salon-map" class="salon-map"></div>
+        <p id="salon-map-msg" class="salon-map-msg" role="status"></p>
+        <p class="map-legend">
+          <span><i class="legend-dot open"></i><span data-i18n="legendOpen">Open salon</span></span>
+          <span><i class="legend-dot closed"></i><span data-i18n="legendClosed">Closed salon</span></span>
+          <span><i class="legend-dot you"></i><span data-i18n="legendYou">You</span></span>
+        </p>
       </div>
       <div id="salon-list" class="grid"></div>
       <div id="empty-list" class="empty" hidden>
@@ -164,7 +193,7 @@
     <button id="add-salon-footer" class="footer-link" type="button" data-i18n="addSalon">Add your salon</button>
   </footer>
 
-  <script src="config.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="config.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

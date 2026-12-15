@@ -27,7 +27,7 @@ const STRINGS = {
     heroKicker: 'Live salon queue',
     heroTitle: 'Your chair is waiting. Skip the wait.',
     heroSub: 'See the live number at nearby salons, book your token from home, and walk in when your turn comes.',
-    searchPlaceholder: 'Search salon, area or service',
+    searchPlaceholder: 'Search salon, city, area or service',
     openOnly: 'Open only',
     demoChip: 'Sample data · demo',
     liveNow: 'Live now',
@@ -36,7 +36,7 @@ const STRINGS = {
     nearbySalons: 'Nearby salons',
     nearbySub: 'Live queue, honest prices — pay at the salon.',
     emptyTitle: 'No salon found',
-    emptySub: 'Try another name, area or service — or clear the search.',
+    emptySub: 'Try another name, city, area or service — or clear the search and filters.',
     backAll: '← All salons',
     myBooking: 'My booking',
     salonPanel: 'Salon panel',
@@ -137,12 +137,13 @@ const STRINGS = {
     lastVisitDays: 'Last visit {n} days ago',
     regSalonName: 'Salon name', regSalonNamePh: 'e.g. Royal Look Salon',
     regArea: 'Area', regAreaPh: 'e.g. Station Road',
+    regCity: 'City', regCityPh: 'e.g. Aurangabad',
     regPhone: 'Salon phone (10-digit)',
     regPassword: 'Owner password', regPasswordPh: 'Set a password for the owner panel',
     regBarbers: 'Barbers (comma separated)', regBarbersPh: 'e.g. Ramesh Kumar, Imran Khan',
     regSubmit: 'Register my salon', regSubmitting: 'Registering…',
     regDemoMsg: 'Registration needs the live backend. Connect the backend (website/config.js) and then register — your salon will appear for every customer.',
-    errRegFields: 'Please fill salon name, area, 10-digit phone and owner password.',
+    errRegFields: 'Please fill salon name, city, area, 10-digit phone and owner password.',
     errRegService: 'Please add at least one service with name and price.',
     errRegFailed: 'Registration failed. Please check the details and try again.',
     footerDemo: 'Demo with sample salon data. Real salons, real location and live updates across phones come with the backend.',
@@ -217,7 +218,20 @@ const STRINGS = {
     autoAssignedNote: '(auto-assigned — freest barber)',
     rating4: 'Rating 4+',
     freeNow: 'Free right now',
-    sortDefault: 'Sort: nearest first',
+    sortDefault: 'Sort: nearby first',
+    sortRating: 'Rating: high first',
+    placePlaceholder: 'Search your city or place — e.g. Aurangabad, Patna',
+    placeNote: 'Place search text goes to OpenStreetMap Nominatim to find the place. Your GPS location is never sent to our server.',
+    placeSearching: 'Searching places…',
+    placeNoResults: 'No place found for that search. Try the city or area name again.',
+    placeSearchFailed: 'Place search could not connect (network issue). Salon search and filters still work — please try again.',
+    placeSelected: 'Showing salons nearest to {place} first.',
+    placeClear: 'Clear place',
+    fromPlace: 'from {place}',
+    viewList: 'List', viewMap: 'Map',
+    legendOpen: 'Open salon', legendClosed: 'Closed salon', legendYou: 'You',
+    mapNoSalons: 'No salon with a map location matches these filters. Clear filters to see all pins.',
+    errCityArea: 'Please fill city and area.',
     sortPriceLow: 'Price: low to high',
     sortPriceHigh: 'Price: high to low',
     clearFilters: 'Clear search & filters',
@@ -243,7 +257,7 @@ const STRINGS = {
     heroKicker: 'लाइव सैलून कतार',
     heroTitle: 'आपकी कुर्सी तैयार है। इंतज़ार छोड़ो।',
     heroSub: 'पास के सैलून का लाइव नंबर देखो, घर से अपना टोकन बुक करो, और नंबर आने पर सीधे पहुँचो।',
-    searchPlaceholder: 'सैलून, इलाका या सर्विस खोजो',
+    searchPlaceholder: 'सैलून, शहर, इलाका या सर्विस खोजो',
     openOnly: 'सिर्फ़ खुले हुए',
     demoChip: 'सैंपल डेटा · डेमो',
     liveNow: 'अभी लाइव',
@@ -252,7 +266,7 @@ const STRINGS = {
     nearbySalons: 'पास के सैलून',
     nearbySub: 'लाइव कतार, सही दाम — पैसा सैलून पर दो।',
     emptyTitle: 'कोई सैलून नहीं मिला',
-    emptySub: 'दूसरा नाम, इलाका या सर्विस आज़माओ — या खोज साफ़ करो।',
+    emptySub: 'दूसरा नाम, शहर, इलाका या सर्विस आज़माओ — या खोज और filter साफ़ करो।',
     backAll: '← सभी सैलून',
     myBooking: 'मेरी बुकिंग',
     salonPanel: 'सैलून पैनल',
@@ -353,12 +367,13 @@ const STRINGS = {
     lastVisitDays: 'आखिरी विज़िट {n} दिन पहले',
     regSalonName: 'सैलून का नाम', regSalonNamePh: 'जैसे Royal Look Salon',
     regArea: 'इलाका', regAreaPh: 'जैसे Station Road',
+    regCity: 'शहर', regCityPh: 'जैसे Aurangabad',
     regPhone: 'सैलून का फ़ोन (10 अंक)',
     regPassword: 'मालिक का पासवर्ड', regPasswordPh: 'मालिक पैनल के लिए पासवर्ड रखो',
     regBarbers: 'नाई (कॉमा से अलग करो)', regBarbersPh: 'जैसे Ramesh Kumar, Imran Khan',
     regSubmit: 'मेरा सैलून रजिस्टर करो', regSubmitting: 'रजिस्टर हो रहा है…',
     regDemoMsg: 'रजिस्ट्रेशन के लिए लाइव बैकएंड चाहिए। बैकएंड जोड़ो (website/config.js) फिर रजिस्टर करो — आपका सैलून हर ग्राहक को दिखेगा।',
-    errRegFields: 'कृपया सैलून का नाम, इलाका, 10 अंकों का फ़ोन और मालिक पासवर्ड भरो।',
+    errRegFields: 'कृपया सैलून का नाम, शहर, इलाका, 10 अंकों का फ़ोन और मालिक पासवर्ड भरो।',
     errRegService: 'कृपया नाम और दाम के साथ कम से कम एक सर्विस जोड़ो।',
     errRegFailed: 'रजिस्ट्रेशन नहीं हुआ। जानकारी जाँचकर फिर कोशिश करो।',
     footerDemo: 'सैंपल सैलून डेटा के साथ डेमो। असली सैलून, असली लोकेशन और फ़ोन-से-फ़ोन लाइव अपडेट बैकएंड के साथ आएंगे।',
@@ -434,6 +449,19 @@ const STRINGS = {
     rating4: 'रेटिंग 4+',
     freeNow: 'अभी खाली है',
     sortDefault: 'क्रम: सबसे पास पहले',
+    sortRating: 'रेटिंग: ज़्यादा पहले',
+    placePlaceholder: 'अपना शहर या जगह खोजो — जैसे Aurangabad, Patna',
+    placeNote: 'जगह खोजने के लिए लिखा हुआ text OpenStreetMap Nominatim को जाता है। आपकी GPS location हमारे server पर कभी नहीं जाती।',
+    placeSearching: 'जगह खोज रहे हैं…',
+    placeNoResults: 'इस खोज से कोई जगह नहीं मिली। शहर या इलाके का नाम फिर लिखो।',
+    placeSearchFailed: 'जगह खोज connect नहीं हुई (network की दिक्कत)। सैलून खोज और filter फिर भी चलेंगे — फिर कोशिश करो।',
+    placeSelected: '{place} से सबसे पास वाले सैलून पहले दिखा रहे हैं।',
+    placeClear: 'जगह हटाओ',
+    fromPlace: '{place} से',
+    viewList: 'सूची', viewMap: 'Map',
+    legendOpen: 'खुला सैलून', legendClosed: 'बंद सैलून', legendYou: 'आप',
+    mapNoSalons: 'इन filter से map location वाला कोई सैलून नहीं मिला। सारे pin देखने के लिए filter साफ़ करो।',
+    errCityArea: 'कृपया शहर और इलाका भरो।',
     sortPriceLow: 'दाम: कम से ज़्यादा',
     sortPriceHigh: 'दाम: ज़्यादा से कम',
     clearFilters: 'खोज और filter साफ़ करो',
@@ -492,6 +520,18 @@ function applyStaticStrings() {
   splitHeroTitle();
   const nearMsg = $('near-me-msg');
   if (nearMsg) nearMsg.textContent = nearMeMessageKey ? t(nearMeMessageKey) : '';
+  const placeMsg = $('place-msg');
+  if (placeMsg) {
+    placeMsg.textContent = placeMsgKey
+      ? t(placeMsgKey, placeSearch ? { place: placeSearch.label } : undefined)
+      : '';
+  }
+  const placeChip = $('place-selected');
+  if (placeChip) {
+    placeChip.hidden = !placeSearch;
+    const chipLabel = $('place-selected-label');
+    if (chipLabel && placeSearch) chipLabel.textContent = '📍 ' + placeSearch.label;
+  }
   document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
     const text = t(el.dataset.i18nPlaceholder);
     if (text === el.dataset.i18nPlaceholder && el.placeholder) return;
@@ -511,7 +551,7 @@ function applyStaticStrings() {
 // ---------------------------------------------------------------------------
 const sampleSalons = [
   {
-    id: 'royal-look', name: 'Royal Look Salon', area: 'Station Road',
+    id: 'royal-look', name: 'Royal Look Salon', area: 'Station Road', city: 'Aurangabad',
     distanceKm: 0.4, rating: 4.6, reviewCount: 212, phone: '+91 98765 43210',
     isOpen: true, currentNumber: 7, lastToken: 11,
     openTime: '10:00', closeTime: '21:00',
@@ -534,7 +574,7 @@ const sampleSalons = [
     ],
   },
   {
-    id: 'style-point', name: 'Style Point', area: 'Main Market',
+    id: 'style-point', name: 'Style Point', area: 'Main Market', city: 'Aurangabad',
     distanceKm: 0.8, rating: 4.3, reviewCount: 148, phone: '+91 98765 43211',
     isOpen: true, currentNumber: 3, lastToken: 5,
     openTime: '09:30', closeTime: '21:30',
@@ -552,7 +592,7 @@ const sampleSalons = [
     ],
   },
   {
-    id: 'new-fashion', name: 'New Fashion Hair Dresser', area: 'Bus Stand Road',
+    id: 'new-fashion', name: 'New Fashion Hair Dresser', area: 'Bus Stand Road', city: 'Aurangabad',
     distanceKm: 1.2, rating: 4.1, reviewCount: 96, phone: '+91 98765 43212',
     isOpen: true, currentNumber: 12, lastToken: 12,
     openTime: '09:00', closeTime: '20:00',
@@ -569,7 +609,7 @@ const sampleSalons = [
     ],
   },
   {
-    id: 'classic-cuts', name: 'Classic Cuts', area: 'College Road',
+    id: 'classic-cuts', name: 'Classic Cuts', area: 'College Road', city: 'Aurangabad',
     distanceKm: 1.6, rating: 4.8, reviewCount: 324, phone: '+91 98765 43213',
     isOpen: false, currentNumber: 0, lastToken: 0,
     openTime: '10:00', closeTime: '20:30',
@@ -587,7 +627,7 @@ const sampleSalons = [
     ],
   },
   {
-    id: 'smart-look', name: 'Smart Look Salon', area: 'Cinema Road',
+    id: 'smart-look', name: 'Smart Look Salon', area: 'Cinema Road', city: 'Aurangabad',
     distanceKm: 2.1, rating: 4.4, reviewCount: 187, phone: '+91 98765 43214',
     isOpen: true, currentNumber: 5, lastToken: 9,
     openTime: '10:00', closeTime: '21:00',
@@ -604,7 +644,7 @@ const sampleSalons = [
     ],
   },
   {
-    id: 'golden-scissors', name: 'Golden Scissors', area: 'Old Town',
+    id: 'golden-scissors', name: 'Golden Scissors', area: 'Old Town', city: 'Aurangabad',
     distanceKm: 2.8, rating: 3.9, reviewCount: 74, phone: '+91 98765 43215',
     isOpen: false, currentNumber: 0, lastToken: 0,
     openTime: '09:00', closeTime: '19:30',
@@ -645,6 +685,9 @@ let userLocation = null; // { lat, lng, accuracy }
 let nearMeActive = false;
 let nearMeMessageKey = '';
 let justBooked = false; // token pop + confetti, once, right after booking
+let placeSearch = null; // { label, lat, lng } — Nominatim se chuni jagah
+let placeMsgKey = '';
+let listViewMode = 'list'; // 'list' | 'map'
 let regLocation = null; // owner-captured salon location (register form)
 let editLocation = null; // owner-captured salon location (edit form)
 const reducedMotion = () =>
@@ -694,11 +737,22 @@ function salonCoords(salon) {
 
 // The API may use snake_case; normalise a salon object to the shape the
 // site uses. Missing fields fall back to sensible defaults.
+function toTime24(value, fallback) {
+  const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i.exec(String(value || '').trim());
+  if (!match) return fallback;
+  let hour = Number(match[1]);
+  const period = (match[3] || '').toUpperCase();
+  if (period === 'PM' && hour < 12) hour += 12;
+  if (period === 'AM' && hour === 12) hour = 0;
+  if (hour > 23) return fallback;
+  return String(hour).padStart(2, '0') + ':' + match[2];
+}
 function normaliseSalon(s) {
   return {
     id: s.id,
     name: s.name || 'Salon',
     area: s.area || '',
+    city: s.city || '',
     distanceKm: s.distance_km != null ? s.distance_km : (s.distanceKm || 0),
     rating: s.rating || 0,
     reviewCount: s.review_count != null ? s.review_count : (s.reviewCount || 0),
@@ -706,8 +760,8 @@ function normaliseSalon(s) {
     isOpen: s.is_open != null ? s.is_open : !!s.isOpen,
     currentNumber: s.current_number != null ? s.current_number : (s.currentNumber || 0),
     lastToken: s.last_token != null ? s.last_token : (s.lastToken || 0),
-    openTime: s.open_time || s.openTime || '10:00',
-    closeTime: s.close_time || s.closeTime || '21:00',
+    openTime: toTime24(s.opening_time || s.open_time || s.openTime, '10:00'),
+    closeTime: toTime24(s.closing_time || s.close_time || s.closeTime, '21:00'),
     // Backend may send lat/lng or latitude/longitude, as numbers or strings.
     lat: parseCoord(s.lat != null ? s.lat : s.latitude, 90),
     lng: parseCoord(
@@ -867,18 +921,29 @@ function haversineKm(a, b) {
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-// Real GPS distance when the user asked for "near me", else sample distance.
+// Distance ka aadhaar: chuni hui jagah (place search) sabse pehle, phir
+// "near me" GPS, warna stored/sample distance. Jagah chuni ho aur salon
+// ke coords na hon toh doori pata nahi (Infinity = sort me sabse peeche).
 function displayDistanceKm(salon) {
   const coords = salonCoords(salon);
+  if (placeSearch) return coords ? haversineKm(placeSearch, coords) : Infinity;
   if (nearMeActive && userLocation && coords) {
     return haversineKm(userLocation, coords);
   }
   return salon.distanceKm;
 }
 function distanceText(salon) {
-  return displayDistanceKm(salon).toFixed(1) + ' km' +
-    (nearMeActive && userLocation && salonCoords(salon)
-      ? ' ' + t('fromYou') : '');
+  const km = displayDistanceKm(salon);
+  if (!Number.isFinite(km)) return '— km';
+  return km.toFixed(1) + ' km' +
+    (placeSearch
+      ? ' ' + t('fromPlace', { place: placeSearch.label })
+      : nearMeActive && userLocation && salonCoords(salon)
+        ? ' ' + t('fromYou') : '');
+}
+// "Station Road, Aurangabad" jaisa chhota pata (jo field hai wahi).
+function salonPlaceText(salon) {
+  return [salon.area, salon.city].filter(Boolean).join(', ');
 }
 function formatDistanceKm(km) {
   if (km < 1) return Math.max(10, Math.round(km * 1000 / 10) * 10) + ' m';
@@ -1056,7 +1121,7 @@ function renderHeroQueue() {
   el.innerHTML =
     '<div class="hq-label"><span class="live-dot"></span>' + t('liveNow') + '</div>' +
     '<div class="hq-salon">' + esc(salon.name) + '</div>' +
-    '<div class="hq-area">' + esc(salon.area) + ' · ' + distanceText(salon) +
+    '<div class="hq-area">' + esc(salonPlaceText(salon)) + ' · ' + distanceText(salon) +
       ' · ' + hoursText(salon) + '</div>' +
     '<div class="hq-numbers">' +
       '<div><div class="value gold" data-hq="0">' + (numbers[0] == null ? '—' : numbers[0]) +
@@ -1130,6 +1195,48 @@ function revealCards(root) {
   cards.forEach((card) => cardObserver.observe(card));
 }
 
+// Filter + sort ek jagah: list aur map dono yahi list use karte hain,
+// isliye filter badalte hi map ke pin bhi badal jate hain.
+let lastFilteredSalons = [];
+function cheapestPrice(salon) {
+  return salon.services.length
+    ? Math.min(...salon.services.map((sv) => sv.price)) : Infinity;
+}
+function filteredSalons() {
+  const query = $('search').value.trim().toLowerCase();
+  const openOnly = $('open-only').checked;
+  const rating4 = $('rating-4').checked;
+  const freeOnly = $('free-only').checked;
+  const sortMode = $('price-sort').value;
+  const byDistance = (a, b) => {
+    const da = displayDistanceKm(a);
+    const db = displayDistanceKm(b);
+    return da < db ? -1 : da > db ? 1 : 0;
+  };
+  return salons
+    .filter((salon) => {
+      if (openOnly && !salon.isOpen) return false;
+      if (rating4 && !(salon.rating >= 4)) return false;
+      if (freeOnly && !(salon.isOpen && waiting(salon) === 0)) return false;
+      if (!query) return true;
+      return salon.name.toLowerCase().includes(query) ||
+        (salon.city || '').toLowerCase().includes(query) ||
+        salon.area.toLowerCase().includes(query) ||
+        salon.services.some((sv) => sv.name.toLowerCase().includes(query));
+    })
+    .sort((a, b) => {
+      if (sortMode === 'rating') {
+        const diff = b.rating - a.rating;
+        if (diff) return diff;
+      } else if (sortMode === 'low' || sortMode === 'high') {
+        const pa = cheapestPrice(a);
+        const pb = cheapestPrice(b);
+        if (pa !== pb) return sortMode === 'low' ? pa - pb : pb - pa;
+      }
+      return byDistance(a, b);
+    });
+}
+
 function renderList() {
   renderHeroQueue();
   const listEl = $('salon-list');
@@ -1141,44 +1248,26 @@ function renderList() {
     }
     return;
   }
-  const query = $('search').value.trim().toLowerCase();
-  const openOnly = $('open-only').checked;
-  const rating4 = $('rating-4').checked;
-  const freeOnly = $('free-only').checked;
-  const priceSort = $('price-sort').value;
-  const cheapestOf = (salon) => salon.services.length
-    ? Math.min(...salon.services.map((sv) => sv.price)) : Infinity;
-  const list = salons
-    .filter((salon) => {
-      if (openOnly && !salon.isOpen) return false;
-      if (rating4 && !(salon.rating >= 4)) return false;
-      if (freeOnly && !(salon.isOpen && waiting(salon) === 0)) return false;
-      if (!query) return true;
-      return salon.name.toLowerCase().includes(query) ||
-        salon.area.toLowerCase().includes(query) ||
-        salon.services.some((sv) => sv.name.toLowerCase().includes(query));
-    })
-    .sort((a, b) => {
-      if (priceSort === 'low' || priceSort === 'high') {
-        const diff = cheapestOf(a) - cheapestOf(b);
-        if (diff) return priceSort === 'low' ? diff : -diff;
-      }
-      return displayDistanceKm(a) - displayDistanceKm(b);
-    });
+  const list = filteredSalons();
+  lastFilteredSalons = list;
 
   // Skip the rebuild when nothing visible changed, so scroll-reveal and
   // hover states survive the 5-second live polling.
-  const signature = [lang, query, openOnly, rating4, freeOnly, priceSort, nearMeActive,
+  const signature = [lang, listViewMode,
+    $('search').value, $('open-only').checked, $('rating-4').checked,
+    $('free-only').checked, $('price-sort').value, nearMeActive,
+    placeSearch ? placeSearch.label + '@' + placeSearch.lat + ',' + placeSearch.lng : '',
     userLocation ? userLocation.lat.toFixed(4) + ',' + userLocation.lng.toFixed(4) : '',
-    list.map((s) => [s.id, s.isOpen, s.currentNumber, s.lastToken,
+    list.map((s) => [s.id, s.isOpen, s.currentNumber, s.lastToken, s.rating,
+      cheapestPrice(s), s.city, s.area, s.lat, s.lng,
       distanceText(s), (s.photoUrl || '').length].join(':')).join('|')].join('#');
   if (signature === listSignature) return;
   listSignature = signature;
 
   $('empty-list').hidden = list.length > 0;
+  listEl.hidden = listViewMode === 'map';
   listEl.innerHTML = list.map((salon, index) => {
-    const cheapest = salon.services.length
-      ? Math.min(...salon.services.map((s) => s.price)) : 0;
+    const cheapest = salon.services.length ? cheapestPrice(salon) : 0;
     const hasCoords = Boolean(salonCoords(salon));
     return '<article class="card salon-card reveal" tabindex="0" role="button" aria-label="' +
       esc(salon.name) + '" data-salon="' +
@@ -1186,7 +1275,7 @@ function renderList() {
       coverHtml(salon) +
       '<div class="card-body">' +
         '<h2>' + esc(salon.name) + '</h2>' +
-        '<div class="row"><span class="meta">' + esc(salon.area) + ' · ' +
+        '<div class="row"><span class="meta">' + esc(salonPlaceText(salon)) + ' · ' +
           distanceText(salon) + '</span>' +
           '<span class="price">' + t('from') + ' &#8377;' + cheapest + '</span></div>' +
         '<div class="row"><span class="meta">' + esc(salon.phone) + ' · ' +
@@ -1217,6 +1306,277 @@ function renderList() {
     btn.addEventListener('click', () => openDirection(btn.dataset.direction, 'salons'));
   });
   revealCards(listEl);
+  renderSalonMap(list);
+}
+
+// ---------------------------------------------------------------------------
+// City/place search: OpenStreetMap Nominatim suggestions (debounced).
+// Sirf search text Nominatim ko jata hai; GPS location kabhi server par
+// nahi jati. Jagah chunne par salon us jagah se doori ke order me aate
+// hain aur map wahi center hota hai. Naam/city ka local match upar wale
+// salon search box se bhi chalta rehta hai (backend/demo data par).
+// ---------------------------------------------------------------------------
+let placeTimer = null;
+let placeAbort = null;
+let placeSeq = 0;
+
+function hidePlaceSuggestions() {
+  const box = $('place-suggestions');
+  if (box) { box.hidden = true; box.innerHTML = ''; }
+}
+function setPlaceMsg(key) {
+  placeMsgKey = key;
+  applyStaticStrings();
+}
+function clearPlaceSearch(shouldRender) {
+  placeSearch = null;
+  placeSeq += 1;
+  if (placeAbort) placeAbort.abort();
+  const input = $('place-search');
+  if (input) input.value = '';
+  hidePlaceSuggestions();
+  placeMsgKey = '';
+  listSignature = '';
+  heroSignature = '';
+  applyStaticStrings();
+  if (shouldRender !== false) renderList();
+}
+function selectPlace(item) {
+  placeSearch = { label: item.label, lat: item.lat, lng: item.lng };
+  nearMeActive = false;
+  nearMeMessageKey = '';
+  const input = $('place-search');
+  if (input) input.value = item.label;
+  hidePlaceSuggestions();
+  // Jagah chuni = sabse paas wale pehle (nearby sort).
+  $('price-sort').value = 'default';
+  placeMsgKey = 'placeSelected';
+  listSignature = '';
+  heroSignature = '';
+  applyStaticStrings();
+  renderList();
+}
+async function searchPlaces(query) {
+  const seq = ++placeSeq;
+  if (placeAbort) placeAbort.abort();
+  placeAbort = 'AbortController' in window ? new AbortController() : null;
+  const timer = placeAbort ? setTimeout(() => placeAbort.abort(), 9000) : null;
+  setPlaceMsg('placeSearching');
+  try {
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2' +
+      '&limit=5&countrycodes=in&q=' + encodeURIComponent(query);
+    const res = await fetch(url, {
+      headers: { 'Accept-Language': lang === 'hi' ? 'hi,en' : 'en' },
+      signal: placeAbort ? placeAbort.signal : undefined,
+    });
+    if (!res.ok) throw new Error('Nominatim ' + res.status);
+    const data = await res.json();
+    if (seq !== placeSeq) return; // purana jawab, nayi search chal rahi hai
+    const items = (Array.isArray(data) ? data : [])
+      .map((item) => ({
+        label: String(item.display_name || '').split(',')[0].trim(),
+        full: String(item.display_name || ''),
+        lat: parseCoord(item.lat, 90),
+        lng: parseCoord(item.lon, 180),
+      }))
+      .filter((item) => item.label && item.lat != null && item.lng != null);
+    if (!items.length) {
+      hidePlaceSuggestions();
+      setPlaceMsg('placeNoResults');
+      return;
+    }
+    placeMsgKey = '';
+    applyStaticStrings();
+    const box = $('place-suggestions');
+    box.innerHTML = '';
+    items.forEach((item) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'place-suggestion';
+      btn.setAttribute('role', 'option');
+      btn.textContent = '📍 ' + item.full;
+      btn.addEventListener('click', () => selectPlace(item));
+      box.appendChild(btn);
+    });
+    box.hidden = false;
+  } catch (err) {
+    if (seq !== placeSeq) return; // abort purani search ka tha
+    hidePlaceSuggestions();
+    setPlaceMsg('placeSearchFailed');
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+function onPlaceInput() {
+  const query = $('place-search').value.trim();
+  if (placeTimer) clearTimeout(placeTimer);
+  if (!query) {
+    if (placeSearch) clearPlaceSearch();
+    else { hidePlaceSuggestions(); setPlaceMsg(''); }
+    return;
+  }
+  if (query.length < 3) {
+    hidePlaceSuggestions();
+    setPlaceMsg('');
+    return;
+  }
+  placeTimer = setTimeout(() => searchPlaces(query), 600);
+}
+
+// ---------------------------------------------------------------------------
+// Map view: filter ke baad wale saare salon pin par. Leaflet sirf map
+// view khulne par load hota hai (Direction view wala lazy pattern).
+// Open pin sona/hara, closed grey; pin click par popup me Book +
+// Directions (existing flow). User location ho toh neela gola.
+// ---------------------------------------------------------------------------
+let salonMap = null;
+const salonMapMarkers = new Map();
+let salonMapUserMarker = null;
+let salonMapPlaceMarker = null;
+let salonMapFitKey = '';
+
+function mapPopupHtml(salon) {
+  const cheapest = salon.services.length ? cheapestPrice(salon) : 0;
+  return '<div class="map-popup">' +
+    '<strong>' + esc(salon.name) + '</strong>' +
+    '<div class="map-popup-meta">' + esc(salonPlaceText(salon)) + ' · ' +
+      distanceText(salon) + '</div>' +
+    '<div class="map-popup-meta">&#9733; ' + salon.rating.toFixed(1) +
+      ' (' + salon.reviewCount + ') · ' + t('from') + ' &#8377;' + cheapest +
+      ' · ' + (salon.isOpen ? t('open') : t('closed')) +
+      (salon.isOpen ? ' · ' + waiting(salon) + ' ' + t('queueWaiting') : '') +
+    '</div>' +
+    '<div class="map-popup-actions">' +
+      '<button type="button" class="map-popup-book" data-map-book="' +
+        esc(salon.id) + '">' + t('bookBar') + '</button>' +
+      '<button type="button" class="map-popup-dir" data-map-direction="' +
+        esc(salon.id) + '">' + t('directions') + ' →</button>' +
+    '</div></div>';
+}
+function placePinIcon() {
+  return L.divIcon({
+    className: 'pin-wrap',
+    html: '<div class="place-pin" aria-hidden="true"></div>',
+    iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -12],
+  });
+}
+function renderSalonMap(list) {
+  const wrap = $('salon-map-wrap');
+  if (!wrap) return;
+  wrap.hidden = listViewMode !== 'map';
+  if (listViewMode !== 'map') return;
+  const msg = $('salon-map-msg');
+  if (typeof L === 'undefined') {
+    if (msg) msg.textContent = leafletFailed ? t('mapFailed') : t('mapLoading');
+    if (!leafletFailed) {
+      ensureLeaflet().then(() => {
+        if (listViewMode === 'map' && currentView === 'salons') {
+          listSignature = '';
+          renderList();
+        }
+      });
+    }
+    return;
+  }
+  if (!salonMap) {
+    salonMap = L.map('salon-map', { zoomControl: true })
+      .setView([22.5, 80.5], 5);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" ' +
+        'target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+    }).addTo(salonMap);
+    $('salon-map').addEventListener('click', (event) => {
+      const bookBtn = event.target.closest('[data-map-book]');
+      const dirBtn = event.target.closest('[data-map-direction]');
+      if (bookBtn) openDetail(bookBtn.dataset.mapBook);
+      else if (dirBtn) openDirection(dirBtn.dataset.mapDirection, 'salons');
+    });
+  }
+  const points = [];
+  const seen = new Set();
+  list.forEach((salon) => {
+    const coords = salonCoords(salon);
+    if (!coords) return;
+    seen.add(String(salon.id));
+    points.push([coords.lat, coords.lng]);
+    const existing = salonMapMarkers.get(String(salon.id));
+    if (existing) {
+      existing.setLatLng([coords.lat, coords.lng]);
+      existing.setIcon(salonPinIcon(salon.isOpen));
+      existing.setPopupContent(mapPopupHtml(salon));
+    } else {
+      const marker = L.marker([coords.lat, coords.lng],
+        { icon: salonPinIcon(salon.isOpen) })
+        .addTo(salonMap)
+        .bindPopup(mapPopupHtml(salon));
+      salonMapMarkers.set(String(salon.id), marker);
+    }
+  });
+  salonMapMarkers.forEach((marker, id) => {
+    if (!seen.has(id)) {
+      marker.remove();
+      salonMapMarkers.delete(id);
+    }
+  });
+  if (userLocation) {
+    points.push([userLocation.lat, userLocation.lng]);
+    if (salonMapUserMarker) {
+      salonMapUserMarker.setLatLng([userLocation.lat, userLocation.lng]);
+    } else {
+      salonMapUserMarker = L.marker([userLocation.lat, userLocation.lng],
+        { icon: userDotIcon(), zIndexOffset: 1000, interactive: false })
+        .addTo(salonMap);
+    }
+  } else if (salonMapUserMarker) {
+    salonMapUserMarker.remove();
+    salonMapUserMarker = null;
+  }
+  if (placeSearch) {
+    points.push([placeSearch.lat, placeSearch.lng]);
+    if (salonMapPlaceMarker) {
+      salonMapPlaceMarker.setLatLng([placeSearch.lat, placeSearch.lng]);
+    } else {
+      // interactive:false — jagah ka gola salon pin ke upar aa jaye toh
+      // bhi salon pin click hota rahe (jagah ka naam chip me dikhta hai).
+      salonMapPlaceMarker = L.marker([placeSearch.lat, placeSearch.lng],
+        { icon: placePinIcon(), zIndexOffset: 900, interactive: false })
+        .addTo(salonMap);
+    }
+  } else if (salonMapPlaceMarker) {
+    salonMapPlaceMarker.remove();
+    salonMapPlaceMarker = null;
+  }
+  if (msg) msg.textContent = seen.size ? '' : t('mapNoSalons');
+  // Fit sirf tab jab pin/jagah/user set badle — polling par map uchhle nahi.
+  const fitKey = points.map((pt) => pt[0].toFixed(4) + ',' + pt[1].toFixed(4))
+    .join('|');
+  if (fitKey !== salonMapFitKey) {
+    salonMapFitKey = fitKey;
+    if (points.length > 1) {
+      salonMap.fitBounds(points, { padding: [44, 44], maxZoom: 15 });
+    } else if (points.length === 1) {
+      salonMap.setView(points[0], 14);
+    } else if (placeSearch) {
+      salonMap.setView([placeSearch.lat, placeSearch.lng], 12);
+    }
+  }
+  setTimeout(() => { if (salonMap) salonMap.invalidateSize(); }, 60);
+}
+function setListViewMode(mode) {
+  listViewMode = mode;
+  const listBtn = $('view-list-btn');
+  const mapBtn = $('view-map-btn');
+  if (listBtn) {
+    listBtn.classList.toggle('active', mode === 'list');
+    listBtn.setAttribute('aria-pressed', mode === 'list' ? 'true' : 'false');
+  }
+  if (mapBtn) {
+    mapBtn.classList.toggle('active', mode === 'map');
+    mapBtn.setAttribute('aria-pressed', mode === 'map' ? 'true' : 'false');
+  }
+  listSignature = '';
+  renderList();
 }
 
 function statsHtml(nowServing, waitingCount, nextToken, thirdLabel) {
@@ -1326,7 +1686,7 @@ function renderDetail(force) {
         : '') +
       '<div class="detail-cover-text">' + badge(salon) + ' ' + ratingBadge(salon) +
         '<h1>' + esc(salon.name) + '</h1>' +
-        '<div class="meta">' + esc(salon.area) + ' · ' + distanceText(salon) +
+        '<div class="meta">' + esc(salonPlaceText(salon)) + ' · ' + distanceText(salon) +
           ' · ' + hoursText(salon) + '<br>' +
           '<a href="tel:' + esc(salon.phone.replace(/ /g, '')) + '">' + esc(salon.phone) + '</a>' +
         '</div></div></div>' +
@@ -2017,6 +2377,14 @@ function renderPanel() {
       '<p class="section-sub">' + t('editSalonSub') + '</p>' +
       '<div class="card form">' +
         '<div class="form-grid-2">' +
+          '<label>' + t('regCity') +
+            '<input id="edit-city" type="text" value="' + esc(salon.city || '') +
+            '" placeholder="' + t('regCityPh') + '"></label>' +
+          '<label>' + t('regArea') +
+            '<input id="edit-area" type="text" value="' + esc(salon.area || '') +
+            '" placeholder="' + t('regAreaPh') + '"></label>' +
+        '</div>' +
+        '<div class="form-grid-2">' +
           '<label>' + t('openingTime') +
             '<input id="edit-open" type="time" value="' + esc(salon.openTime) + '"></label>' +
           '<label>' + t('closingTime') +
@@ -2357,9 +2725,14 @@ async function handlePhotoFile(file) {
 async function saveSalonEdit(salon) {
   const services = readServiceRows('edit-svc', editServiceCount);
   if (!services.length) { showError('edit-error', 'errRegService'); return; }
+  const city = $('edit-city').value.trim();
+  const area = $('edit-area').value.trim();
+  if (!city || !area) { showError('edit-error', 'errCityArea'); return; }
   const payload = {
-    open_time: $('edit-open').value || salon.openTime,
-    close_time: $('edit-close').value || salon.closeTime,
+    city,
+    area,
+    opening_time: $('edit-open').value || salon.openTime,
+    closing_time: $('edit-close').value || salon.closeTime,
     is_open: $('edit-is-open').checked,
     upi_id: $('edit-upi').value.trim(),
     // Only sent when the owner changed the photo (file pick or URL edit).
@@ -2394,8 +2767,10 @@ async function saveSalonEdit(salon) {
     }
   }
   if (!savedOnServer) {
-    salon.openTime = payload.open_time;
-    salon.closeTime = payload.close_time;
+    salon.city = payload.city;
+    salon.area = payload.area;
+    salon.openTime = payload.opening_time;
+    salon.closeTime = payload.closing_time;
     salon.isOpen = payload.is_open;
     salon.upiId = payload.upi_id;
     salon.services = services;
@@ -2595,13 +2970,15 @@ function renderRegister() {
           '<input id="reg-area" type="text" placeholder="' + t('regAreaPh') + '"></label>' +
       '</div>' +
       '<div class="form-grid-2">' +
+        '<label>' + t('regCity') +
+          '<input id="reg-city" type="text" placeholder="' + t('regCityPh') + '"></label>' +
         '<label>' + t('regPhone') +
           '<input id="reg-phone" type="tel" inputmode="numeric" maxlength="13" placeholder="' +
           t('mobilePh') + '"></label>' +
-        '<label>' + t('regPassword') +
-          '<input id="reg-pass" type="password" placeholder="' + t('regPasswordPh') +
-          '" autocomplete="new-password"></label>' +
       '</div>' +
+      '<label>' + t('regPassword') +
+        '<input id="reg-pass" type="password" placeholder="' + t('regPasswordPh') +
+        '" autocomplete="new-password"></label>' +
       '<div class="geo-capture">' +
         '<button id="reg-geo" class="geo-btn" type="button">' + t('useMyLocation') + '</button>' +
         '<p class="geo-note">' + t('locationPublicNote') + '</p>' +
@@ -2653,13 +3030,14 @@ function renderRegister() {
 async function submitRegister() {
   const name = $('reg-name').value.trim();
   const area = $('reg-area').value.trim();
+  const city = $('reg-city').value.trim();
   const phone = cleanPhone($('reg-phone').value);
   const password = $('reg-pass').value;
   const services = readServiceRows('reg-svc', regServiceCount);
   const barbers = $('reg-barbers').value.split(',')
     .map((b) => b.trim()).filter(Boolean);
 
-  if (!name || !area || !validPhone(phone) || !password) {
+  if (!name || !city || !area || !validPhone(phone) || !password) {
     showError('reg-error', 'errRegFields');
     return;
   }
@@ -2679,10 +3057,11 @@ async function submitRegister() {
     const data = await apiPost('/api/salons/register', {
       name,
       area,
+      city,
       phone,
       password,
-      open_time: $('reg-open').value || '10:00',
-      close_time: $('reg-close').value || '21:00',
+      opening_time: $('reg-open').value || '10:00',
+      closing_time: $('reg-close').value || '21:00',
       services,
       barbers,
       upi_id: $('reg-upi').value.trim(),
@@ -2806,10 +3185,10 @@ function teardownDirection() {
   document.body.classList.remove('map-expanded');
 }
 
-function salonPinIcon() {
+function salonPinIcon(isOpen) {
   return L.divIcon({
     className: 'pin-wrap',
-    html: '<div class="salon-pin"><svg viewBox="0 0 24 24" width="17" height="17" ' +
+    html: '<div class="salon-pin' + (isOpen === false ? ' closed' : ' open') + '"><svg viewBox="0 0 24 24" width="17" height="17" ' +
       'fill="none" stroke="#fff7e8" stroke-width="2.2" stroke-linecap="round">' +
       '<circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle>' +
       '<line x1="20" y1="4" x2="8.12" y2="15.88"></line>' +
@@ -2855,7 +3234,7 @@ function renderDirection() {
     '<div class="direction-head">' +
       '<div><p class="hero-kicker" style="margin-bottom:6px">' + t('directionTitle') + '</p>' +
       '<h1>' + esc(salon.name) + '</h1>' +
-      '<p class="direction-meta">' + esc(salon.area) + ' · ' + distanceText(salon) +
+      '<p class="direction-meta">' + esc(salonPlaceText(salon)) + ' · ' + distanceText(salon) +
         ' · ' + hoursText(salon) + ' · ' +
         (salon.isOpen
           ? t('nowServing') + ' ' + (queueEmpty(salon) ? '—' : salon.currentNumber) +
@@ -2934,9 +3313,9 @@ function renderDirection() {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" ' +
         'target="_blank" rel="noopener">OpenStreetMap</a> contributors',
     }).addTo(dirState.map);
-    dirState.salonMarker = L.marker([coords.lat, coords.lng], { icon: salonPinIcon() })
+    dirState.salonMarker = L.marker([coords.lat, coords.lng], { icon: salonPinIcon(salon.isOpen) })
       .addTo(dirState.map)
-      .bindPopup('<strong>' + esc(salon.name) + '</strong><br>' + esc(salon.area));
+      .bindPopup('<strong>' + esc(salon.name) + '</strong><br>' + esc(salonPlaceText(salon)));
     if (userLocation) {
       updateUserMarker();
       fitBoth(); // fresh map: always frame both pins
@@ -3249,6 +3628,7 @@ function nearMe() {
       };
       nearMeActive = true;
       nearMeMessageKey = 'nearMeOn';
+      if (placeSearch) clearPlaceSearch(false);
       listSignature = '';
       heroSignature = '';
       renderAll();
@@ -3306,14 +3686,32 @@ $('open-only').addEventListener('change', renderList);
 $('rating-4').addEventListener('change', renderList);
 $('free-only').addEventListener('change', renderList);
 $('price-sort').addEventListener('change', renderList);
-$('clear-filters').addEventListener('click', () => {
+$('place-search').addEventListener('input', onPlaceInput);
+$('place-search').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') hidePlaceSuggestions();
+});
+$('place-clear').addEventListener('click', () => clearPlaceSearch());
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('.place-search')) hidePlaceSuggestions();
+});
+$('view-list-btn').addEventListener('click', () => setListViewMode('list'));
+$('view-map-btn').addEventListener('click', () => setListViewMode('map'));
+function clearAllFilters() {
   $('search').value = '';
   $('open-only').checked = false;
   $('rating-4').checked = false;
   $('free-only').checked = false;
   $('price-sort').value = 'default';
+  nearMeActive = false;
+  nearMeMessageKey = '';
+  clearPlaceSearch(false);
+  listSignature = '';
+  heroSignature = '';
+  applyStaticStrings();
   renderList();
-});
+}
+$('clear-filters').addEventListener('click', clearAllFilters);
+$('clear-filters-bar').addEventListener('click', clearAllFilters);
 
 // Dark mode: saved choice wins, else system preference (set pre-paint in
 // index.html). Toggling remembers the choice on this device.
@@ -3407,6 +3805,6 @@ if ('serviceWorker' in navigator &&
      location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
     // Relative path: scope follows the /Haircutting/ sub-path automatically.
-    navigator.serviceWorker.register('sw.js?v=5').catch(() => { /* offline is a bonus, never a blocker */ });
+    navigator.serviceWorker.register('sw.js?v=6').catch(() => { /* offline is a bonus, never a blocker */ });
   });
 }
