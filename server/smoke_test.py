@@ -30,7 +30,7 @@ gap, parallel same-phone/walk-in+online/cancel/reset, deleted
 barber, salon-wise skip, history privacy, bada id/chunked body/
 unicode phone/duplicate service/float paisa, login/change/recovery
 brute force, XFF spoof + trust-proxy mode, reset ke baad purana
-token invalid).
+token invalid) aur cycle-4 (booking detail mask/proof + brute limit, token roz reset + parallel, overnight hours hisaab, salon whatsapp, review me barber naam).
 Prints PASS/FAIL for each step and a final verdict.
 
 Run from the server/ folder:  python smoke_test.py
@@ -1271,8 +1271,10 @@ def main():
                 {"weekly_hours": {"funday": {"open": "09:00",
                                              "close": "21:00",
                                              "closed": False}}},
+                # close == open galat hai (close < open overnight
+                # hai, woh cycle-4 me valid test hota hai).
                 {"weekly_hours": {today_key: {"open": "21:00",
-                                              "close": "09:00",
+                                              "close": "21:00",
                                               "closed": False}}},
                 {"weekly_hours": {today_key: {"open": "9 baje",
                                               "close": "21:00",
@@ -2124,6 +2126,229 @@ def main():
               st_empty_loc == 200 and isinstance(empty_loc, list)
               and len(empty_loc) >= 6 and st_half_loc == 400,
               f"{(st_empty_loc, st_half_loc)}")
+
+        # 29. Cycle-4: booking privacy (mask/proof), token roz reset,
+        # overnight hours, salon whatsapp, review me barber naam.
+        _, c4_reg = edge_register("cycle4-main", "9841000090")
+        c4_id = c4_reg["salon"]["id"]
+        c4_token = c4_reg["token"]
+        _, c4_b1, _ = book(c4_id, "9841000001", "E1", name="Privacy Cust")
+        st_mask, masked, _ = call("GET", f"/api/bookings/{c4_b1['id']}")
+        st_wrong_phone, _, _ = call(
+            "GET", f"/api/bookings/{c4_b1['id']}?phone=9841000999")
+        st_wrong_proof, _, _ = call(
+            "GET", f"/api/bookings/{c4_b1['id']}?proof_code=ZZZZZZ")
+        st_by_phone, by_phone, _ = call(
+            "GET", f"/api/bookings/{c4_b1['id']}?phone=%2B91%2098410%2000001")
+        st_by_proof, by_proof, _ = call(
+            "GET", f"/api/bookings/{c4_b1['id']}?proof_code="
+                   + c4_b1["proof_code"].lower())
+        check("cycle4 booking detail bina saboot masked, galat saboot "
+              "403, phone/proof_code sahi toh poori detail",
+              st_mask == 200 and masked.get("masked") is True
+              and masked.get("customer_phone") is None
+              and masked.get("phone") is None
+              and masked.get("proof_code") is None
+              and masked.get("customer_name") == "P***"
+              and masked.get("token") == c4_b1["token"]
+              and masked.get("status") == "waiting"
+              and (st_wrong_phone, st_wrong_proof) == (403, 403)
+              and st_by_phone == 200
+              and by_phone.get("customer_name") == "Privacy Cust"
+              and by_phone.get("customer_phone") == "9841000001"
+              and by_phone.get("proof_code") == c4_b1["proof_code"]
+              and st_by_proof == 200
+              and by_proof.get("customer_phone") == "9841000001",
+              f"masked={masked} codes={(st_wrong_phone, st_wrong_proof)}")
+        st_hist_proof, hist_proof, _ = call(
+            "GET", "/api/bookings/history?proof_code="
+                   + c4_b1["proof_code"])
+        st_hist_bad, _, _ = call(
+            "GET", "/api/bookings/history?proof_code=ZZZZZZ")
+        check("cycle4 history proof_code se sirf woh booking, "
+              "galat code 404",
+              st_hist_proof == 200 and len(hist_proof) == 1
+              and hist_proof[0]["id"] == c4_b1["id"]
+              and st_hist_bad == 404,
+              f"{(st_hist_proof, st_hist_bad)}")
+        _, c4_b2, _ = book(c4_id, "9841000002", "E2", name="Brute Cust")
+        proof_codes = [call(
+            "GET", f"/api/bookings/{c4_b2['id']}?proof_code=ZZZZZ{i}")[0]
+            for i in range(11)]
+        check("cycle4 galat proof brute force -> 10x403 + 429",
+              proof_codes == [403] * 10 + [429], f"{proof_codes}")
+
+        # Token roz reset: kal ki booking history bani rahe, aaj
+        # pehli booking token 1, parallel me duplicate nahi.
+        _, tk_reg = edge_register("cycle4-token", "9841000091")
+        tk_id, tk_token = tk_reg["salon"]["id"], tk_reg["token"]
+        _, tk_b1, _ = book(tk_id, "9841000011", "E1", name="Kal Cust")
+        _, tk_b2, _ = book(tk_id, "9841000012", "E1", name="Kal Cust2")
+        yesterday = (datetime.now(IST) - timedelta(days=1)).date().isoformat()
+        conn = sqlite3.connect(tmp.name)
+        conn.execute("UPDATE bookings SET created_date=? WHERE salon_id=?",
+                     (yesterday, tk_id))
+        conn.execute("UPDATE salons SET current_number=2, last_token=2, "
+                     "token_date=? WHERE id=?", (yesterday, tk_id))
+        conn.commit()
+        conn.close()
+        _, tk_salon, _ = call("GET", f"/api/salons/{tk_id}")
+        _, tk_b3, _ = book(tk_id, "9841000011", "E1", name="Kal Cust")
+        _, tk_hist, _ = call(
+            "GET", "/api/bookings/history?phone=9841000011")
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            parallel = list(pool.map(
+                lambda i: book(tk_id, f"98410001{i:02d}", "E2",
+                               name=f"Parallel {i}"), range(10)))
+        parallel_tokens = sorted(b["token"] for _, b, _ in parallel)
+        check("cycle4 token roz reset: naya din token 1, kal ki "
+              "history bani rahi, parallel duplicate nahi",
+              (tk_b1["token"], tk_b2["token"]) == (1, 2)
+              and tk_salon.get("current_number") == 0
+              and tk_salon.get("last_token") == 0
+              and tk_b3["token"] == 1
+              and len(tk_hist) == 2
+              and sorted(b["created_date"] for b in tk_hist)
+                  == sorted([yesterday, tk_b3["created_date"]])
+              and all(st == 200 for st, _, _ in parallel)
+              and parallel_tokens == list(range(2, 12)),
+              f"salon={tk_salon.get('current_number')}/"
+              f"{tk_salon.get('last_token')} b3={tk_b3.get('token')} "
+              f"hist={len(tk_hist)} parallel={parallel_tokens}")
+        # Naye din owner next dabaye toh kal ka phantom number aage
+        # na badhe.
+        conn = sqlite3.connect(tmp.name)
+        conn.execute("DELETE FROM bookings WHERE salon_id=? "
+                     "AND created_date=?", (tk_id, yesterday))
+        conn.execute("UPDATE bookings SET created_date=? WHERE salon_id=?",
+                     (yesterday, tk_id))
+        conn.execute("UPDATE salons SET current_number=11, last_token=11, "
+                     "token_date=? WHERE id=?", (yesterday, tk_id))
+        conn.commit()
+        conn.close()
+        st_next, next_res, _ = call("POST", f"/api/salons/{tk_id}/next",
+                                    {}, token=tk_token)
+        check("cycle4 naye din next: kal ka number phantom nahi banta",
+              st_next == 200 and next_res.get("previous_number") == 0
+              and next_res.get("current_number") == 0
+              and next_res.get("now_serving") is None,
+              f"{next_res}")
+
+        # Overnight hours: validation allow, equal reject, aur
+        # open/closed hisaab fixed time par (subprocess unit check).
+        overnight = {day: {"open": "18:00", "close": "02:00",
+                           "closed": False}
+                     for day in ("mon", "tue", "wed", "thu", "fri",
+                                 "sat", "sun")}
+        st_night, night_reg, _ = call("POST", "/api/salons/register", {
+            "name": "Cycle4 Night", "phone": "9841000092",
+            "password": "edge-pass-1", "username": "cycle4-night",
+            "barbers": ["N1"], "weekly_hours": overnight,
+            "services": [{"name": "Haircut", "price": 150,
+                          "minutes": 20}]})
+        st_equal, _, _ = call("POST", "/api/salons/register", {
+            "name": "Cycle4 Equal", "phone": "9841000093",
+            "password": "edge-pass-1", "username": "cycle4-equal",
+            "weekly_hours": {"mon": {"open": "09:00", "close": "09:00",
+                                     "closed": False}}})
+        unit_code = (
+            "import main\n"
+            "from datetime import datetime\n"
+            "W={d:{'open':'18:00','close':'02:00','closed':False} "
+            "for d in main.WEEK_DAYS}\n"
+            "def at(s): return datetime.fromisoformat(s).replace("
+            "tzinfo=main.IST)\n"
+            "cases=[\n"
+            " main.effective_open(True,[],W,at('2026-12-14T19:00')),\n"
+            " main.effective_open(True,[],W,at('2026-12-15T01:00')),\n"
+            " main.effective_open(True,[],W,at('2026-12-15T02:00')),\n"
+            " main.effective_open(True,[],W,at('2026-12-15T03:00')),\n"
+            " main.effective_open(True,[],W,at('2026-12-15T12:00')),\n"
+            " main.effective_open(True,['2026-12-15'],W,"
+            "at('2026-12-15T01:00')),\n"
+            " main.effective_open(True,['2026-12-14'],W,"
+            "at('2026-12-15T01:00')),\n"
+            " main.effective_open(True,[],dict(W,mon={'open':'18:00',"
+            "'close':'02:00','closed':True}),at('2026-12-15T01:00')),\n"
+            "]\n"
+            "print(','.join(str(int(c)) for c in cases))\n")
+        unit_env = dict(env, HAIRCUTTING_DB=tmp.name + ".unit")
+        unit_out = subprocess.run(
+            [sys.executable, "-c", unit_code],
+            cwd=os.path.dirname(os.path.abspath(__file__)),
+            env=unit_env, capture_output=True, text=True, timeout=30)
+        for suffix in ("", "-wal", "-shm"):
+            if os.path.exists(tmp.name + ".unit" + suffix):
+                os.unlink(tmp.name + ".unit" + suffix)
+        check("cycle4 overnight 18:00-02:00 validation + open/closed "
+              "hisaab (spill, boundary, holiday, band-din)",
+              st_night == 201 and st_equal == 400
+              and night_reg["salon"]["weekly_hours"]["mon"]["close"]
+                  == "02:00"
+              and unit_out.stdout.strip() == "1,1,0,0,0,1,0,0",
+              f"codes={(st_night, st_equal)} unit="
+              f"{unit_out.stdout.strip()} {unit_out.stderr[-200:]}")
+
+        # Salon whatsapp: register/PUT, validation, response me aaye.
+        st_wa, wa_reg, _ = call("POST", "/api/salons/register", {
+            "name": "Cycle4 WhatsApp", "phone": "9841000094",
+            "password": "edge-pass-1", "username": "cycle4-whatsapp",
+            "whatsapp": "+91 98410 00099", "barbers": ["W1"],
+            "services": [{"name": "Haircut", "price": 150,
+                          "minutes": 20}]})
+        wa_id = wa_reg["salon"]["id"]
+        wa_token = wa_reg["token"]
+        _, wa_detail, _ = call("GET", f"/api/salons/{wa_id}")
+        st_wa_bad, _, _ = call("POST", "/api/salons/register", {
+            "name": "Cycle4 WhatsApp Bad", "phone": "9841000095",
+            "password": "edge-pass-1", "username": "cycle4-whatsapp-bad",
+            "whatsapp": "12345"})
+        st_wa_put, wa_put, _ = call(
+            "PUT", f"/api/salons/{wa_id}",
+            {"whatsapp_number": "098410 00098"}, token=wa_token)
+        st_wa_put_bad, _, _ = call(
+            "PUT", f"/api/salons/{wa_id}", {"whatsapp": "abc"},
+            token=wa_token)
+        st_wa_clear, wa_clear, _ = call(
+            "PUT", f"/api/salons/{wa_id}", {"whatsapp": ""},
+            token=wa_token)
+        check("cycle4 whatsapp register/PUT/detail, galat 400, "
+              "khaali = hatao",
+              st_wa == 201
+              and wa_reg["salon"].get("whatsapp") == "9841000099"
+              and wa_detail.get("whatsapp") == "9841000099"
+              and st_wa_bad == 400
+              and st_wa_put == 200
+              and wa_put.get("whatsapp") == "9841000098"
+              and st_wa_put_bad == 400
+              and st_wa_clear == 200
+              and wa_clear.get("whatsapp") == "",
+              f"codes={(st_wa, st_wa_bad, st_wa_put, st_wa_put_bad)}")
+
+        # Review me barber naam: booking ke barber ka naam save +
+        # review list me dikhe.
+        _, rv_b, _ = book(c4_id, "9841000003", "E2", name="Review Cust")
+        call("POST", f"/api/salons/{c4_id}/next", {"barber": "E2"},
+             token=c4_token)
+        call("POST", f"/api/salons/{c4_id}/next", {"barber": "E2"},
+             token=c4_token)
+        # c4_b2 bhi E2 par waiting tha — woh pehle serving hua hoga;
+        # rv_b done ho tabhi review chalega, isliye ek next aur.
+        st_rv, rv, _ = call("POST", f"/api/salons/{c4_id}/reviews", {
+            "booking_id": rv_b["id"], "stars": 5, "text": "Badhiya",
+            "phone": "9841000003"})
+        if st_rv == 409:
+            call("POST", f"/api/salons/{c4_id}/next", {"barber": "E2"},
+                 token=c4_token)
+            st_rv, rv, _ = call("POST", f"/api/salons/{c4_id}/reviews", {
+                "booking_id": rv_b["id"], "stars": 5, "text": "Badhiya",
+                "phone": "9841000003"})
+        _, rv_list, _ = call("GET", f"/api/salons/{c4_id}/reviews")
+        check("cycle4 review me barber naam save + list me dikhe",
+              st_rv == 200 and rv.get("barber") == "E2"
+              and rv.get("barber_name") == "E2"
+              and any(r.get("barber") == "E2" for r in rv_list),
+              f"st={st_rv} rv={rv}")
 
         # Trusted proxy mode (HAIRCUTTING_TRUST_PROXY=1): XFF ki
         # aakhri entry asal client; usi IP par limit, dusri IP alag,

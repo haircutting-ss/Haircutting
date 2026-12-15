@@ -310,6 +310,7 @@ _booking_attempts = {}
 _login_failures = {}
 _change_failures = {}
 _history_attempts = {}
+_proof_attempts = {}
 _report_attempts = {}
 _reset_attempts = {}
 _recovery_attempts = {}
@@ -647,9 +648,14 @@ def validate_weekly_hours(raw):
                                f"weekly_hours.{day}.open")
         close_min = _parse_hhmm(entry.get("close", "21:00"),
                                 f"weekly_hours.{day}.close", allow_24=True)
-        if not closed and close_min <= open_min:
+        # Overnight chalega: close open se chhota = agle din subah band
+        # (18:00-02:00). close == open matlab saaf nahi (0 ghante ya
+        # 24 ghante?) — woh reject, 24 ghante ke liye 00:00-24:00 do.
+        if not closed and close_min == open_min:
             raise HTTPException(
-                400, f"weekly_hours.{day}.close must be after open")
+                400, f"weekly_hours.{day}.close must not equal open "
+                     "(overnight ke liye close chhota rakho, "
+                     "jaise open 18:00 close 02:00)")
         hours[day] = {"open": _hhmm(open_min), "close": _hhmm(close_min),
                       "closed": closed}
     return hours
@@ -681,6 +687,26 @@ def validate_bool_field(value, field):
     if value in (0, 1):
         return bool(value)
     raise HTTPException(400, f"{field} must be true or false")
+
+
+def validate_whatsapp(body):
+    """Register/PUT ka whatsapp field. Field hi na aaya ho toh None
+    (purana value rakho); khaali/null aaya toh '' (hatao); warna
+    10-digit Indian number (+91/91/0 prefix chalega) -> 10 digit save.
+    Galat number par saaf 400. 'whatsapp_number' alias bhi chalta hai."""
+    if "whatsapp" in body:
+        raw = body["whatsapp"]
+    elif "whatsapp_number" in body:
+        raw = body["whatsapp_number"]
+    else:
+        return None
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return ""
+    number = normalize_phone(raw)
+    if number is None:
+        raise HTTPException(
+            400, "whatsapp must be a valid 10-digit Indian number")
+    return number
 
 
 def salon_profile_fields(body, existing=None):
@@ -715,11 +741,32 @@ def salon_profile_fields(body, existing=None):
 def effective_open(manual_open, holidays, weekly_hours, moment=None):
     """is_open effective: manual open AND aaj holiday nahi AND
     weekly_hours ho toh abhi (IST) us din ke time range me.
+    Overnight (18:00-02:00): shaam wala hissa aaj ke entry se, aadhi
+    raat ke baad wala hissa KAL ke entry se chalta hai — kal khula tha
+    toh aaj holiday/band-din hone par bhi chalti session 02:00 tak
+    khuli rahegi, 00:00 par achanak band nahi hogi.
     queue_paused isme nahi hai — woh alag field hai."""
     if not manual_open:
         return False
     moment = moment or now_local()
-    if moment.date().isoformat() in (holidays or []):
+    holidays = holidays or []
+    now_min = moment.hour * 60 + moment.minute
+    if weekly_hours:
+        # Kal ki overnight session abhi chal rahi hai kya?
+        yesterday = moment - timedelta(days=1)
+        y_entry = weekly_hours.get(WEEK_DAYS[yesterday.weekday()])
+        if y_entry and not y_entry.get("closed") \
+                and yesterday.date().isoformat() not in holidays:
+            try:
+                y_open = _parse_hhmm(y_entry.get("open", "09:00"), "open")
+                y_close = _parse_hhmm(y_entry.get("close", "21:00"),
+                                      "close", allow_24=True)
+            except HTTPException:
+                y_open = y_close = None  # purana kharab data: spill nahi
+            if y_close is not None and y_close < y_open \
+                    and now_min < y_close:
+                return True
+    if moment.date().isoformat() in holidays:
         return False
     if weekly_hours:
         entry = weekly_hours.get(WEEK_DAYS[moment.weekday()])
@@ -732,8 +779,12 @@ def effective_open(manual_open, holidays, weekly_hours, moment=None):
                                         allow_24=True)
             except HTTPException:
                 return True  # purana kharab data salon band na kare
-            now_min = moment.hour * 60 + moment.minute
-            if not open_min <= now_min < close_min:
+            if close_min > open_min:
+                if not open_min <= now_min < close_min:
+                    return False
+            elif now_min < open_min:
+                # Overnight entry ka aaj wala hissa sirf shaam se hai;
+                # subah wala hissa kal ke entry se upar check ho gaya.
                 return False
     return True
 
@@ -790,7 +841,8 @@ def haversine_km(lat1, lng1, lat2, lng2):
 # never stored, and this filter keeps it out of uvicorn's access log too
 # (which would otherwise log the full query string).
 _LOCATION_IN_LOG = re.compile(
-    r"([?&](?:lat|lng|latitude|longitude|phone)=)[^&\s\"']+", re.IGNORECASE)
+    r"([?&](?:lat|lng|latitude|longitude|phone|proof_code|code)=)"
+    r"[^&\s\"']+", re.IGNORECASE)
 
 
 class _RedactLocationFilter(logging.Filter):
@@ -922,7 +974,11 @@ def _init_db_once():
                                      "weekly_hours": "TEXT",
                                      "holidays": "TEXT",
                                      "queue_paused": "INTEGER DEFAULT 0",
-                                     "verified": "INTEGER DEFAULT 0"})
+                                     "verified": "INTEGER DEFAULT 0",
+                                     "whatsapp": "TEXT",
+                                     # token_date: current/last_token kis
+                                     # IST din ke hain (roz reset).
+                                     "token_date": "TEXT"})
     # Recovery code DB me sirf salt+hash; asal code ek baar dikhta hai.
     # token_version: recovery-code reset par badhta hai, taaki reset
     # se pehle ke owner token (chori hue bhi) turant invalid ho jayein.
@@ -944,7 +1000,15 @@ def _init_db_once():
                                        "cancel_reason": "TEXT"})
     _ensure_columns(conn, "reviews", {"booking_id": "INTEGER",
                                       "barber_rating": "INTEGER",
-                                      "owner_reply": "TEXT"})
+                                      "owner_reply": "TEXT",
+                                      # Review kis barber ke kaam par tha
+                                      # (booking se snapshot).
+                                      "barber": "TEXT"})
+    # Purane reviews me barber booking se bhar do (ek baar ka backfill).
+    conn.execute(
+        "UPDATE reviews SET barber=(SELECT barber FROM bookings "
+        "WHERE bookings.id=reviews.booking_id) "
+        "WHERE barber IS NULL AND booking_id IS NOT NULL")
     # Duplicate token / duplicate review DB level par bhi ruke. Purani DB
     # me pehle se duplicates hon toh index nahi banega — app phir bhi
     # chale, isliye error ignore (nayi bookings transaction se safe hain).
@@ -996,15 +1060,18 @@ def _init_db_once():
                 "INSERT INTO salons (id, name, area, city, distance_km, rating,"
                 " review_count, phone, is_open, current_number, last_token,"
                 " opening_time, closing_time, services, barbers, photo_url,"
-                " upi_id, latitude, longitude)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " upi_id, latitude, longitude, whatsapp, token_date)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (s["id"], s["name"], s["area"], s["city"], s["distance_km"],
                  s["rating"],
                  s["review_count"], s["phone"], 1 if s["is_open"] else 0,
                  s["current_number"], s["last_token"], s["opening_time"],
                  s["closing_time"], json.dumps(s["services"]),
                  json.dumps(s["barbers"]), None, None,
-                 s["latitude"], s["longitude"]),
+                 s["latitude"], s["longitude"],
+                 normalize_phone(s["phone"]) or "",
+                 # Sample queue number aaj ke hain; kal se roz reset.
+                 today_local().isoformat()),
             )
             salt = secrets.token_hex(16)
             pw_hash = hash_password(OWNER_SEED_PASSWORD, salt)
@@ -1082,6 +1149,15 @@ def salon_to_dict(row, conn=None, queue_rows=None):
     d["weekly_hours"] = weekly if isinstance(weekly, dict) else None
     d["queue_paused"] = bool(d.get("queue_paused"))
     d["verified"] = bool(d.get("verified"))
+    d["whatsapp"] = d.get("whatsapp") or ""
+    # Token roz reset: current/last_token kal ke hain toh aaj queue
+    # khaali dikhe (asal reset pehli booking/next par DB me bhi hota
+    # hai — _rollover_token_day). token_date na ho (purani DB) toh
+    # purana number hi dikhao, pehli booking use sahi kar degi.
+    if d.get("token_date") and d["token_date"] != today_local().isoformat():
+        d["current_number"] = 0
+        d["last_token"] = 0
+    d.pop("token_date", None)  # andar ka hisaab hai, response me nahi
     d["is_open"] = effective_open(manual_open, d["holidays"],
                                   d["weekly_hours"])
     if queue_rows is not None:
@@ -1156,6 +1232,10 @@ def review_to_dict(row):
     d = dict(row)
     d.setdefault("barber_rating", None)
     d["owner_reply"] = d.get("owner_reply") or ""
+    # Kis barber ke kaam par review tha (booking se snapshot; purane
+    # review me backfill, na mile toh khaali).
+    d["barber"] = d.get("barber") or ""
+    d["barber_name"] = d["barber"]
     return d
 
 
@@ -1392,6 +1472,7 @@ def register_salon(body: dict):
     photo_url = validate_photo_url(body["photo_url"]) \
         if "photo_url" in body else None
     upi_id = clean_str(body.get("upi_id"), "upi_id", MAX_UPI) or None
+    whatsapp = validate_whatsapp(body) or ""
     latitude, longitude, sent = body_coordinates(body)
     if len(sent) == 1:
         raise HTTPException(400, "latitude and longitude must be given together")
@@ -1431,8 +1512,9 @@ def register_salon(body: dict):
             " review_count, phone, is_open, current_number, last_token,"
             " opening_time, closing_time, services, barbers, photo_url,"
             " upi_id, latitude, longitude, gallery, amenities, languages,"
-            " offer, weekly_hours, holidays, queue_paused, verified)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " offer, weekly_hours, holidays, queue_paused, verified,"
+            " whatsapp, token_date)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (salon_id, name, area, city, 0, 0, 0, phone,
              1 if manual_open else 0, 0, 0,
              opening_time, closing_time, json.dumps(services),
@@ -1443,7 +1525,8 @@ def register_salon(body: dict):
              json.dumps(profile["weekly_hours"])
              if profile["weekly_hours"] else None,
              json.dumps(profile["holidays"]),
-             1 if profile["queue_paused"] else 0, 0),
+             1 if profile["queue_paused"] else 0, 0, whatsapp,
+             today_local().isoformat()),
         )
         salt = secrets.token_hex(16)
         conn.execute(
@@ -1499,6 +1582,9 @@ def update_salon(salon_id: str, body: dict, authorization: str = Header(None)):
          "holidays", "queue_paused", "verified")})
     if "upi_id" in body:
         salon["upi_id"] = clean_str(body["upi_id"], "upi_id", MAX_UPI) or None
+    whatsapp = validate_whatsapp(body)
+    if whatsapp is not None:
+        salon["whatsapp"] = whatsapp
     if "photo_url" in body:
         # http(s) URL ya image data URI (photo upload, max 200 KB decoded);
         # empty string/null = photo hatao.
@@ -1515,7 +1601,8 @@ def update_salon(salon_id: str, body: dict, authorization: str = Header(None)):
         "UPDATE salons SET name=?, area=?, city=?, phone=?, is_open=?, "
         "opening_time=?, closing_time=?, upi_id=?, photo_url=?, services=?, "
         "barbers=?, latitude=?, longitude=?, gallery=?, amenities=?, "
-        "languages=?, offer=?, weekly_hours=?, holidays=?, queue_paused=? "
+        "languages=?, offer=?, weekly_hours=?, holidays=?, queue_paused=?, "
+        "whatsapp=? "
         "WHERE id=?",
         (salon["name"], salon["area"], salon.get("city") or "", salon["phone"],
          1 if manual_open else 0, salon["opening_time"], salon["closing_time"],
@@ -1527,7 +1614,8 @@ def update_salon(salon_id: str, body: dict, authorization: str = Header(None)):
          json.dumps(profile["weekly_hours"])
          if profile["weekly_hours"] else None,
          json.dumps(profile["holidays"]),
-         1 if profile["queue_paused"] else 0, salon_id),
+         1 if profile["queue_paused"] else 0,
+         salon.get("whatsapp") or "", salon_id),
     )
     conn.commit()
     row = conn.execute("SELECT * FROM salons WHERE id=?", (salon_id,)).fetchone()
@@ -1547,11 +1635,13 @@ def _closed_reason(row):
     weekly = _json_loads(row["weekly_hours"] if "weekly_hours" in row.keys()
                          else None, None)
     moment = now_local()
+    # effective_open overnight spill bhi dekhta hai (kal 18:00-02:00
+    # khula tha toh aaj 01:00 booking chalegi, holiday ho tab bhi).
+    if effective_open(True, holidays, weekly, moment):
+        return None
     if moment.date().isoformat() in (holidays or []):
         return "salon is closed today (holiday)"
-    if not effective_open(True, [], weekly, moment):
-        return "salon is closed right now (outside opening hours)"
-    return None
+    return "salon is closed right now (outside opening hours)"
 
 
 def _parse_service_names(body):
@@ -1639,6 +1729,47 @@ def _assign_barber(conn, salon_id, today, barbers, barber):
     return barber, False
 
 
+def _rollover_token_day(conn, row, today):
+    """Token roz reset (IST): naya din = current/last_token 0 se,
+    pehli booking ko token 1. Returns (current_number, last_token)
+    aaj ke hisaab se; DB me bhi wahi likh deta hai. BEGIN IMMEDIATE
+    transaction ke andar chalao taaki parallel booking me duplicate
+    token na bane (unique index salon+date+token bhi peeche hai).
+    Purani booking history ko kuch nahi hota — woh created_date se
+    alag padi hai, sirf aaj ka number reset hota hai."""
+    token_date = row["token_date"] if "token_date" in row.keys() else None
+    current = row["current_number"] or 0
+    last = row["last_token"] or 0
+    max_today = conn.execute(
+        "SELECT COALESCE(MAX(token_number), 0) FROM bookings "
+        "WHERE salon_id=? AND created_date=?",
+        (row["id"], today)).fetchone()[0]
+    if token_date == today:
+        # Aaj ka din chal raha hai; last_token kisi wajah se peeche ho
+        # toh aaj ki sabse badi booking se aage rakho (duplicate na ho).
+        last = max(last, max_today)
+        return current, last
+    if max_today:
+        # Aaj ki booking pehle se hai par token_date purana/miss hai
+        # (purani DB) — number wahi se aage, peeche kabhi nahi.
+        last = max(last, max_today)
+    elif token_date is not None:
+        current, last = 0, 0  # naya din, token 1 se shuru
+    else:
+        # Purani DB, token_date kabhi set hi nahi hua.
+        ever = conn.execute(
+            "SELECT 1 FROM bookings WHERE salon_id=? LIMIT 1",
+            (row["id"],)).fetchone()
+        if ever:
+            current, last = 0, 0  # aakhri booking kal/purani thi
+        # Warna sample salon ka phantom queue number bana rahe
+        # (bina booking row wale demo token), aaj ke liye stamp kar do.
+    conn.execute(
+        "UPDATE salons SET current_number=?, last_token=?, token_date=? "
+        "WHERE id=?", (current, last, today, row["id"]))
+    return current, last
+
+
 def _insert_booking(conn, row, *, customer_name, phone, names, barber,
                     auto_assigned, time_slot, note, style_link, source):
     """Token + proof_code ke saath booking insert (transaction ke andar,
@@ -1652,7 +1783,10 @@ def _insert_booking(conn, row, *, customer_name, phone, names, barber,
     total_price = _apply_offer(subtotal, offer if isinstance(offer, dict)
                                else None)
     today = today_local().isoformat()
-    token = row["last_token"] + 1
+    # Naya din (IST) ho toh token 1 se; transaction ke andar hai,
+    # parallel booking me duplicate nahi hoga.
+    _, last_token = _rollover_token_day(conn, row, today)
+    token = last_token + 1
     proof_code = make_proof_code(conn)
     now = now_local()
     service_name = ", ".join(names)
@@ -1669,8 +1803,8 @@ def _insert_booking(conn, row, *, customer_name, phone, names, barber,
          json.dumps(names), total_price, est_minutes, proof_code, source,
          None),
     )
-    conn.execute("UPDATE salons SET last_token=? WHERE id=?",
-                 (token, salon_id))
+    conn.execute("UPDATE salons SET last_token=?, token_date=? WHERE id=?",
+                 (token, today, salon_id))
     return booking_to_dict({
         "id": cur.lastrowid, "salon_id": salon_id, "token_number": token,
         "service_name": service_name, "barber": barber or None,
@@ -1771,10 +1905,28 @@ def create_booking(body: dict, request: Request):
 
 
 @app.get("/api/bookings/history")
-def booking_history(request: Request, phone: str = None):
-    """Us phone ki bookings, nayi pehle, max 50. Phone validate +
-    rate limit (20/hour per IP+phone); phone log me redacted hai."""
+def booking_history(request: Request, phone: str = None,
+                    proof_code: str = None):
+    """Us phone ki bookings, nayi pehle, max 50. Phone hi saboot hai
+    (poora number jaane bina kisi ki history nahi milti); validate +
+    rate limit (20/hour per IP+phone); phone log me redacted hai.
+    Phone yaad na ho toh ?proof_code=<booking par mila code> se sirf
+    woh ek booking milegi; galat code par 404."""
     init_db()
+    if phone is None and proof_code is not None:
+        if _rate_limited(_history_attempts,
+                         (client_ip(request), "proof_code"), 20, 3600):
+            raise HTTPException(429, "too many history requests, "
+                                     "try again later")
+        given = re.sub(r"[^A-Za-z0-9]", "", str(proof_code)).upper()
+        conn = connect()
+        row = conn.execute(
+            "SELECT * FROM bookings WHERE UPPER(proof_code)=?",
+            (given,)).fetchone() if given else None
+        conn.close()
+        if row is None:
+            raise HTTPException(404, "booking not found")
+        return [booking_to_dict(row)]
     normalized = normalize_phone(phone)
     if normalized is None:
         raise HTTPException(400, "phone must be a valid 10-digit Indian number")
@@ -1855,8 +2007,49 @@ def walk_in_booking(salon_id: str, body: dict,
         conn.close()
 
 
+def _mask_booking(booking):
+    """Bina saboot ke booking detail: token/status/service/barber/
+    salon/price dikhega (app ka status polling chalta rahe), par
+    naam mask, phone/proof_code/note/style_link/cancel_reason nahi.
+    Pehle sirf booking id ghuma-ghuma kar har customer ka naam+phone
+    +proof_code mil jata tha."""
+    name = booking.get("customer_name") or ""
+    booking["customer_name"] = (name[0] + "***") if name else ""
+    booking["customer_phone"] = None
+    booking["phone"] = None
+    booking["proof_code"] = None
+    booking["note"] = ""
+    booking["style_link"] = ""
+    booking["cancel_reason"] = ""
+    booking["masked"] = True
+    return booking
+
+
+def _proof_matches(row, phone_raw, proof_raw):
+    """Saboot sahi hai kya: booking wala phone YA booking par mila
+    proof_code (case/dash/space ka farak nahi)."""
+    if phone_raw is not None:
+        phone = normalize_phone(phone_raw)
+        if phone is not None \
+                and phone == normalize_phone(row["customer_phone"]):
+            return True
+    if proof_raw is not None and row["proof_code"]:
+        given = re.sub(r"[^A-Za-z0-9]", "", str(proof_raw)).upper()
+        if given and hmac.compare_digest(
+                given, str(row["proof_code"]).upper()):
+            return True
+    return False
+
+
 @app.get("/api/bookings/{booking_id}")
-def get_booking(booking_id: int):
+def get_booking(booking_id: int, request: Request, phone: str = None,
+                proof_code: str = None, code: str = None):
+    """Booking detail. Bina saboot: masked (naam/phone/proof nahi,
+    sirf token/status waghera — purana app polling toote nahi).
+    ?phone=<booking wala number> ya ?proof_code=<booking par mila
+    code> sahi ho toh poori detail. Saboot diya par galat ho toh
+    403; galat saboot baar-baar try karne par rate limit 429
+    (10 galat / 10 minute per IP+booking)."""
     init_db()
     if not _id_exists_possible(booking_id):
         raise HTTPException(404, "booking not found")
@@ -1865,7 +2058,22 @@ def get_booking(booking_id: int):
     conn.close()
     if row is None:
         raise HTTPException(404, "booking not found")
-    return booking_to_dict(row)
+    if phone is None and proof_code is None and code is None:
+        return _mask_booking(booking_to_dict(row))
+    key = (client_ip(request), booking_id)
+    seq = _auth_attempt_reserve(_proof_attempts, key, 10, 600)
+    if seq is None:
+        raise HTTPException(429, "too many wrong proof attempts, "
+                                 "try again later")
+    if not _proof_matches(row, phone,
+                          proof_code if proof_code is not None else code):
+        _auth_attempt_failed(_proof_attempts, key, seq)
+        raise HTTPException(
+            403, "phone/proof_code does not match this booking")
+    _auth_attempt_clear(_proof_attempts, key)
+    booking = booking_to_dict(row)
+    booking["masked"] = False
+    return booking
 
 
 @app.post("/api/bookings/{booking_id}/cancel")
@@ -1960,10 +2168,9 @@ def _advance(salon_id, new_status, barber=None):
                 (salon_id, today, barber)).fetchone()
             if not busy:
                 raise HTTPException(400, "no such barber at this salon")
-        previous = row["current_number"]
-        # Salon-wise branch me `row` booking row se overwrite ho jata hai,
-        # isliye last_token pehle alag rakh lo.
-        last_token = row["last_token"]
+        # Naya din ho toh kal ke number phantom gin-gin kar aage na
+        # badhein — current/last aaj ke hisaab se (roz reset).
+        previous, last_token = _rollover_token_day(conn, row, today)
 
         def pick(status, only_barber):
             sql = ("SELECT * FROM bookings WHERE salon_id=? AND created_date=? "
@@ -2223,10 +2430,11 @@ def add_review(salon_id: str, body: dict):
             raise HTTPException(409, "this booking already has a review")
         cur = conn.execute(
             "INSERT INTO reviews (salon_id, stars, text, name, created_date,"
-            " booking_id, barber_rating, owner_reply)"
-            " VALUES (?,?,?,?,?,?,?,?)",
+            " booking_id, barber_rating, owner_reply, barber)"
+            " VALUES (?,?,?,?,?,?,?,?,?)",
             (salon_id, stars, text, booking["customer_name"],
-             today_local().isoformat(), booking_id, barber_rating, None),
+             today_local().isoformat(), booking_id, barber_rating, None,
+             booking["barber"] or ""),
         )
         # Fold the new review into the salon's average rating (fresh row,
         # transaction ke andar — purana rating overwrite nahi hoga).
