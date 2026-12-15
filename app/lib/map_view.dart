@@ -515,7 +515,7 @@ class _SalonMapViewState extends State<SalonMapView> {
                       if (widget.onMyLocationTap != null) ...[
                         _MapButton(
                           icon: Icons.my_location,
-                          tooltip: hindi ? 'मेरी location' : 'My location',
+                          tooltip: hindi ? 'मेरी लोकेशन' : 'My location',
                           busy: widget.locating,
                           onTap: widget.locating
                               ? null

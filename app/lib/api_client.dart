@@ -73,10 +73,16 @@ class ApiClient {
     return headers;
   }
 
-  Future<dynamic> _get(String path) async {
+  Future<dynamic> _get(
+    String path, {
+    Map<String, String> extraHeaders = const {},
+  }) async {
     try {
       final response = await http
-          .get(Uri.parse('$baseUrl$path'), headers: _headers)
+          .get(
+            Uri.parse('$baseUrl$path'),
+            headers: {..._headers, ...extraHeaders},
+          )
           .timeout(const Duration(seconds: 10));
       return _decode(response);
     } on ApiException {
@@ -215,10 +221,21 @@ class ApiClient {
     return Booking.fromJson(_asMap(data));
   }
 
-  /// Past bookings for a phone number (customer history).
-  Future<List<Booking>> fetchBookingHistory(String phone) async {
+  /// Past bookings for a phone number (customer history). Privacy:
+  /// the proof code from a booking made on this device goes along
+  /// (query + header) so a backend that requires proof of ownership
+  /// accepts it; an older backend simply ignores the extra values.
+  /// A 401/403 surfaces as ApiException with that statusCode — the
+  /// caller asks the customer for the code instead of crashing.
+  Future<List<Booking>> fetchBookingHistory(
+    String phone, {
+    String proofCode = '',
+  }) async {
+    final code = proofCode.trim();
     final data = await _get(
-      '/api/bookings/history?phone=${Uri.encodeQueryComponent(phone)}',
+      '/api/bookings/history?phone=${Uri.encodeQueryComponent(phone)}'
+      '${code.isEmpty ? '' : '&proof_code=${Uri.encodeQueryComponent(code)}'}',
+      extraHeaders: code.isEmpty ? const {} : {'X-Proof-Code': code},
     );
     return _asMapList(data).map(Booking.fromJson).toList();
   }
@@ -279,16 +296,39 @@ class ApiClient {
     );
   }
 
-  Future<Booking> fetchBooking(String id) async {
-    final data = await _get('/api/bookings/${Uri.encodeComponent(id)}');
+  /// One booking's live status. Phone + proof code prove ownership
+  /// when the backend asks for them; both are optional so an older
+  /// backend (id-only) keeps working.
+  Future<Booking> fetchBooking(
+    String id, {
+    String phone = '',
+    String proofCode = '',
+  }) async {
+    final code = proofCode.trim();
+    final query = <String>[
+      if (phone.trim().isNotEmpty)
+        'phone=${Uri.encodeQueryComponent(phone.trim())}',
+      if (code.isNotEmpty) 'proof_code=${Uri.encodeQueryComponent(code)}',
+    ].join('&');
+    final data = await _get(
+      '/api/bookings/${Uri.encodeComponent(id)}'
+      '${query.isEmpty ? '' : '?$query'}',
+      extraHeaders: code.isEmpty ? const {} : {'X-Proof-Code': code},
+    );
     return Booking.fromJson(_asMap(data));
   }
 
   /// Cancels a booking. Phone proves it is the customer's own booking.
   /// [reason] is the customer's chosen cancellation reason, when given.
-  Future<void> cancelBooking(String id, String phone, {String reason = ''}) async {
+  Future<void> cancelBooking(
+    String id,
+    String phone, {
+    String reason = '',
+    String proofCode = '',
+  }) async {
     await _post('/api/bookings/${Uri.encodeComponent(id)}/cancel', {
       'phone': phone,
+      if (proofCode.trim().isNotEmpty) 'proof_code': proofCode.trim(),
       if (reason.trim().isNotEmpty) 'cancel_reason': reason.trim(),
       if (reason.trim().isNotEmpty) 'reason': reason.trim(),
     });

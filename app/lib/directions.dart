@@ -590,7 +590,7 @@ class _DirectionsCardState extends State<DirectionsCard>
                           minimumSize: const Size(0, 48),
                         ),
                         onPressed: () => Geolocator.openAppSettings(),
-                        child: Text(hindi ? 'Settings खोलो' : 'Open Settings'),
+                        child: Text(hindi ? 'सेटिंग खोलो' : 'Open Settings'),
                       ),
                     if (access == LocationAccess.serviceOff)
                       OutlinedButton(
@@ -1084,7 +1084,7 @@ class _DirectionScreenState extends State<DirectionScreen>
               ],
             ),
             Text(
-              '${widget.salon.area} · ${widget.salon.hoursText}',
+              '${widget.salon.area} · ${widget.salon.hoursTextFor(hindi: hindi)}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(color: _muted(context)),
@@ -1137,7 +1137,7 @@ class _DirectionScreenState extends State<DirectionScreen>
                         minimumSize: const Size(0, 48),
                       ),
                       onPressed: () => Geolocator.openAppSettings(),
-                      child: Text(hindi ? 'Settings खोलो' : 'Open Settings'),
+                      child: Text(hindi ? 'सेटिंग खोलो' : 'Open Settings'),
                     ),
                   if (access == LocationAccess.serviceOff)
                     OutlinedButton(

@@ -82,6 +82,23 @@ String displayTime(String value) {
   return '$hour12:${(minutes % 60).toString().padLeft(2, '0')} $suffix';
 }
 
+/// True when closing is after midnight, e.g. open 6:00 PM, close
+/// 2:00 AM. Equal open/close is NOT overnight (that would be 24h,
+/// which the backend does not accept as a day's hours).
+bool isOvernightHours(String open, String close) {
+  final o = timeToMinutes(open);
+  final c = timeToMinutes(close);
+  return o != null && c != null && c < o;
+}
+
+/// "6:00 PM – 2:00 AM (next day)" / Hindi "(अगले दिन)" so a customer
+/// never reads a night salon's close time as the same afternoon.
+String hoursRangeText(String open, String close, {bool hindi = false}) {
+  final base = '${displayTime(open)} – ${displayTime(close)}';
+  if (!isOvernightHours(open, close)) return base;
+  return hindi ? '$base (अगले दिन)' : '$base (next day)';
+}
+
 /// Coordinate guard: a backend value outside the valid range (or NaN)
 /// becomes null instead of crashing the map with a bad LatLng.
 double? _jsonCoordinate(Object? value, double limit) {
@@ -234,6 +251,11 @@ class DayHours {
   final String open;
   final String close;
   final bool closed;
+
+  bool get overnight => !closed && isOvernightHours(open, close);
+
+  String text({bool hindi = false}) =>
+      closed ? (hindi ? 'बंद' : 'Closed') : hoursRangeText(open, close, hindi: hindi);
 
   /// Backend weekly_hours wants 24-hour HH:MM; the fields above hold
   /// the AM/PM display form. Unparseable text is sent as-is and the
@@ -631,7 +653,17 @@ class Salon {
     return pool.map((s) => s.price).reduce((a, b) => a < b ? a : b);
   }
 
-  String get hoursText => '$openTime – $closeTime';
+  String get hoursText => hoursRangeText(openTime, closeTime);
+
+  String hoursTextFor({bool hindi = false}) =>
+      hoursRangeText(openTime, closeTime, hindi: hindi);
+
+  bool get overnight => isOvernightHours(openTime, closeTime);
+
+  /// Number the customer WhatsApp button opens: the salon's own
+  /// WhatsApp number when set, otherwise its phone.
+  String get whatsappOrPhone =>
+      whatsapp.trim().isNotEmpty ? whatsapp.trim() : phone;
 
   /// "Station Road, Aurangabad" — whichever parts are known.
   String get placeText =>
@@ -962,7 +994,11 @@ class Review {
       name: _jsonString(json['name'] ?? json['customer_name']),
       stars: _jsonInt(json['stars'] ?? json['rating'], 5),
       text: _jsonString(json['text'] ?? json['review']),
-      barber: _jsonString(json['barber']),
+      // Backend may name it barber, barber_name or assigned_barber
+      // depending on the endpoint; show whichever arrives.
+      barber: _jsonString(
+        json['barber'] ?? json['barber_name'] ?? json['assigned_barber'],
+      ),
       barberStars: _jsonInt(json['barber_stars'] ?? json['barber_rating']),
       ownerReply: _jsonString(
         json['owner_reply'] ?? json['reply'] ?? json['owner_response'],

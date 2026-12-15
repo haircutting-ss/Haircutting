@@ -89,9 +89,9 @@ class AppStrings {
   String get shareReport =>
       hindi ? 'रिपोर्ट WhatsApp पर शेयर करो' : 'Share report on WhatsApp';
   String get themeLabel => hindi ? 'थीम' : 'Theme';
-  String get themeSystem => hindi ? 'फ़ोन जैसा (System)' : 'System';
-  String get themeLight => hindi ? 'हल्की (Light)' : 'Light';
-  String get themeDark => hindi ? 'गहरी (Dark)' : 'Dark';
+  String get themeSystem => hindi ? 'फ़ोन जैसा' : 'System';
+  String get themeLight => hindi ? 'हल्की' : 'Light';
+  String get themeDark => hindi ? 'गहरी' : 'Dark';
   String get favourites => hindi ? 'पसंदीदा' : 'Favourites';
   String get bookingHistory => hindi ? 'पुरानी बुकिंग' : 'Booking history';
   String get rebook => hindi ? 'फिर बुक करो' : 'Rebook';
@@ -99,6 +99,19 @@ class AppStrings {
   String get verified => hindi ? 'जाँचा हुआ सैलून' : 'Verified salon';
   String get queuePaused =>
       hindi ? 'नए नंबर थोड़ी देर बंद हैं' : 'New tokens paused for a while';
+  String get proofCode => hindi ? 'प्रूफ़ कोड' : 'Proof code';
+  String get proofCodeHint => hindi
+      ? 'बुकिंग पर मिला कोड (माँगा जाए तो डालो)'
+      : 'Code from your booking (only if asked)';
+  String get historyProofNeeded => hindi
+      ? 'सुरक्षा के लिए बुकिंग पर मिला प्रूफ़ कोड डालो, फिर "दिखाओ" दबाओ। इस फ़ोन पर सेव बुकिंग नीचे दिख रही है।'
+      : 'For safety, enter the proof code from your booking, then tap "Show". Bookings saved on this phone are shown below.';
+  String get ownerQueueTab => hindi ? 'कतार' : 'Queue';
+  String get ownerSalonTab => hindi ? 'सैलून' : 'Salon';
+  String get ownerReportTab => hindi ? 'रिपोर्ट' : 'Report';
+  String get ownerSettingsTab => hindi ? 'सेटिंग' : 'Settings';
+  String get whatsappNumberLabel =>
+      hindi ? 'WhatsApp नंबर' : 'WhatsApp number';
 }
 
 /// App theme choice, remembered on the device. Mapped to Flutter's
@@ -241,6 +254,19 @@ class HaircuttingStore extends ChangeNotifier {
   List<Booking> bookingHistory = [];
   List<Booking> _localHistory = [];
 
+  /// Proof codes by server booking id, kept in SharedPreferences so
+  /// history/detail requests can prove ownership even after the
+  /// history list is trimmed. Only this device's own bookings.
+  final Map<String, String> _proofCodes = {};
+
+  /// True after the backend answered history with 401/403: the UI
+  /// shows the proof-code field instead of an error/crash.
+  bool historyProofRequired = false;
+
+  String proofCodeFor(Booking booking) => booking.proofCode.isNotEmpty
+      ? booking.proofCode
+      : (_proofCodes[booking.id] ?? '');
+
   /// Last phone used for booking/history, remembered for the history tab.
   String customerPhone = '';
 
@@ -370,6 +396,15 @@ class HaircuttingStore extends ChangeNotifier {
               .toList();
         }
       }
+      final rawProof = prefs.getString('proof_codes');
+      if (rawProof != null) {
+        final decodedProof = jsonDecode(rawProof);
+        if (decodedProof is Map) {
+          decodedProof.forEach((k, v) {
+            if (v.toString().isNotEmpty) _proofCodes[k.toString()] = v.toString();
+          });
+        }
+      }
       themeMode = switch (prefs.getString('theme_mode')) {
         'light' => AppThemeMode.light,
         'dark' => AppThemeMode.dark,
@@ -377,6 +412,16 @@ class HaircuttingStore extends ChangeNotifier {
       };
     } catch (_) {
       // Language/theme just stay at their defaults.
+    }
+    for (final entry in _localHistory) {
+      if (entry.id.isNotEmpty && entry.proofCode.isNotEmpty) {
+        _proofCodes[entry.id] = entry.proofCode;
+      }
+    }
+    if (booking != null &&
+        booking!.id.isNotEmpty &&
+        booking!.proofCode.isNotEmpty) {
+      _proofCodes[booking!.id] = booking!.proofCode;
     }
     bookingHistory = List.of(_localHistory);
     _notifications.hindi = hindi;
@@ -459,7 +504,11 @@ class HaircuttingStore extends ChangeNotifier {
     final current = booking;
     if (current != null && current.id.isNotEmpty) {
       try {
-        final fresh = await api.fetchBooking(current.id);
+        final fresh = await api.fetchBooking(
+          current.id,
+          phone: current.customerPhone,
+          proofCode: proofCodeFor(current),
+        );
         if (fresh.status != current.status) {
           booking = fresh;
           await _persistence.saveBooking(fresh);
@@ -637,6 +686,9 @@ class HaircuttingStore extends ChangeNotifier {
   /// was just made / cancelled / finished. Demo history lives here;
   /// online it is a cache under the server history.
   void _upsertHistory(Booking entry) {
+    if (entry.id.isNotEmpty && entry.proofCode.isNotEmpty) {
+      _proofCodes[entry.id] = entry.proofCode;
+    }
     final stamped = entry.createdAt.isEmpty
         ? entry.copyWith(createdAt: DateTime.now().toIso8601String())
         : entry;
@@ -661,6 +713,7 @@ class HaircuttingStore extends ChangeNotifier {
       if (customerPhone.isNotEmpty) {
         await prefs.setString('customer_phone', customerPhone);
       }
+      await prefs.setString('proof_codes', jsonEncode(_proofCodes));
     } catch (_) {
       // History just stays in memory for this session.
     }
@@ -669,7 +722,10 @@ class HaircuttingStore extends ChangeNotifier {
   /// Loads past bookings for [phone]. Online: GET bookings/history.
   /// Demo / server down: this device's saved history for that phone.
   /// Returns an error message, or null on success.
-  Future<String?> loadBookingHistory(String phone) async {
+  Future<String?> loadBookingHistory(
+    String phone, {
+    String proofCode = '',
+  }) async {
     final trimmed = phone.trim();
     if (validateCustomerPhone(trimmed) != null) {
       return hindi
@@ -678,10 +734,25 @@ class HaircuttingStore extends ChangeNotifier {
     }
     customerPhone = trimmed;
     if (api.isOnline) {
+      // Proof: what the customer typed, else the newest code this
+      // device holds for this phone (its own last booking).
+      var code = proofCode.trim();
+      if (code.isEmpty) {
+        for (final entry in _localHistory) {
+          if (normalizeIndianPhone(entry.customerPhone) ==
+                  normalizeIndianPhone(trimmed) &&
+              proofCodeFor(entry).isNotEmpty) {
+            code = proofCodeFor(entry);
+            break;
+          }
+        }
+      }
       try {
         final fresh = await api.fetchBookingHistory(
           normalizeIndianPhone(trimmed),
+          proofCode: code,
         );
+        historyProofRequired = false;
         // Server list first; keep any local-only entries (demo bookings
         // made while the server was down) that it does not know.
         final serverKeys = fresh.map(_historyKey).toSet();
@@ -700,9 +771,28 @@ class HaircuttingStore extends ChangeNotifier {
           );
           _localHistory.insert(0, entry);
         }
+        for (final entry in fresh) {
+          if (entry.id.isNotEmpty && entry.proofCode.isNotEmpty) {
+            _proofCodes[entry.id] = entry.proofCode;
+          }
+        }
         unawaited(_saveHistory());
         notifyListeners();
         return null;
+      } on ApiException catch (e) {
+        if (e.statusCode == 401 || e.statusCode == 403) {
+          // Backend wants proof of ownership. Show this device's own
+          // saved history and let the UI ask for the code — no crash,
+          // no other customer's data.
+          historyProofRequired = true;
+          final digits = normalizeIndianPhone(trimmed);
+          bookingHistory = _localHistory
+              .where((b) => normalizeIndianPhone(b.customerPhone) == digits)
+              .toList();
+          notifyListeners();
+          return strings.historyProofNeeded;
+        }
+        // Other server/network failure: local copy below.
       } catch (_) {
         // Fall through to the local copy below.
       }
@@ -1074,7 +1164,7 @@ class HaircuttingStore extends ChangeNotifier {
     if (created == null) {
       return (
         null,
-        hindi ? 'Walk-in नहीं जुड़ा।' : 'Walk-in could not be added.',
+        hindi ? 'वॉक-इन नहीं जुड़ा।' : 'Walk-in could not be added.',
       );
     }
     notifyListeners();
@@ -1096,6 +1186,7 @@ class HaircuttingStore extends ChangeNotifier {
             current.id,
             current.customerPhone,
             reason: reason,
+            proofCode: proofCodeFor(current),
           );
         } catch (_) {
           // Server unreachable: still cancel on this device.
@@ -1867,7 +1958,7 @@ class HaircuttingStore extends ChangeNotifier {
       return null;
     } catch (_) {
       return hindi
-          ? 'इस फ़ोन पर बदल गया, server पर नहीं गया। Internet देखकर फिर save करो।'
+          ? 'इस फ़ोन पर बदल गया, server पर नहीं गया। Internet देखकर फिर सेव करो।'
           : 'Changed on this phone but not saved to the server. Check internet and save again.';
     }
   }
@@ -1961,16 +2052,17 @@ class HaircuttingStore extends ChangeNotifier {
     Salon salon,
     Map<String, DayHours> hours,
   ) async {
-    // Validate before applying: an unparseable time or close <= open
-    // is a server 400, and the local copy must not drift from it.
+    // Validate before applying. Overnight is allowed (6:00 PM to
+    // 2:00 AM = closes next day); only unparseable text or
+    // close == open (would mean 24 hours) is rejected here.
     for (final entry in hours.entries) {
       if (entry.value.closed) continue;
       final open = timeToMinutes(entry.value.open);
       final close = timeToMinutes(entry.value.close);
-      if (open == null || close == null || close <= open) {
+      if (open == null || close == null || close == open) {
         return hindi
-            ? 'समय सही लिखो, जैसे 9:00 AM से 9:00 PM — बंद होने का समय खुलने के बाद हो।'
-            : 'Write times like 9:00 AM to 9:00 PM, with closing after opening.';
+            ? 'समय सही लिखो, जैसे 9:00 AM से 9:00 PM। रात वाला सैलून 6:00 PM से 2:00 AM भी लिख सकता है (अगले दिन बंद)।'
+            : 'Write times like 9:00 AM to 9:00 PM. A night salon can write 6:00 PM to 2:00 AM (closes next day).';
       }
     }
     salon.weeklyHours = Map.of(hours);
@@ -2093,8 +2185,32 @@ class HaircuttingStore extends ChangeNotifier {
         });
       } catch (_) {
         return hindi
-            ? 'शहर/इलाका इस फ़ोन पर बदल गया, server पर नहीं गया। Internet देखकर फिर save करो।'
+            ? 'शहर/इलाका इस फ़ोन पर बदल गया, server पर नहीं गया। Internet देखकर फिर सेव करो।'
             : 'City/area changed on this phone but not saved to the server. Check internet and save again.';
+      }
+    }
+    return null;
+  }
+
+  /// Owner sets the salon WhatsApp number customers message on.
+  /// Empty clears it (customer button falls back to the phone).
+  /// Returns an error message, or null on success.
+  Future<String?> updateSalonWhatsapp(Salon salon, String value) async {
+    final trimmed = value.trim();
+    if (trimmed.isNotEmpty && validateCustomerPhone(trimmed) != null) {
+      return hindi
+          ? 'सही 10 अंकों का WhatsApp नंबर लिखो, या खाली छोड़ो।'
+          : 'Enter a valid 10-digit WhatsApp number, or leave it empty.';
+    }
+    salon.whatsapp = trimmed;
+    notifyListeners();
+    if (api.isOnline) {
+      try {
+        await api.updateSalon(salon.id, {'whatsapp': trimmed});
+      } catch (_) {
+        return hindi
+            ? 'WhatsApp नंबर इस फ़ोन पर बदल गया, server पर नहीं गया। Internet देखकर फिर सेव करो।'
+            : 'WhatsApp number changed on this phone but not saved to the server. Check internet and save again.';
       }
     }
     return null;
@@ -2139,7 +2255,7 @@ class HaircuttingStore extends ChangeNotifier {
         await api.updateSalon(salon.id, {'photo_url': value});
       } catch (_) {
         return hindi
-            ? 'फ़ोटो इस फ़ोन पर लग गई, server पर नहीं गई। Internet देखकर फिर save करो।'
+            ? 'फ़ोटो इस फ़ोन पर लग गई, server पर नहीं गई। Internet देखकर फिर सेव करो।'
             : 'Photo set on this phone but not saved to the server. Check internet and save again.';
       }
     }
