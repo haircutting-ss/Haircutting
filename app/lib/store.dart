@@ -1886,7 +1886,7 @@ class HaircuttingStore extends ChangeNotifier {
     List<String> barbers, {
     String renamedFrom = '',
     String renamedTo = '',
-  }) {
+  }) async {
     if (barbers.length > 50) {
       return hindi
           ? 'ज़्यादा से ज़्यादा 50 बार्बर रख सकते हो।'
@@ -1928,7 +1928,7 @@ class HaircuttingStore extends ChangeNotifier {
     return _pushSalonUpdate(salon, {'barbers': salon.barbers});
   }
 
-  Future<String?> saveServices(Salon salon, List<SalonService> services) {
+  Future<String?> saveServices(Salon salon, List<SalonService> services) async {
     // Server rules: 1-50 services, price >= 0, duration 5-480 min.
     // Checking here keeps a rejected save from changing only the
     // local copy.
@@ -1960,7 +1960,7 @@ class HaircuttingStore extends ChangeNotifier {
   Future<String?> saveWeeklyHours(
     Salon salon,
     Map<String, DayHours> hours,
-  ) {
+  ) async {
     // Validate before applying: an unparseable time or close <= open
     // is a server 400, and the local copy must not drift from it.
     for (final entry in hours.entries) {
@@ -1979,7 +1979,7 @@ class HaircuttingStore extends ChangeNotifier {
     });
   }
 
-  Future<String?> saveHolidays(Salon salon, List<String> holidays) {
+  Future<String?> saveHolidays(Salon salon, List<String> holidays) async {
     if (holidays.length > 30) {
       return hindi
           ? 'ज़्यादा से ज़्यादा 30 छुट्टी रख सकते हो।'
@@ -1989,7 +1989,7 @@ class HaircuttingStore extends ChangeNotifier {
     return _pushSalonUpdate(salon, {'holidays': salon.holidays});
   }
 
-  Future<String?> saveGallery(Salon salon, List<String> gallery) {
+  Future<String?> saveGallery(Salon salon, List<String> gallery) async {
     if (gallery.length > 5) {
       return hindi
           ? 'Gallery में ज़्यादा से ज़्यादा 5 फ़ोटो रख सकते हो।'
@@ -2003,7 +2003,7 @@ class HaircuttingStore extends ChangeNotifier {
     Salon salon, {
     required List<String> amenities,
     required List<String> languages,
-  }) {
+  }) async {
     if (amenities.length > 12 || languages.length > 6) {
       return hindi
           ? 'ज़्यादा से ज़्यादा 12 सुविधाएँ और 6 भाषाएँ रख सकते हो।'
