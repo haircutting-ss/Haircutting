@@ -30,7 +30,7 @@ gap, parallel same-phone/walk-in+online/cancel/reset, deleted
 barber, salon-wise skip, history privacy, bada id/chunked body/
 unicode phone/duplicate service/float paisa, login/change/recovery
 brute force, XFF spoof + trust-proxy mode, reset ke baad purana
-token invalid) aur cycle-4 (booking detail mask/proof + brute limit, token roz reset + parallel, overnight hours hisaab, salon whatsapp, review me barber naam).
+token invalid) aur cycle-4 (booking detail mask/proof + brute limit, token roz reset + parallel, overnight hours hisaab, salon whatsapp, review me barber naam) aur cycle-5 audit (cancel/review galat-phone brute limit, register spam limit, unknown login/reset timing dummy hash, rate-limit store prune, reviews list cap 200, quote wala photo/style URL reject).
 Prints PASS/FAIL for each step and a final verdict.
 
 Run from the server/ folder:  python smoke_test.py
@@ -133,6 +133,7 @@ def main():
     tmp.close()
     os.unlink(tmp.name)
     env = dict(os.environ, HAIRCUTTING_DB=tmp.name,
+               HAIRCUTTING_REGISTER_LIMIT_PER_HOUR='10000',
                HAIRCUTTING_OWNER_PASSWORD=TEST_OWNER_PASSWORD,
                HAIRCUTTING_JWT_SECRET="smoke-test-secret")
     log_file = tempfile.NamedTemporaryFile(
@@ -2350,6 +2351,101 @@ def main():
               and any(r.get("barber") == "E2" for r in rv_list),
               f"st={st_rv} rv={rv}")
 
+        # Cycle-5 audit: cancel/review par galat phone guess ki limit
+        # (pehle unlimited tha — booking id jaan kar phone guess karke
+        # kisi ki booking cancel / nakli review ho sakta tha).
+        _, c5_b, _ = book(c4_id, "9841000010", "E1", name="Cycle5 Cust")
+        c5_cancel = [call("POST", f"/api/bookings/{c5_b['id']}/cancel",
+                          {"phone": f"98410001{i:02d}"})[0]
+                     for i in range(11)]
+        c5_review = [call("POST", f"/api/salons/{c4_id}/reviews",
+                          {"booking_id": c5_b["id"], "stars": 5,
+                           "phone": f"98410002{i:02d}"})[0]
+                     for i in range(11)]
+        check("cycle5 cancel/review galat phone brute -> 10x403 + 429",
+              c5_cancel == [403] * 10 + [429]
+              and c5_review == [403] * 10 + [429],
+              f"cancel={c5_cancel} review={c5_review}")
+
+        # Quote wala photo/style URL reject (stored URL saaf rahe).
+        st_c5_style, _, _ = call("POST", "/api/bookings", {
+            "salon_id": c4_id, "service": "Haircut", "barber": "E1",
+            "customer_name": "Quote Cust", "customer_phone": "9841000011",
+            "style_link": 'https://example.com/a"onerror="x'})
+        st_c5_photo, _, _ = call(
+            "PUT", f"/api/salons/{wa_id}",
+            {"photo_url": 'https://example.com/a".jpg'}, token=wa_token)
+        _, wa_after, _ = call("GET", f"/api/salons/{wa_id}")
+        check("cycle5 quote wala style_link/photo_url -> 400, photo bachi",
+              st_c5_style == 400 and st_c5_photo == 400
+              and wa_after.get("photo_url") is None,
+              f"style={st_c5_style} photo={st_c5_photo}")
+
+        # Reviews list cap: 205 review DB me daalo, list max 200 naye pehle.
+        cap_conn = sqlite3.connect(tmp.name)
+        cap_conn.executemany(
+            "INSERT INTO reviews (salon_id, stars, text, name, created_date)"
+            " VALUES (?,?,?,?,?)",
+            [(c4_id, 5, f"cap {i}", "Cap Cust", "2026-01-01")
+             for i in range(205)])
+        cap_conn.commit()
+        cap_conn.close()
+        _, cap_list, _ = call("GET", f"/api/salons/{c4_id}/reviews")
+        check("cycle5 reviews list max 200, sabse naya pehle",
+              len(cap_list) == 200 and cap_list[0].get("text") == "cap 204",
+              f"len={len(cap_list)} first={cap_list[0].get('text') if cap_list else None}")
+
+        # Unknown username/salon par bhi PBKDF2 jitna time lage
+        # (timing se enumeration na ho; pehle ~2ms vs ~45ms tha).
+        def min_ms(fn, n=3):
+            times = []
+            for _ in range(n):
+                t0 = time.perf_counter()
+                fn()
+                times.append((time.perf_counter() - t0) * 1000)
+            return min(times)
+        login_ms = min_ms(lambda: call(
+            "POST", "/api/auth/login",
+            {"username": "koi-salon-nahi-xyz", "password": "galat-pass"}))
+        reset_ms = min_ms(lambda: call(
+            "POST", "/api/auth/reset-password",
+            {"salon_id": "koi-salon-nahi-xyz",
+             "recovery_code": "AAAA-BBBB", "new_password": "naya-pass-1"}))
+        check("cycle5 unknown login/reset timing (dummy hash, >15ms)",
+              login_ms > 15 and reset_ms > 15,
+              f"login_min={login_ms:.1f}ms reset_min={reset_ms:.1f}ms")
+
+        # Rate-limit store hadd: attacker key ghuma-ghuma kar store
+        # bina hadd bada nahi kar sakta (unit, alag process me).
+        prune_code = (
+            "import time, main\n"
+            "now = time.time()\n"
+            "main._login_failures.update({('ip', 'u%d' % i): "
+            "[(now - 100000, i)] for i in range(20000)})\n"
+            "main._auth_attempt_reserve(main._login_failures, "
+            "('ip', 'naya'), 10, 600)\n"
+            "main._booking_attempts.update({('phone', '98%08d' % i): "
+            "[now - 10] for i in range(20000)})\n"
+            "main._rate_limited(main._booking_attempts, "
+            "('phone', '9800000000'), 5, 3600)\n"
+            "print(len(main._login_failures), "
+            "len(main._booking_attempts))\n")
+        prune_env = dict(env, HAIRCUTTING_DB=tmp.name + ".unit2")
+        prune_out = subprocess.run(
+            [sys.executable, "-c", prune_code],
+            cwd=os.path.dirname(os.path.abspath(__file__)),
+            env=prune_env, capture_output=True, text=True, timeout=30)
+        for suffix in ("", "-wal", "-shm"):
+            if os.path.exists(tmp.name + ".unit2" + suffix):
+                os.unlink(tmp.name + ".unit2" + suffix)
+        prune_sizes = prune_out.stdout.split()
+        check("cycle5 rate-limit store size hadd ke andar (prune)",
+              len(prune_sizes) == 2
+              and int(prune_sizes[0]) <= 10001
+              and int(prune_sizes[1]) <= 10001,
+              f"sizes={prune_out.stdout.strip()} "
+              f"{prune_out.stderr[-200:]}")
+
         # Trusted proxy mode (HAIRCUTTING_TRUST_PROXY=1): XFF ki
         # aakhri entry asal client; usi IP par limit, dusri IP alag,
         # aage jodi hui spoof entry se bypass nahi.
@@ -2359,7 +2455,8 @@ def main():
         os.unlink(proxy_tmp.name)
         proxy_base = "http://127.0.0.1:8003"
         proxy_env = dict(env, HAIRCUTTING_DB=proxy_tmp.name,
-                         HAIRCUTTING_TRUST_PROXY="1")
+                         HAIRCUTTING_TRUST_PROXY="1",
+                         HAIRCUTTING_REGISTER_LIMIT_PER_HOUR="3")
         proxy_proc = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "main:app",
              "--port", "8003"],
@@ -2392,6 +2489,21 @@ def main():
                   started
                   and proxy_codes == [401] * 10 + [429, 401, 429],
                   f"started={started} codes={proxy_codes}")
+            # Register spam limit: is server par limit 3/hour hai
+            # (HAIRCUTTING_REGISTER_LIMIT_PER_HOUR=3) — 3 salon banein,
+            # chautha 429. Asal default 30/hour hai.
+            reg_codes = []
+            if started:
+                for i in range(4):
+                    reg_codes.append(call(
+                        "POST", "/api/salons/register",
+                        {"name": f"Spam Salon {i}", "area": "X",
+                         "phone": f"984100003{i}",
+                         "password": "spam-pass-1"},
+                        base=proxy_base)[0])
+            check("cycle5 register spam limit (3 ok, chautha 429)",
+                  reg_codes == [201, 201, 201, 429],
+                  f"codes={reg_codes}")
         finally:
             proxy_proc.terminate()
             try:

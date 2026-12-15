@@ -311,11 +311,56 @@ _login_failures = {}
 _change_failures = {}
 _history_attempts = {}
 _proof_attempts = {}
+_phone_proof_attempts = {}
+_register_attempts = {}
 _report_attempts = {}
 _reset_attempts = {}
 _recovery_attempts = {}
 _rate_lock = threading.Lock()
 _auth_seq = 0
+
+# Register spam rok: ek IP se ek ghante me itne hi naye salon.
+# Har register 2 baar PBKDF2 (password + recovery code) chalata hai
+# aur DB me salon+owner jodta hai — bina limit ke ek script hazaaron
+# nakli salon bana kar list bhar sakti thi aur CPU bhi kha sakti thi.
+# Shared NAT/hostel se kai asal owner bhi aa sakte hain, isliye limit
+# dheeli rakhi hai; zaroorat ho toh env se badhao.
+try:
+    REGISTER_LIMIT_PER_HOUR = max(
+        1, int(os.environ.get("HAIRCUTTING_REGISTER_LIMIT_PER_HOUR", "30")))
+except ValueError:
+    REGISTER_LIMIT_PER_HOUR = 30
+
+# Rate-limit store ki size hadd. Key attacker ke haath me hai
+# (username/phone ghuma-ghuma kar nayi key), isliye store bina hadd
+# ke badhta rehta tha — purani expired entries kabhi saaf hi nahi
+# hoti thi (auth store me toh cleanup tha hi nahi). Hadd paar ho toh
+# pehle expired, phir sabse purane last-hit wale hatao; memory
+# surakshit rahegi, haan bahut purani key ka count bhool sakta hai.
+_MAX_RATE_KEYS = 10000
+
+
+def _prune_rate_store(store, now, window_seconds):
+    """Caller _rate_lock ke andar ho. Entries float timestamps ya
+    (timestamp, seq) tuples dono ho sakti hain."""
+    if len(store) <= _MAX_RATE_KEYS:
+        return
+
+    def last_hit(entries):
+        if not entries:
+            return 0
+        entry = entries[-1]
+        return entry[0] if isinstance(entry, tuple) else entry
+
+    for key in [k for k, v in store.items()
+                if now - last_hit(v) >= window_seconds]:
+        del store[key]
+    if len(store) > _MAX_RATE_KEYS:
+        excess = len(store) - (_MAX_RATE_KEYS - 1000)
+        oldest = sorted(store.items(),
+                        key=lambda item: last_hit(item[1]))[:excess]
+        for key, _ in oldest:
+            del store[key]
 
 
 def _auth_attempt_reserve(store, key, limit, window_seconds):
@@ -328,6 +373,7 @@ def _auth_attempt_reserve(store, key, limit, window_seconds):
     global _auth_seq
     now = time.time()
     with _rate_lock:
+        _prune_rate_store(store, now, window_seconds)
         entries = [e for e in store.get(key, [])
                    if now - e[0] < window_seconds]
         if len(entries) >= limit:
@@ -360,10 +406,7 @@ def _rate_limited(store, key, limit, window_seconds):
     Parallel requests me bhi count sahi rahe, isliye lock."""
     now = time.time()
     with _rate_lock:
-        if len(store) > 10000:  # purani entries saaf, memory na badhe
-            for old_key in [k for k, v in store.items()
-                            if not v or now - v[-1] >= window_seconds]:
-                del store[old_key]
+        _prune_rate_store(store, now, window_seconds)
         hits = [t for t in store.get(key, []) if now - t < window_seconds]
         hits.append(now)
         store[key] = hits
@@ -533,8 +576,12 @@ def validate_photo_url(value):
     if scheme and scheme.group(1).lower() not in ("http", "https"):
         raise HTTPException(
             400, "photo_url must be an http(s) URL or an image data URI")
-    if any(ch.isspace() for ch in value):
-        raise HTTPException(400, "photo_url must not contain spaces")
+    # Quote/angle-bracket wala URL save ho jata tha
+    # (https://x/a"onerror="...) — frontend esc karta hai, phir bhi
+    # aisa URL asal photo link hota hi nahi, backend par hi rok do.
+    if any(ch.isspace() or ch in "<>\"'" for ch in value):
+        raise HTTPException(
+            400, "photo_url must not contain spaces or quotes")
     return value
 
 
@@ -1052,9 +1099,11 @@ def _init_db_once():
             "UPDATE salons SET city=? WHERE id=? "
             "AND (city IS NULL OR city='')",
             (s["city"], s["id"]))
-    # Seed sample salons + owners only on first run (empty table).
+    # Seed sample salons + owners only on first run (empty table), and
+    # only when allowed: production deploy sets HAIRCUTTING_SEED_SAMPLE=0
+    # so no fake salon is ever bookable on the real server.
     count = conn.execute("SELECT COUNT(*) FROM salons").fetchone()[0]
-    if count == 0:
+    if count == 0 and os.environ.get("HAIRCUTTING_SEED_SAMPLE", "1") != "0":
         for s in SAMPLE_SALONS:
             conn.execute(
                 "INSERT INTO salons (id, name, area, city, distance_km, rating,"
@@ -1243,6 +1292,14 @@ def review_to_dict(row):
 def hash_password(password, salt):
     # PBKDF2 with 100k rounds — no extra dependency needed.
     return hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100_000).hex()
+
+
+def _dummy_hash(secret):
+    """Account na mile tab bhi utna hi PBKDF2 chalao. Pehle unknown
+    username par jawab ~2ms me aur asal username par galat password
+    ~45ms me aata tha — sirf time dekh kar pata chal jata tha ki
+    salon/username exist karta hai ya nahi (enumeration)."""
+    hash_password(secret, "dummy-salt-not-a-real-account")
 
 
 # Recovery code: XXXX-XXXX, confusing akshar (0/O/1/I) nahi. DB me sirf
@@ -1442,11 +1499,15 @@ def get_salon(salon_id: str):
 
 
 @app.post("/api/salons/register", status_code=201)
-def register_salon(body: dict):
+def register_salon(body: dict, request: Request):
     """A real salon owner registers: salon + owner login in one step.
     Returns 201 {salon, token} — owner username is the salon id and the
-    password is the one given here."""
+    password is the one given here. Rate limit: REGISTER_LIMIT_PER_HOUR
+    (default 30) attempts/hour per IP — nakli salon spam rokne ke liye."""
     init_db()
+    if _rate_limited(_register_attempts, client_ip(request),
+                     REGISTER_LIMIT_PER_HOUR, 3600):
+        raise HTTPException(429, "too many registrations, try again later")
     name = clean_str(body.get("name"), "name", MAX_NAME, required=True)
     area = clean_str(body.get("area"), "area", MAX_AREA)
     city = clean_str(body.get("city"), "city", MAX_CITY)
@@ -1824,7 +1885,8 @@ def _validate_style_link(raw):
     link = clean_str(raw, "style_link", MAX_STYLE_LINK)
     if not link:
         return ""
-    if not re.fullmatch(r"https?://[^\s/]+[^\s]*", link, re.IGNORECASE):
+    if not re.fullmatch(r"https?://[^\s/<>\"']+[^\s<>\"']*",
+                        link, re.IGNORECASE):
         raise HTTPException(
             400, "style_link must be an http(s) link or empty")
     return link
@@ -2077,9 +2139,13 @@ def get_booking(booking_id: int, request: Request, phone: str = None,
 
 
 @app.post("/api/bookings/{booking_id}/cancel")
-def cancel_booking(booking_id: int, body: dict):
+def cancel_booking(booking_id: int, body: dict, request: Request):
     """Customer cancels their own booking — phone must match.
-    reason optional (max 200), booking me cancel_reason save hota hai."""
+    reason optional (max 200), booking me cancel_reason save hota hai.
+    Galat phone baar-baar guess karne par rate limit (10 galat /
+    10 minute per IP+booking -> 429) — pehle booking id jaan kar
+    phone unlimited guess karke kisi ki booking cancel ho sakti thi,
+    jabki booking-detail proof par limit pehle se thi."""
     init_db()
     phone = normalize_phone(body.get("phone"))
     reason_raw = body.get("reason") if body.get("reason") is not None \
@@ -2087,15 +2153,23 @@ def cancel_booking(booking_id: int, body: dict):
     cancel_reason = clean_str(reason_raw, "reason", MAX_CANCEL_REASON)
     if not _id_exists_possible(booking_id):
         raise HTTPException(404, "booking not found")
+    key = ("cancel", client_ip(request), booking_id)
+    seq = _auth_attempt_reserve(_phone_proof_attempts, key, 10, 600)
+    if seq is None:
+        raise HTTPException(429, "too many wrong phone attempts, "
+                                 "try again later")
     conn = connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT * FROM bookings WHERE id=?",
                            (booking_id,)).fetchone()
         if row is None:
+            _auth_attempt_failed(_phone_proof_attempts, key, seq)
             raise HTTPException(404, "booking not found")
         if phone is None or normalize_phone(row["customer_phone"]) != phone:
+            _auth_attempt_failed(_phone_proof_attempts, key, seq)
             raise HTTPException(403, "phone does not match this booking")
+        _auth_attempt_clear(_phone_proof_attempts, key)
         if row["status"] not in ("waiting", "serving"):
             raise HTTPException(409, f"a {row['status']} booking cannot be cancelled")
         conn.execute(
@@ -2317,13 +2391,33 @@ def salon_report(salon_id: str, authorization: str = Header(None)):
     init_db()
     require_owner(salon_id, authorization)
     salon = salon_to_dict(get_salon_or_404(salon_id))
-    conn = connect()
-    rows = conn.execute("SELECT * FROM bookings WHERE salon_id=?",
-                        (salon_id,)).fetchall()
-    conn.close()
     today = today_local()
     today_iso = today.isoformat()
-    todays = [r for r in rows if r["created_date"] == today_iso]
+    conn = connect()
+    # Pehle salon ki SAARI purani bookings memory me aati thi — saalon
+    # ke data par report bina hadd slow/bada hota. Ab sirf aaj ki rows
+    # poori, baaki hisaab distinct phone / last-visit aggregate se.
+    todays = conn.execute(
+        "SELECT * FROM bookings WHERE salon_id=? AND created_date=?",
+        (salon_id, today_iso)).fetchall()
+    prior_rows = conn.execute(
+        "SELECT DISTINCT customer_phone FROM bookings "
+        "WHERE salon_id=? AND created_date<?",
+        (salon_id, today_iso)).fetchall()
+    # Har phone ki aakhri done visit (naam usi row ka). +91/plain
+    # format alag group bante hain, neeche normalize karke merge hote
+    # hain — isliye rows customer-ginti jitni hi aati hain.
+    last_done_rows = conn.execute(
+        "SELECT b.customer_phone, b.customer_name, b.created_date "
+        "FROM bookings b JOIN ("
+        "  SELECT customer_phone, MAX(created_date) AS last_date "
+        "  FROM bookings WHERE salon_id=? AND status='done' "
+        "  GROUP BY customer_phone) m "
+        "ON b.customer_phone=m.customer_phone "
+        "AND b.created_date=m.last_date "
+        "WHERE b.salon_id=? AND b.status='done'",
+        (salon_id, salon_id)).fetchall()
+    conn.close()
     prices = {s["name"]: s["price"] for s in salon["services"]}
     # Kamai booking-time price se (snapshot); purani rows me price NULL
     # hai toh current service price.
@@ -2342,13 +2436,11 @@ def salon_report(salon_id: str, authorization: str = Header(None)):
             pass  # old rows without created_at do not vote
     busiest_hour = Counter(hours).most_common(1)[0][0] if hours else None
     today_phones = {normalize_phone(r["customer_phone"]) for r in todays} - {None}
-    prior_phones = {normalize_phone(r["customer_phone"]) for r in rows
-                    if (r["created_date"] or "") < today_iso} - {None}
+    prior_phones = {normalize_phone(r["customer_phone"])
+                    for r in prior_rows} - {None}
     # Repeat reminders: last done visit 25+ days ago, max 20.
     last_done = {}
-    for r in rows:
-        if r["status"] != "done":
-            continue
+    for r in last_done_rows:
         phone = normalize_phone(r["customer_phone"])
         try:
             visit = date.fromisoformat(r["created_date"])
@@ -2383,16 +2475,22 @@ def list_reviews(salon_id: str):
     init_db()
     get_salon_or_404(salon_id)
     conn = connect()
+    # Naye pehle, max 200 — saalon ke review ek saath bhejne se list
+    # bina hadd badi/slow hoti thi (history par bhi max 50 hai).
     rows = conn.execute(
-        "SELECT * FROM reviews WHERE salon_id=? ORDER BY id DESC", (salon_id,)
+        "SELECT * FROM reviews WHERE salon_id=? ORDER BY id DESC LIMIT 200",
+        (salon_id,)
     ).fetchall()
     conn.close()
     return [review_to_dict(r) for r in rows]
 
 
 @app.post("/api/salons/{salon_id}/reviews")
-def add_review(salon_id: str, body: dict):
-    """Only a customer whose booking is done can review, once per booking."""
+def add_review(salon_id: str, body: dict, request: Request):
+    """Only a customer whose booking is done can review, once per booking.
+    Galat phone guess par cancel jaisa rate limit (10 galat / 10 minute
+    per IP+booking -> 429), warna phone guess karke nakli review lag
+    sakta tha."""
     init_db()
     get_salon_or_404(salon_id)
     booking_id = body.get("booking_id")
@@ -2413,6 +2511,11 @@ def add_review(salon_id: str, body: dict):
             or barber_rating < 1 or barber_rating > 5):
         raise HTTPException(400, "barber_rating must be 1 to 5")
     phone = normalize_phone(body.get("phone"))
+    key = ("review", client_ip(request), booking_id)
+    seq = _auth_attempt_reserve(_phone_proof_attempts, key, 10, 600)
+    if seq is None:
+        raise HTTPException(429, "too many wrong phone attempts, "
+                                 "try again later")
     conn = connect()
     try:
         # Transaction: parallel duplicate review / rating race na ho.
@@ -2420,9 +2523,12 @@ def add_review(salon_id: str, body: dict):
         booking = conn.execute("SELECT * FROM bookings WHERE id=?",
                                (booking_id,)).fetchone()
         if booking is None or booking["salon_id"] != salon_id:
+            _auth_attempt_failed(_phone_proof_attempts, key, seq)
             raise HTTPException(404, "booking not found at this salon")
         if phone is None or normalize_phone(booking["customer_phone"]) != phone:
+            _auth_attempt_failed(_phone_proof_attempts, key, seq)
             raise HTTPException(403, "phone does not match this booking")
+        _auth_attempt_clear(_phone_proof_attempts, key)
         if booking["status"] != "done":
             raise HTTPException(409, "review is allowed only after the booking is done")
         if conn.execute("SELECT 1 FROM reviews WHERE booking_id=?",
@@ -2537,7 +2643,11 @@ def login(body: dict, request: Request):
     conn = connect()
     row = conn.execute("SELECT * FROM owners WHERE username=?", (username,)).fetchone()
     conn.close()
-    if row is None or not hmac.compare_digest(
+    if row is None:
+        _dummy_hash(password)  # time se username enumeration na ho
+        _auth_attempt_failed(_login_failures, key, seq)
+        raise HTTPException(401, "wrong username or password")
+    if not hmac.compare_digest(
             hash_password(password, row["salt"]), row["pw_hash"]):
         _auth_attempt_failed(_login_failures, key, seq)
         raise HTTPException(401, "wrong username or password")
@@ -2623,9 +2733,12 @@ def reset_password(body: dict, request: Request):
         row = conn.execute("SELECT * FROM owners WHERE salon_id=?",
                            (salon_id,)).fetchone()
         if row is None or not row["recovery_hash"] \
-                or not row["recovery_salt"] or not hmac.compare_digest(
-                    hash_password(code, row["recovery_salt"]),
-                    row["recovery_hash"]):
+                or not row["recovery_salt"]:
+            _dummy_hash(code)  # time se salon enumeration na ho
+            raise HTTPException(401, "invalid recovery code")
+        if not hmac.compare_digest(
+                hash_password(code, row["recovery_salt"]),
+                row["recovery_hash"]):
             raise HTTPException(401, "invalid recovery code")
         _set_owner_password(conn, salon_id, new_password, kill_tokens=True)
         conn.execute(
