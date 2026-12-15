@@ -3,6 +3,7 @@ import 'models.dart';
 /// Sample demo data. This is not real salon data yet — a backend with real
 /// salons, real location and live updates is the next step.
 ///
+/// Every sample salon is in Aurangabad (city field) with its own area.
 /// The latitude/longitude values below are APPROXIMATE SAMPLE coordinates
 /// around Aurangabad, Bihar (a small town), used for GPS distance and the
 /// Directions link until real salon locations come from the backend.
@@ -12,6 +13,7 @@ List<Salon> sampleSalons() {
       id: 'royal-look',
       name: 'Royal Look Salon',
       area: 'Station Road',
+      city: 'Aurangabad',
       distanceKm: 0.4,
       rating: 4.6,
       reviewCount: 212,
@@ -43,6 +45,7 @@ List<Salon> sampleSalons() {
       id: 'style-point',
       name: 'Style Point',
       area: 'Main Market',
+      city: 'Aurangabad',
       distanceKm: 0.8,
       rating: 4.3,
       reviewCount: 148,
@@ -67,6 +70,7 @@ List<Salon> sampleSalons() {
       id: 'new-fashion',
       name: 'New Fashion Hair Dresser',
       area: 'Bus Stand Road',
+      city: 'Aurangabad',
       distanceKm: 1.2,
       rating: 4.1,
       reviewCount: 96,
@@ -91,6 +95,7 @@ List<Salon> sampleSalons() {
       id: 'classic-cuts',
       name: 'Classic Cuts',
       area: 'College Road',
+      city: 'Aurangabad',
       distanceKm: 1.6,
       rating: 4.8,
       reviewCount: 324,
@@ -115,6 +120,7 @@ List<Salon> sampleSalons() {
       id: 'smart-look',
       name: 'Smart Look Salon',
       area: 'Cinema Road',
+      city: 'Aurangabad',
       distanceKm: 2.1,
       rating: 4.4,
       reviewCount: 187,
@@ -139,6 +145,7 @@ List<Salon> sampleSalons() {
       id: 'golden-scissors',
       name: 'Golden Scissors',
       area: 'Old Town',
+      city: 'Aurangabad',
       distanceKm: 2.8,
       rating: 3.9,
       reviewCount: 74,

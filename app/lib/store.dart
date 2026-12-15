@@ -26,8 +26,9 @@ class AppStrings {
   String get heroSub => hindi
       ? 'लाइव कतार देखो और अपनी बारी पर पहुँचो।'
       : 'Watch the live queue and reach on your turn.';
-  String get searchHint =>
-      hindi ? 'सैलून, इलाका या सर्विस खोजो' : 'Search salon, area or service';
+  String get searchHint => hindi
+      ? 'सैलून, शहर, इलाका या सर्विस खोजो'
+      : 'Search salon, city, area or service';
   String get openOnly => hindi ? 'सिर्फ खुले सैलून' : 'Open only';
   String get open => hindi ? 'खुला' : 'Open';
   String get closed => hindi ? 'बंद' : 'Closed';
@@ -74,6 +75,13 @@ class AppStrings {
   String get rating4Plus => hindi ? 'रेटिंग 4+' : 'Rating 4+';
   String get priceLowFirst =>
       hindi ? 'कीमत: कम से ज़्यादा' : 'Price: low to high';
+  String get priceHighFirst =>
+      hindi ? 'कीमत: ज़्यादा से कम' : 'Price: high to low';
+  String get nearbyFirst => hindi ? 'पास वाला पहले' : 'Nearby first';
+  String get ratingFirst => hindi ? 'रेटिंग ज़्यादा पहले' : 'Top rating first';
+  String get clearFilters => hindi ? 'फ़िल्टर साफ़ करो' : 'Clear filters';
+  String get listView => hindi ? 'लिस्ट' : 'List';
+  String get mapView => hindi ? 'मैप' : 'Map';
   String get emptyNow => hindi ? 'अभी खाली है' : 'Free right now';
   String get shareOnWhatsApp =>
       hindi ? 'WhatsApp पर शेयर करो' : 'Share on WhatsApp';
@@ -460,6 +468,8 @@ class HaircuttingStore extends ChangeNotifier {
             ..services = incoming.services
             ..barbers = incoming.barbers
             ..photoUrl = incoming.photoUrl;
+          if (incoming.city.isNotEmpty) local.city = incoming.city;
+          if (incoming.area.isNotEmpty) local.area = incoming.area;
           if (incoming.latitude != null) local.latitude = incoming.latitude;
           if (incoming.longitude != null) {
             local.longitude = incoming.longitude;
@@ -1017,6 +1027,7 @@ class HaircuttingStore extends ChangeNotifier {
   Future<String?> registerSalon({
     required String name,
     required String area,
+    String city = '',
     required String phone,
     required String username,
     required String password,
@@ -1042,6 +1053,7 @@ class HaircuttingStore extends ChangeNotifier {
         final created = await api.registerSalon({
           'name': name.trim(),
           'area': area.trim(),
+          'city': city.trim(),
           'phone': phone.trim(),
           'username': username.trim(),
           'password': password,
@@ -1074,6 +1086,7 @@ class HaircuttingStore extends ChangeNotifier {
         id: id,
         name: name.trim(),
         area: area.trim(),
+        city: city.trim(),
         distanceKm: 0,
         rating: 0,
         reviewCount: 0,
@@ -1184,6 +1197,32 @@ class HaircuttingStore extends ChangeNotifier {
         // Local value stays; next server refresh may overwrite it.
       }
     }
+  }
+
+  /// Owner corrects the salon's city / area (shown on cards and used by
+  /// city search). Saved locally at once; sent to the backend when one
+  /// is configured. Returns an error message, or null on success.
+  Future<String?> updateSalonPlace(
+    Salon salon, {
+    required String city,
+    required String area,
+  }) async {
+    salon.city = city.trim();
+    salon.area = area.trim();
+    notifyListeners();
+    if (api.isOnline) {
+      try {
+        await api.updateSalon(salon.id, {
+          'city': salon.city,
+          'area': salon.area,
+        });
+      } catch (_) {
+        return hindi
+            ? 'शहर/इलाका इस फ़ोन पर बदल गया, server पर नहीं गया। Internet देखकर फिर save करो।'
+            : 'City/area changed on this phone but not saved to the server. Check internet and save again.';
+      }
+    }
+    return null;
   }
 
   /// Owner sets the salon photo: an http(s) image URL, a data URI

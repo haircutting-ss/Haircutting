@@ -217,6 +217,7 @@ class Salon {
     required this.id,
     required this.name,
     required this.area,
+    this.city = '',
     required this.distanceKm,
     required this.rating,
     required this.reviewCount,
@@ -238,7 +239,14 @@ class Salon {
 
   final String id;
   final String name;
-  final String area;
+
+  /// Neighbourhood / road inside the city. Mutable so the owner panel
+  /// can correct it; old backend JSON may not send it ('' then).
+  String area;
+
+  /// City the salon is in (backend key 'city'). '' when unknown — old
+  /// JSON without the key must still parse, hence the '' default.
+  String city;
 
   /// Sample distance in km, used when the user's real location is not
   /// available (permission denied or unavailable).
@@ -306,11 +314,16 @@ class Salon {
 
   String get hoursText => '$openTime – $closeTime';
 
+  /// "Station Road, Aurangabad" — whichever parts are known.
+  String get placeText =>
+      [area, city].where((part) => part.trim().isNotEmpty).join(', ');
+
   factory Salon.fromJson(Map<String, dynamic> json) {
     return Salon(
       id: _jsonString(json['id']),
       name: _jsonString(json['name']),
       area: _jsonString(json['area']),
+      city: _jsonString(json['city']),
       distanceKm: _jsonDouble(json['distance_km']),
       rating: _jsonDouble(json['rating']),
       reviewCount: _jsonInt(json['review_count']),
@@ -341,6 +354,7 @@ class Salon {
     'id': id,
     'name': name,
     'area': area,
+    'city': city,
     'distance_km': distanceKm,
     'rating': rating,
     'review_count': reviewCount,

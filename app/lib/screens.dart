@@ -1,12 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'directions.dart';
+import 'map_view.dart';
 import 'models.dart';
 import 'store.dart';
 
@@ -646,19 +649,166 @@ class SalonListScreen extends StatefulWidget {
   State<SalonListScreen> createState() => _SalonListScreenState();
 }
 
+/// Home list ordering. Nearby = searched place / GPS / sample distance.
+enum _SalonSort { nearby, rating, priceLow, priceHigh }
+
 class _SalonListScreenState extends State<SalonListScreen> {
   String _query = '';
   bool _openOnly = false;
   bool _rating4Plus = false;
   bool _emptyNow = false;
-  bool _priceLowFirst = false;
+  _SalonSort _sort = _SalonSort.nearby;
+  bool _showMap = false;
   bool _locating = false;
   final _searchController = TextEditingController();
 
+  /// City/place picked from the search suggestions. While set, salon
+  /// distances and nearby sorting are measured from this place and the
+  /// map centres on it.
+  PlaceSuggestion? _place;
+  List<PlaceSuggestion> _placeSuggestions = const [];
+  bool _placeSearching = false;
+  String? _placeMessage;
+  Timer? _placeDebounce;
+
+  /// Bumped per lookup so a slow earlier response cannot overwrite the
+  /// suggestions for what the user typed later.
+  int _placeSearchSeq = 0;
+
   @override
   void dispose() {
+    _placeDebounce?.cancel();
+    _placeSearchSeq++;
     _searchController.dispose();
     super.dispose();
+  }
+
+  bool get _hasActiveFilters =>
+      _query.trim().isNotEmpty ||
+      _openOnly ||
+      _rating4Plus ||
+      _emptyNow ||
+      _sort != _SalonSort.nearby ||
+      _place != null;
+
+  void _clearFilters() {
+    _placeDebounce?.cancel();
+    _placeSearchSeq++;
+    setState(() {
+      _query = '';
+      _openOnly = false;
+      _rating4Plus = false;
+      _emptyNow = false;
+      _sort = _SalonSort.nearby;
+      _place = null;
+      _placeSuggestions = const [];
+      _placeSearching = false;
+      _placeMessage = null;
+      _searchController.clear();
+    });
+  }
+
+  /// Distance used for cards, sorting and the map card: from the
+  /// searched place when one is picked (null = salon has no pin), else
+  /// the store's GPS/sample distance.
+  double? _distanceKmFor(Salon salon) {
+    final place = _place;
+    if (place != null) return distanceKmFromPlace(place, salon);
+    return widget.store.distanceKmTo(salon);
+  }
+
+  String _distanceLabel(Salon salon) {
+    final km = _distanceKmFor(salon);
+    if (km == null) {
+      return widget.store.hindi ? 'दूरी नहीं' : 'distance unknown';
+    }
+    return '${km.toStringAsFixed(1)} km';
+  }
+
+  void _openSalon(Salon salon) {
+    Navigator.of(context).push(
+      fadeSlideRoute(
+        SalonDetailScreen(
+          store: widget.store,
+          salon: salon,
+          onBooked: widget.onBooked,
+        ),
+      ),
+    );
+  }
+
+  /// Search box typing: the salon list filters locally at once (name /
+  /// city / area / service), and place suggestions are looked up after
+  /// a short pause so Nominatim is not hit on every keystroke.
+  void _onSearchChanged(String value) {
+    setState(() => _query = value);
+    _placeDebounce?.cancel();
+    final query = value.trim();
+    if (query.length < 3) {
+      _placeSearchSeq++;
+      setState(() {
+        _placeSuggestions = const [];
+        _placeSearching = false;
+        _placeMessage = null;
+      });
+      return;
+    }
+    _placeDebounce = Timer(
+      const Duration(milliseconds: 600),
+      () => _lookupPlaces(query),
+    );
+  }
+
+  Future<void> _lookupPlaces(String query) async {
+    if (!mounted) return;
+    final seq = ++_placeSearchSeq;
+    setState(() {
+      _placeSearching = true;
+      _placeMessage = null;
+    });
+    try {
+      final places = await searchPlaces(query);
+      if (!mounted || seq != _placeSearchSeq) return;
+      setState(() {
+        _placeSearching = false;
+        _placeSuggestions = places;
+        _placeMessage = places.isEmpty
+            ? (widget.store.hindi
+                  ? 'ये जगह नहीं मिली। शहर या इलाके का नाम बदलकर देखो।'
+                  : 'Place not found. Try another city or area name.')
+            : null;
+      });
+    } catch (_) {
+      if (!mounted || seq != _placeSearchSeq) return;
+      setState(() {
+        _placeSearching = false;
+        _placeSuggestions = const [];
+        _placeMessage = widget.store.hindi
+            ? 'जगह खोज नहीं पाई। इंटरनेट देखकर फिर कोशिश करो — सैलून की खोज फिर भी चल रही है।'
+            : 'Could not search places. Check your internet and try again — salon search still works.';
+      });
+    }
+  }
+
+  /// Picking a place: distances/sorting now come from there and the map
+  /// centres there. The search text clears so the place name itself
+  /// does not filter every salon out; the chip below shows the place.
+  void _selectPlace(PlaceSuggestion place) {
+    _placeDebounce?.cancel();
+    _placeSearchSeq++;
+    setState(() {
+      _place = place;
+      _sort = _SalonSort.nearby;
+      _query = '';
+      _searchController.clear();
+      _placeSuggestions = const [];
+      _placeSearching = false;
+      _placeMessage = null;
+    });
+  }
+
+  void _clearPlace() {
+    setState(() => _place = null);
   }
 
   /// "Meri location" tap: ask permission, then distances + sorting use
@@ -712,17 +862,25 @@ class _SalonListScreenState extends State<SalonListScreen> {
           final q = _query.trim().toLowerCase();
           if (q.isEmpty) return true;
           return salon.name.toLowerCase().contains(q) ||
+              salon.city.toLowerCase().contains(q) ||
               salon.area.toLowerCase().contains(q) ||
               salon.services.any((s) => s.name.toLowerCase().contains(q));
         }).toList()
           ..sort((a, b) {
-            if (_priceLowFirst) {
-              final byPrice = a.cheapestPrice.compareTo(b.cheapestPrice);
-              if (byPrice != 0) return byPrice;
-            }
-            return widget.store
-                .distanceKmTo(a)
-                .compareTo(widget.store.distanceKmTo(b));
+            int byDistance() => (_distanceKmFor(a) ?? double.infinity)
+                .compareTo(_distanceKmFor(b) ?? double.infinity);
+            return switch (_sort) {
+              _SalonSort.nearby => byDistance(),
+              _SalonSort.rating => b.rating != a.rating
+                  ? b.rating.compareTo(a.rating)
+                  : byDistance(),
+              _SalonSort.priceLow => a.cheapestPrice != b.cheapestPrice
+                  ? a.cheapestPrice.compareTo(b.cheapestPrice)
+                  : byDistance(),
+              _SalonSort.priceHigh => a.cheapestPrice != b.cheapestPrice
+                  ? b.cheapestPrice.compareTo(a.cheapestPrice)
+                  : byDistance(),
+            };
           });
 
         final store = widget.store;
@@ -884,10 +1042,30 @@ class _SalonListScreenState extends State<SalonListScreen> {
             const SizedBox(height: 16),
             TextField(
               controller: _searchController,
-              onChanged: (value) => setState(() => _query = value),
+              onChanged: _onSearchChanged,
+              textInputAction: TextInputAction.search,
               decoration: InputDecoration(
                 hintText: strings.searchHint,
                 prefixIcon: const Icon(Icons.search),
+                suffixIcon: _placeSearching
+                    ? const Padding(
+                        padding: EdgeInsets.all(14),
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : _query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: strings.clearSearch,
+                        onPressed: () {
+                          _searchController.clear();
+                          _onSearchChanged('');
+                        },
+                        icon: const Icon(Icons.close),
+                      ),
                 filled: true,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -895,22 +1073,99 @@ class _SalonListScreenState extends State<SalonListScreen> {
                 ),
               ),
             ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(strings.openOnly),
-              value: _openOnly,
-              onChanged: (value) => setState(() => _openOnly = value),
-            ),
+            // City/place suggestions (OpenStreetMap). Local salon
+            // matches filter the list below at the same time.
+            if (_placeSuggestions.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Card(
+                margin: EdgeInsets.zero,
+                elevation: 0,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(color: _border(context)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final place in _placeSuggestions)
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(
+                          Icons.place_outlined,
+                          color: copper,
+                        ),
+                        title: Text(
+                          place.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          place.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onTap: () => _selectPlace(place),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+            if (_placeMessage != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.location_off_outlined,
+                    size: 18,
+                    color: copper,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _placeMessage!,
+                      style: TextStyle(color: _muted(context), fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (_place != null) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Flexible(
+                    child: Chip(
+                      avatar: const Icon(Icons.place, size: 18, color: copper),
+                      label: Text(
+                        store.hindi
+                            ? '${_place!.name} से दूरी के हिसाब से'
+                            : 'Sorted by distance from ${_place!.name}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      deleteIcon: const Icon(Icons.close, size: 18),
+                      onDeleted: _clearPlace,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 12),
+            // Filter + sort bar. Wrap keeps every chip reachable on a
+            // small screen instead of overflowing sideways.
             Wrap(
               spacing: 8,
               runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 FilterChip(
-                  avatar: const Icon(Icons.star, size: 16, color: gold),
-                  label: Text(strings.rating4Plus),
-                  selected: _rating4Plus,
-                  onSelected: (value) =>
-                      setState(() => _rating4Plus = value),
+                  avatar: const Icon(Icons.storefront_outlined, size: 16),
+                  label: Text(strings.openOnly),
+                  selected: _openOnly,
+                  onSelected: (value) => setState(() => _openOnly = value),
                 ),
                 FilterChip(
                   avatar: const Icon(Icons.event_available_outlined, size: 16),
@@ -919,12 +1174,46 @@ class _SalonListScreenState extends State<SalonListScreen> {
                   onSelected: (value) => setState(() => _emptyNow = value),
                 ),
                 FilterChip(
-                  avatar: const Icon(Icons.sort_outlined, size: 16),
-                  label: Text(strings.priceLowFirst),
-                  selected: _priceLowFirst,
+                  avatar: const Icon(Icons.star, size: 16, color: gold),
+                  label: Text(strings.rating4Plus),
+                  selected: _rating4Plus,
                   onSelected: (value) =>
-                      setState(() => _priceLowFirst = value),
+                      setState(() => _rating4Plus = value),
                 ),
+                ChoiceChip(
+                  avatar: const Icon(Icons.near_me_outlined, size: 16),
+                  label: Text(strings.nearbyFirst),
+                  selected: _sort == _SalonSort.nearby,
+                  onSelected: (_) =>
+                      setState(() => _sort = _SalonSort.nearby),
+                ),
+                ChoiceChip(
+                  avatar: const Icon(Icons.star_outline, size: 16),
+                  label: Text(strings.ratingFirst),
+                  selected: _sort == _SalonSort.rating,
+                  onSelected: (_) =>
+                      setState(() => _sort = _SalonSort.rating),
+                ),
+                ChoiceChip(
+                  avatar: const Icon(Icons.arrow_downward, size: 16),
+                  label: Text(strings.priceLowFirst),
+                  selected: _sort == _SalonSort.priceLow,
+                  onSelected: (_) =>
+                      setState(() => _sort = _SalonSort.priceLow),
+                ),
+                ChoiceChip(
+                  avatar: const Icon(Icons.arrow_upward, size: 16),
+                  label: Text(strings.priceHighFirst),
+                  selected: _sort == _SalonSort.priceHigh,
+                  onSelected: (_) =>
+                      setState(() => _sort = _SalonSort.priceHigh),
+                ),
+                if (_hasActiveFilters)
+                  TextButton.icon(
+                    onPressed: _clearFilters,
+                    icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+                    label: Text(strings.clearFilters),
+                  ),
               ],
             ),
             const SizedBox(height: 12),
@@ -960,7 +1249,11 @@ class _SalonListScreenState extends State<SalonListScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    store.hasRealLocation
+                    _place != null
+                        ? (store.hindi
+                              ? '${_place!.name} से दूरी दिख रही है'
+                              : 'Distances are from ${_place!.name}')
+                        : store.hasRealLocation
                         ? (store.hindi
                               ? 'GPS दूरी चालू है · पास वाला सबसे ऊपर'
                               : 'Real GPS distance on · nearest first')
@@ -974,6 +1267,25 @@ class _SalonListScreenState extends State<SalonListScreen> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 14),
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment<bool>(
+                  value: false,
+                  icon: const Icon(Icons.view_list_outlined, size: 18),
+                  label: Text(strings.listView),
+                ),
+                ButtonSegment<bool>(
+                  value: true,
+                  icon: const Icon(Icons.map_outlined, size: 18),
+                  label: Text(strings.mapView),
+                ),
+              ],
+              selected: {_showMap},
+              onSelectionChanged: (selection) =>
+                  setState(() => _showMap = selection.first),
             ),
             if (store.serverUnreachable) ...[
               const SizedBox(height: 12),
@@ -1012,22 +1324,43 @@ class _SalonListScreenState extends State<SalonListScreen> {
               ),
             ],
             const SizedBox(height: 12),
-            if (salons.isEmpty)
+            if (_showMap) ...[
+              SalonMapView(
+                salons: salons,
+                hindi: store.hindi,
+                center: _place?.point,
+                centerLabel: _place?.displayName ?? '',
+                userPoint: store.userPosition == null
+                    ? null
+                    : LatLng(
+                        store.userPosition!.latitude,
+                        store.userPosition!.longitude,
+                      ),
+                distanceKmFor: _distanceKmFor,
+                onOpenSalon: _openSalon,
+                onMyLocationTap: _useMyLocation,
+                locating: _locating,
+              ),
+              if (salons.isEmpty) ...[
+                const SizedBox(height: 12),
+                EmptyState(
+                  icon: Icons.search_off_outlined,
+                  title: strings.noSalonFound,
+                  subtitle: strings.noSalonHint,
+                  actionLabel: strings.clearFilters,
+                  onAction: _clearFilters,
+                ),
+              ],
+            ] else if (salons.isEmpty)
               EmptyState(
                 icon: Icons.search_off_outlined,
                 title: strings.noSalonFound,
                 subtitle: strings.noSalonHint,
-                actionLabel: strings.clearSearch,
-                onAction: () => setState(() {
-                  _query = '';
-                  _openOnly = false;
-                  _rating4Plus = false;
-                  _emptyNow = false;
-                  _priceLowFirst = false;
-                  _searchController.clear();
-                }),
-              ),
-            for (final (index, salon) in salons.indexed)
+                actionLabel: strings.clearFilters,
+                onAction: _clearFilters,
+              )
+            else
+              for (final (index, salon) in salons.indexed)
               StaggerIn(
                 index: index,
                 child: Card(
@@ -1040,17 +1373,7 @@ class _SalonListScreenState extends State<SalonListScreen> {
                   side: BorderSide(color: _border(context)),
                 ),
                 child: InkWell(
-                  onTap: () {
-                    Navigator.of(context).push(
-                      fadeSlideRoute(
-                        SalonDetailScreen(
-                          store: store,
-                          salon: salon,
-                          onBooked: widget.onBooked,
-                        ),
-                      ),
-                    );
-                  },
+                  onTap: () => _openSalon(salon),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1145,7 +1468,11 @@ class _SalonListScreenState extends State<SalonListScreen> {
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
-                                    '${salon.area} · ${store.distanceKmTo(salon).toStringAsFixed(1)} km',
+                                    [
+                                      if (salon.placeText.isNotEmpty)
+                                        salon.placeText,
+                                      _distanceLabel(salon),
+                                    ].join(' · '),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -1409,7 +1736,10 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                         RatingText(salon: salon),
                         const SizedBox(height: 4),
                         Text(
-                          '${salon.area} · ${store.distanceKmTo(salon).toStringAsFixed(1)} km',
+                          [
+                            if (salon.placeText.isNotEmpty) salon.placeText,
+                            '${store.distanceKmTo(salon).toStringAsFixed(1)} km',
+                          ].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: _muted(context)),
@@ -2433,6 +2763,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
   final _passwordController = TextEditingController();
   final _regNameController = TextEditingController();
   final _regAreaController = TextEditingController();
+  final _regCityController = TextEditingController();
   final _regPhoneController = TextEditingController();
   final _regUsernameController = TextEditingController();
   final _regPasswordController = TextEditingController();
@@ -2470,6 +2801,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
     _passwordController.dispose();
     _regNameController.dispose();
     _regAreaController.dispose();
+    _regCityController.dispose();
     _regPhoneController.dispose();
     _regUsernameController.dispose();
     _regPasswordController.dispose();
@@ -2486,6 +2818,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
     final error = await widget.store.registerSalon(
       name: _regNameController.text,
       area: _regAreaController.text,
+      city: _regCityController.text,
       phone: _regPhoneController.text,
       username: _regUsernameController.text,
       password: _regPasswordController.text,
@@ -2640,7 +2973,14 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
                 _regNameController,
                 store.hindi ? 'सैलून का नाम' : 'Salon name',
               ),
-              _field(_regAreaController, store.hindi ? 'इलाका' : 'Area'),
+              _field(
+                _regCityController,
+                store.hindi ? 'शहर (City)' : 'City',
+              ),
+              _field(
+                _regAreaController,
+                store.hindi ? 'इलाका (Area)' : 'Area',
+              ),
               _field(
                 _regPhoneController,
                 strings.phoneNumber,
@@ -2770,6 +3110,10 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
     }
   }
   String? _locationMessage;
+  final _cityController = TextEditingController();
+  final _areaController = TextEditingController();
+  String? _placeMessage;
+  bool _placeSaving = false;
   final _photoController = TextEditingController();
   String? _photoMessage;
   bool _photoSaving = false;
@@ -2832,9 +3176,33 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
     }
   }
 
+  Future<void> _savePlace() async {
+    if (_placeSaving) return;
+    setState(() {
+      _placeSaving = true;
+      _placeMessage = null;
+    });
+    final error = await widget.store.updateSalonPlace(
+      widget.salon,
+      city: _cityController.text,
+      area: _areaController.text,
+    );
+    if (!mounted) return;
+    setState(() {
+      _placeSaving = false;
+      _placeMessage =
+          error ??
+          (widget.store.hindi
+              ? 'शहर/इलाका save हो गया। ग्राहक शहर खोजकर सैलून पा सकेंगे।'
+              : 'City/area saved. Customers can find the salon by city search.');
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    _cityController.text = widget.salon.city;
+    _areaController.text = widget.salon.area;
     // Prefill only a normal link; a data URI is far too long for a field.
     final photo = widget.salon.photoUrl;
     if (photo.startsWith('http://') || photo.startsWith('https://')) {
@@ -2850,6 +3218,8 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
 
   @override
   void dispose() {
+    _cityController.dispose();
+    _areaController.dispose();
     _photoController.dispose();
     widget.store.setOwnerPanelOpen(false);
     super.dispose();
@@ -3038,6 +3408,91 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
                       const SizedBox(height: 6),
                       Text(
                         _locationMessage!,
+                        style: const TextStyle(color: copper),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: _border(context)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.location_city_outlined, color: copper),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            store.hindi ? 'शहर और इलाका' : 'City and area',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      store.hindi
+                          ? 'ग्राहक शहर या इलाका खोजकर तुम्हारा सैलून पाएँगे।'
+                          : 'Customers find your salon by searching the city or area.',
+                      style: TextStyle(color: _muted(context), fontSize: 12),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _cityController,
+                      decoration: InputDecoration(
+                        labelText: store.hindi ? 'शहर (City)' : 'City',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _areaController,
+                      decoration: InputDecoration(
+                        labelText: store.hindi ? 'इलाका (Area)' : 'Area',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: _placeSaving ? null : _savePlace,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: ink,
+                          minimumSize: const Size(0, 48),
+                        ),
+                        child: Text(
+                          _placeSaving
+                              ? (store.hindi
+                                    ? 'Save हो रहा है...'
+                                    : 'Saving...')
+                              : (store.hindi
+                                    ? 'शहर/इलाका save करो'
+                                    : 'Save city/area'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    if (_placeMessage != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        _placeMessage!,
                         style: const TextStyle(color: copper),
                       ),
                     ],
