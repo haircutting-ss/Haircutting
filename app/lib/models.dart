@@ -111,17 +111,39 @@ class SalonService {
     required this.name,
     required this.price,
     required this.minutes,
+    this.active = true,
   });
 
   final String name;
   final int price;
+
+  /// Duration in minutes. Backend key is 'duration_min'; old JSON used
+  /// 'minutes', so both are read and both are written.
   final int minutes;
+  int get durationMin => minutes;
+
+  /// Owner can switch a service off without deleting it. Old backend
+  /// JSON has no key, so the default is on.
+  final bool active;
+
+  SalonService copyWith({String? name, int? price, int? minutes, bool? active}) {
+    return SalonService(
+      name: name ?? this.name,
+      price: price ?? this.price,
+      minutes: minutes ?? this.minutes,
+      active: active ?? this.active,
+    );
+  }
 
   factory SalonService.fromJson(Map<String, dynamic> json) {
     return SalonService(
       name: _jsonString(json['name']),
       price: _jsonInt(json['price']),
-      minutes: _jsonInt(json['minutes'], 20),
+      minutes: _jsonInt(
+        json['duration_min'] ?? json['minutes'] ?? json['duration'],
+        20,
+      ),
+      active: _jsonBool(json['active'] ?? json['is_active'], true),
     );
   }
 
@@ -129,7 +151,125 @@ class SalonService {
     'name': name,
     'price': price,
     'minutes': minutes,
+    'duration_min': minutes,
+    'active': active,
   };
+}
+
+/// Salon offer, e.g. {title: 'Sunday offer', percent: 20}. Null on a
+/// salon means no offer running.
+class SalonOffer {
+  const SalonOffer({required this.title, required this.percent});
+
+  final String title;
+  final int percent;
+
+  Map<String, dynamic> toJson() => {'title': title, 'percent': percent};
+}
+
+SalonOffer? _parseOffer(Object? value) {
+  if (value is! Map) return null;
+  final map = value.map((k, v) => MapEntry(k.toString(), v));
+  final percent = _jsonInt(map['percent'] ?? map['discount_percent']);
+  if (percent <= 0) return null;
+  return SalonOffer(
+    title: _jsonString(map['title'] ?? map['name'], 'Offer'),
+    percent: percent > 90 ? 90 : percent,
+  );
+}
+
+/// One day's opening hours inside weekly_hours.
+class DayHours {
+  const DayHours({this.open = '9:00 AM', this.close = '9:00 PM', this.closed = false});
+
+  final String open;
+  final String close;
+  final bool closed;
+
+  Map<String, dynamic> toJson() => {
+    'open': open,
+    'close': close,
+    'closed': closed,
+  };
+}
+
+/// Week day keys used in weekly_hours, Monday first.
+const List<String> weekDayKeys = [
+  'mon',
+  'tue',
+  'wed',
+  'thu',
+  'fri',
+  'sat',
+  'sun',
+];
+
+DayHours _parseDayHours(Object? value) {
+  if (value is Map) {
+    final map = value.map((k, v) => MapEntry(k.toString(), v));
+    final closed =
+        _jsonBool(map['closed'] ?? map['is_closed']) ||
+        (map.containsKey('is_open') && !_jsonBool(map['is_open'], true));
+    return DayHours(
+      open: _jsonString(map['open'] ?? map['open_time'], '9:00 AM'),
+      close: _jsonString(map['close'] ?? map['close_time'], '9:00 PM'),
+      closed: closed,
+    );
+  }
+  if (value is String) {
+    final lower = value.toLowerCase();
+    if (lower.contains('closed') || lower.contains('band')) {
+      return const DayHours(closed: true);
+    }
+    final parts = value.split(RegExp(r'[-–]'));
+    if (parts.length == 2) {
+      return DayHours(open: parts[0].trim(), close: parts[1].trim());
+    }
+  }
+  return const DayHours();
+}
+
+/// weekly_hours may arrive as a map {mon: {...}, ...} or a list of
+/// {day: 'mon', open: ..., close: ...}. Both become a day-keyed map;
+/// anything else (old backend: key missing) becomes an empty map.
+Map<String, DayHours> _parseWeeklyHours(Object? value) {
+  final result = <String, DayHours>{};
+  if (value is Map) {
+    value.forEach((k, v) {
+      final key = k.toString().toLowerCase();
+      final short = key.length >= 3 ? key.substring(0, 3) : key;
+      if (weekDayKeys.contains(short)) {
+        result[short] = _parseDayHours(v);
+      }
+    });
+  } else if (value is List) {
+    for (final entry in value) {
+      if (entry is Map) {
+        final map = entry.map((k, v) => MapEntry(k.toString(), v));
+        final day = _jsonString(map['day'] ?? map['weekday']).toLowerCase();
+        final short = day.length >= 3 ? day.substring(0, 3) : day;
+        if (weekDayKeys.contains(short)) {
+          result[short] = _parseDayHours(map);
+        }
+      }
+    }
+  }
+  return result;
+}
+
+/// Booking services may be a list of names or a list of {name: ...}.
+List<String> _parseServiceNames(Object? value) {
+  if (value is! List) return const [];
+  final names = <String>[];
+  for (final entry in value) {
+    if (entry is Map) {
+      final name = _jsonString(entry['name']);
+      if (name.isNotEmpty) names.add(name);
+    } else if (entry.toString().trim().isNotEmpty) {
+      names.add(entry.toString());
+    }
+  }
+  return names;
 }
 
 /// One barber's live queue, from salon.barber_queues in the API.
@@ -235,6 +375,14 @@ class Salon {
     this.upiId = '',
     this.whatsapp = '',
     this.barberQueues = const [],
+    this.gallery = const [],
+    this.amenities = const [],
+    this.languages = const [],
+    this.offer,
+    this.weeklyHours = const {},
+    this.holidays = const [],
+    this.queuePaused = false,
+    this.verified = false,
   });
 
   final String id;
@@ -291,6 +439,58 @@ class Salon {
   /// Per-barber queues from the backend; empty = salon-level queue only.
   List<BarberQueue> barberQueues;
 
+  /// Extra salon photo URLs (gallery strip on the detail page).
+  List<String> gallery;
+
+  /// Facilities, e.g. ['AC', 'Parking', 'UPI'] — shown as chips.
+  List<String> amenities;
+
+  /// Languages spoken at the salon, e.g. ['Hindi', 'English'].
+  List<String> languages;
+
+  /// Running offer, null when none.
+  SalonOffer? offer;
+
+  /// Day-keyed opening hours (see [weekDayKeys]); empty = use
+  /// [openTime]/[closeTime] for every day (old backend).
+  Map<String, DayHours> weeklyHours;
+
+  /// Holiday dates as 'YYYY-MM-DD' strings; booking is off that day.
+  List<String> holidays;
+
+  /// Owner paused new tokens for a while (salon stays open).
+  bool queuePaused;
+
+  /// Verified badge is shown only when this is true.
+  bool verified;
+
+  /// Services a customer can book right now (switched on).
+  List<SalonService> get activeServices =>
+      services.where((s) => s.active).toList();
+
+  int get offerPercent => offer?.percent ?? 0;
+
+  /// Price after the running offer (rounded to whole rupees).
+  int priceAfterOffer(int total) {
+    if (offerPercent <= 0) return total;
+    return (total * (100 - offerPercent) / 100).round();
+  }
+
+  bool get isHolidayToday {
+    final now = DateTime.now();
+    final today =
+        '${now.year.toString().padLeft(4, '0')}-'
+        '${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+    return holidays.contains(today);
+  }
+
+  /// Today's hours from weekly_hours, null when not set / closed today.
+  DayHours? get todayHours {
+    if (weeklyHours.isEmpty) return null;
+    return weeklyHours[weekDayKeys[DateTime.now().weekday - 1]];
+  }
+
   BarberQueue? queueForBarber(String barber) {
     for (final queue in barberQueues) {
       if (queue.barber == barber) return queue;
@@ -308,9 +508,11 @@ class Salon {
   bool get queueEmpty =>
       !isOpen || currentNumber == 0 || currentNumber > lastToken;
 
-  int get cheapestPrice => services.isEmpty
-      ? 0
-      : services.map((s) => s.price).reduce((a, b) => a < b ? a : b);
+  int get cheapestPrice {
+    final pool = activeServices.isNotEmpty ? activeServices : services;
+    if (pool.isEmpty) return 0;
+    return pool.map((s) => s.price).reduce((a, b) => a < b ? a : b);
+  }
 
   String get hoursText => '$openTime – $closeTime';
 
@@ -347,6 +549,16 @@ class Salon {
       barberQueues: _jsonMapList(json['barber_queues'])
           .map(BarberQueue.fromJson)
           .toList(),
+      gallery: _jsonStringList(json['gallery'])
+          .where((url) => url.trim().isNotEmpty)
+          .toList(),
+      amenities: _jsonStringList(json['amenities']),
+      languages: _jsonStringList(json['languages']),
+      offer: _parseOffer(json['offer']),
+      weeklyHours: _parseWeeklyHours(json['weekly_hours']),
+      holidays: _jsonStringList(json['holidays']),
+      queuePaused: _jsonBool(json['queue_paused']),
+      verified: _jsonBool(json['verified'] ?? json['is_verified']),
     );
   }
 
@@ -372,6 +584,14 @@ class Salon {
     'upi_id': upiId,
     'whatsapp': whatsapp,
     'barber_queues': barberQueues.map((q) => q.toJson()).toList(),
+    'gallery': gallery,
+    'amenities': amenities,
+    'languages': languages,
+    'offer': offer?.toJson(),
+    'weekly_hours': weeklyHours.map((k, v) => MapEntry(k, v.toJson())),
+    'holidays': holidays,
+    'queue_paused': queuePaused,
+    'verified': verified,
   };
 }
 
@@ -387,11 +607,23 @@ class Booking {
     this.timeSlot = '',
     this.status = 'waiting',
     this.autoAssigned = false,
+    this.services = const [],
+    this.note = '',
+    this.styleLink = '',
+    this.totalPrice = 0,
+    this.estMinutes = 0,
+    this.proofCode = '',
+    this.cancelReason = '',
+    this.createdAt = '',
+    this.salonName = '',
+    this.isWalkIn = false,
   });
 
   /// Server id when the booking came from the backend, '' for local demo.
   final String id;
   final String salonId;
+
+  /// First / joined service name, kept for old saved bookings and lists.
   final String serviceName;
   final int token;
   final String customerName;
@@ -406,7 +638,55 @@ class Booking {
   /// automatically (by the backend, or locally in demo mode).
   final bool autoAssigned;
 
-  Booking copyWith({String? status, String? barber, bool? autoAssigned}) {
+  /// All chosen services (multi-service booking). Empty on old bookings,
+  /// where [serviceName] alone describes the booking.
+  final List<String> services;
+
+  /// Customer note for the barber, e.g. "side short rakho".
+  final String note;
+
+  /// Link to a style photo the customer wants copied.
+  final String styleLink;
+
+  /// Total price in rupees after any offer. 0 = unknown (old booking).
+  final int totalPrice;
+
+  /// Estimated minutes for all chosen services together.
+  final int estMinutes;
+
+  /// Short code shown on the token; the salon asks for it at the chair
+  /// so nobody else takes the number. '' when the backend sent none.
+  final String proofCode;
+
+  /// Why the customer cancelled, '' when not cancelled / not given.
+  final String cancelReason;
+
+  /// Booking date/time as sent by the backend (history list), '' locally
+  /// until the store stamps it.
+  final String createdAt;
+
+  /// Salon name denormalised by the history endpoint, '' otherwise.
+  final String salonName;
+
+  /// True when the owner added this customer at the shop (walk-in).
+  final bool isWalkIn;
+
+  String get serviceLabel =>
+      services.isNotEmpty ? services.join(' + ') : serviceName;
+
+  Booking copyWith({
+    String? status,
+    String? barber,
+    bool? autoAssigned,
+    List<String>? services,
+    String? note,
+    String? styleLink,
+    int? totalPrice,
+    int? estMinutes,
+    String? proofCode,
+    String? cancelReason,
+    String? createdAt,
+  }) {
     return Booking(
       id: id,
       salonId: salonId,
@@ -418,6 +698,16 @@ class Booking {
       timeSlot: timeSlot,
       status: status ?? this.status,
       autoAssigned: autoAssigned ?? this.autoAssigned,
+      services: services ?? this.services,
+      note: note ?? this.note,
+      styleLink: styleLink ?? this.styleLink,
+      totalPrice: totalPrice ?? this.totalPrice,
+      estMinutes: estMinutes ?? this.estMinutes,
+      proofCode: proofCode ?? this.proofCode,
+      cancelReason: cancelReason ?? this.cancelReason,
+      createdAt: createdAt ?? this.createdAt,
+      salonName: salonName,
+      isWalkIn: isWalkIn,
     );
   }
 
@@ -428,24 +718,49 @@ class Booking {
     final barber = (rawBarber.isEmpty || rawBarber == anyBarber)
         ? _jsonString(json['assigned_barber'], rawBarber)
         : rawBarber;
+    final services = _parseServiceNames(json['services']);
+    var serviceName = _jsonString(json['service_name'] ?? json['service']);
+    if (serviceName.isEmpty && services.isNotEmpty) {
+      serviceName = services.join(' + ');
+    }
     return Booking(
       id: _jsonString(json['id']),
       salonId: _jsonString(json['salon_id']),
-      serviceName: _jsonString(json['service_name']),
+      serviceName: serviceName,
       token: _jsonInt(json['token']),
-      customerName: _jsonString(json['customer_name']),
-      customerPhone: _jsonString(json['customer_phone']),
+      customerName: _jsonString(json['customer_name'] ?? json['name']),
+      customerPhone: _jsonString(json['customer_phone'] ?? json['phone']),
       barber: barber,
       timeSlot: _jsonString(json['time_slot']),
       status: _jsonString(json['status'], 'waiting'),
       autoAssigned: _jsonBool(json['auto_assigned']),
+      services: services,
+      note: _jsonString(json['note']),
+      styleLink: _jsonString(json['style_link'] ?? json['style_url']),
+      totalPrice: _jsonInt(
+        json['total_price'] ?? json['price'] ?? json['amount'],
+      ),
+      estMinutes: _jsonInt(
+        json['est_minutes'] ?? json['estimated_minutes'] ?? json['duration_min'],
+      ),
+      proofCode: _jsonString(json['proof_code'] ?? json['proofCode']),
+      cancelReason: _jsonString(
+        json['cancel_reason'] ?? json['cancellation_reason'],
+      ),
+      createdAt: _jsonString(json['created_at'] ?? json['date']),
+      salonName: _jsonString(json['salon_name']),
+      isWalkIn:
+          _jsonBool(json['is_walk_in'] ?? json['walk_in']) ||
+          _jsonString(json['source']) == 'walk-in',
     );
   }
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'salon_id': salonId,
+    'salon_name': salonName,
     'service_name': serviceName,
+    'services': services,
     'token': token,
     'customer_name': customerName,
     'customer_phone': customerPhone,
@@ -453,27 +768,77 @@ class Booking {
     'time_slot': timeSlot,
     'status': status,
     'auto_assigned': autoAssigned,
+    'note': note,
+    'style_link': styleLink,
+    'total_price': totalPrice,
+    'est_minutes': estMinutes,
+    'proof_code': proofCode,
+    'cancel_reason': cancelReason,
+    'created_at': createdAt,
+    'is_walk_in': isWalkIn,
   };
 }
 
 class Review {
-  const Review({required this.name, required this.stars, required this.text});
+  const Review({
+    this.id = '',
+    required this.name,
+    required this.stars,
+    required this.text,
+    this.barber = '',
+    this.barberStars = 0,
+    this.ownerReply = '',
+  });
 
+  /// Server id, needed for the owner-reply endpoint. '' in demo mode
+  /// until the store stamps a local id.
+  final String id;
   final String name;
   final int stars;
   final String text;
 
+  /// Barber who served this customer, when known.
+  final String barber;
+
+  /// Separate rating for the barber (1-5); 0 = not rated.
+  final int barberStars;
+
+  /// Owner's reply shown under the review, '' when none.
+  final String ownerReply;
+
+  Review copyWith({String? ownerReply}) {
+    return Review(
+      id: id,
+      name: name,
+      stars: stars,
+      text: text,
+      barber: barber,
+      barberStars: barberStars,
+      ownerReply: ownerReply ?? this.ownerReply,
+    );
+  }
+
   factory Review.fromJson(Map<String, dynamic> json) {
     return Review(
-      name: _jsonString(json['name']),
-      stars: _jsonInt(json['stars'], 5),
-      text: _jsonString(json['text']),
+      id: _jsonString(json['id']),
+      name: _jsonString(json['name'] ?? json['customer_name']),
+      stars: _jsonInt(json['stars'] ?? json['rating'], 5),
+      text: _jsonString(json['text'] ?? json['review']),
+      barber: _jsonString(json['barber']),
+      barberStars: _jsonInt(json['barber_stars'] ?? json['barber_rating']),
+      ownerReply: _jsonString(
+        json['owner_reply'] ?? json['reply'] ?? json['owner_response'],
+      ),
     );
   }
 
   Map<String, dynamic> toJson() => {
+    'id': id,
     'name': name,
     'stars': stars,
     'text': text,
+    'barber': barber,
+    'barber_stars': barberStars,
+    'owner_reply': ownerReply,
   };
 }

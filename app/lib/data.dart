@@ -34,11 +34,26 @@ List<Salon> sampleSalons() {
       latitude: 24.7521,
       longitude: 84.3743,
       upiId: '',
+      verified: false,
+      offer: const SalonOffer(title: 'Weekday offer', percent: 10),
+      amenities: const ['AC', 'Parking', 'UPI', 'Waiting chair'],
+      languages: const ['Hindi', 'English', 'Magahi'],
+      weeklyHours: const {
+        'mon': DayHours(open: '9:00 AM', close: '9:00 PM'),
+        'tue': DayHours(open: '9:00 AM', close: '9:00 PM'),
+        'wed': DayHours(open: '9:00 AM', close: '9:00 PM'),
+        'thu': DayHours(open: '9:00 AM', close: '9:00 PM'),
+        'fri': DayHours(open: '9:00 AM', close: '9:00 PM'),
+        'sat': DayHours(open: '9:00 AM', close: '9:30 PM'),
+        'sun': DayHours(open: '10:00 AM', close: '2:00 PM'),
+      },
       services: const [
         SalonService(name: 'Haircut', price: 150, minutes: 20),
         SalonService(name: 'Beard Trim', price: 80, minutes: 10),
         SalonService(name: 'Haircut + Beard', price: 200, minutes: 30),
         SalonService(name: 'Hair Colour', price: 499, minutes: 45),
+        // Switched off by the owner: shown greyed, cannot be booked.
+        SalonService(name: 'Hair Spa', price: 599, minutes: 50, active: false),
       ],
     ),
     Salon(
@@ -60,6 +75,8 @@ List<Salon> sampleSalons() {
       latitude: 24.7502,
       longitude: 84.3711,
       upiId: '',
+      amenities: const ['AC', 'UPI'],
+      languages: const ['Hindi', 'English'],
       services: const [
         SalonService(name: 'Haircut', price: 120, minutes: 20),
         SalonService(name: 'Beard Trim', price: 60, minutes: 10),
@@ -110,6 +127,9 @@ List<Salon> sampleSalons() {
       latitude: 24.7480,
       longitude: 84.3690,
       upiId: '',
+      verified: false,
+      amenities: const ['Parking', 'UPI'],
+      languages: const ['Hindi'],
       services: const [
         SalonService(name: 'Haircut', price: 180, minutes: 25),
         SalonService(name: 'Beard Trim', price: 100, minutes: 10),
@@ -173,18 +193,26 @@ Map<String, List<Review>> sampleReviews() {
   return {
     'royal-look': const [
       Review(
+        id: 'demo-review-1',
         name: 'Rahul',
         stars: 5,
         text: 'Best haircut in the area. Ramesh knows exactly what suits you.',
+        barber: 'Ramesh',
+        barberStars: 5,
+        ownerReply: 'Dhanyavaad Rahul ji, phir aaiye!',
       ),
       Review(
+        id: 'demo-review-2',
         name: 'Ankit',
         stars: 4,
         text: 'Good service, a little waiting on Sundays but worth it.',
+        barber: 'Suresh',
+        barberStars: 4,
       ),
     ],
     'style-point': const [
       Review(
+        id: 'demo-review-3',
         name: 'Vivek',
         stars: 5,
         text: 'Clean shop and quick beard trim. Fair price.',
@@ -192,6 +220,7 @@ Map<String, List<Review>> sampleReviews() {
     ],
     'new-fashion': const [
       Review(
+        id: 'demo-review-4',
         name: 'Saurabh',
         stars: 4,
         text: 'Head massage is very relaxing. Will come again.',
@@ -199,6 +228,7 @@ Map<String, List<Review>> sampleReviews() {
     ],
     'classic-cuts': const [
       Review(
+        id: 'demo-review-5',
         name: 'Mohit',
         stars: 5,
         text: 'Old style barber, very careful work. Best hair spa here.',
@@ -206,6 +236,7 @@ Map<String, List<Review>> sampleReviews() {
     ],
     'smart-look': const [
       Review(
+        id: 'demo-review-6',
         name: 'Kunal',
         stars: 4,
         text: 'Good haircut, staff is friendly.',
@@ -213,6 +244,7 @@ Map<String, List<Review>> sampleReviews() {
     ],
     'golden-scissors': const [
       Review(
+        id: 'demo-review-7',
         name: 'Aman',
         stars: 4,
         text: 'Cheap and decent haircut for daily use.',

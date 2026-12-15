@@ -15,6 +15,16 @@ class ApiException implements Exception {
   String toString() => 'ApiException: $message';
 }
 
+/// Result of POST /api/salons/register. [recoveryCode] is shown to the
+/// owner exactly once (the backend returns it only here); '' when an
+/// older backend does not send one.
+class RegisterResult {
+  const RegisterResult({this.salon, this.recoveryCode = ''});
+
+  final Salon? salon;
+  final String recoveryCode;
+}
+
 /// Owner session returned by POST /api/auth/login.
 class OwnerSession {
   const OwnerSession({required this.token, required this.salonId});
@@ -150,18 +160,87 @@ class ApiClient {
     required String customerName,
     required String customerPhone,
     String timeSlot = '',
+    List<String> services = const [],
+    String note = '',
+    String styleLink = '',
+    int totalPrice = 0,
+    int estMinutes = 0,
   }) async {
     // Token-based booking: no time slot is sent unless an old caller
-    // still passes one.
+    // still passes one. service_name (joined) goes along with the
+    // services list so an older backend still understands the booking.
     final data = await _post('/api/bookings', {
       'salon_id': salonId,
       'service_name': serviceName,
+      'services': services.isNotEmpty ? services : [serviceName],
       'barber': barber,
       'customer_name': customerName,
       'customer_phone': customerPhone,
       if (timeSlot.isNotEmpty) 'time_slot': timeSlot,
+      if (note.trim().isNotEmpty) 'note': note.trim(),
+      if (styleLink.trim().isNotEmpty) 'style_link': styleLink.trim(),
+      if (totalPrice > 0) 'total_price': totalPrice,
+      if (estMinutes > 0) 'est_minutes': estMinutes,
     });
     return Booking.fromJson(_asMap(data));
+  }
+
+  /// Past bookings for a phone number (customer history).
+  Future<List<Booking>> fetchBookingHistory(String phone) async {
+    final data = await _get(
+      '/api/bookings/history?phone=${Uri.encodeQueryComponent(phone)}',
+    );
+    return _asMapList(data).map(Booking.fromJson).toList();
+  }
+
+  /// Customer reports a salon (fake listing, wrong price, behaviour...).
+  Future<void> reportSalon(
+    String salonId, {
+    required String reason,
+    String details = '',
+    String phone = '',
+  }) async {
+    await _post('/api/salons/${Uri.encodeComponent(salonId)}/report', {
+      'reason': reason,
+      if (details.trim().isNotEmpty) 'details': details.trim(),
+      if (phone.trim().isNotEmpty) 'phone': phone.trim(),
+    });
+  }
+
+  /// Owner-only: add a walk-in customer standing at the shop.
+  Future<Booking> addWalkIn(
+    String salonId, {
+    required String customerName,
+    String customerPhone = '',
+    required List<String> services,
+    String barber = '',
+    String note = '',
+    int totalPrice = 0,
+    int estMinutes = 0,
+  }) async {
+    final data = await _post(
+      '/api/salons/${Uri.encodeComponent(salonId)}/walk-in',
+      {
+        'customer_name': customerName,
+        if (customerPhone.trim().isNotEmpty)
+          'customer_phone': customerPhone.trim(),
+        'service_name': services.join(' + '),
+        'services': services,
+        'barber': barber,
+        if (note.trim().isNotEmpty) 'note': note.trim(),
+        if (totalPrice > 0) 'total_price': totalPrice,
+        if (estMinutes > 0) 'est_minutes': estMinutes,
+      },
+    );
+    return Booking.fromJson(_asMap(data));
+  }
+
+  /// Owner-only: reply under a customer review.
+  Future<void> replyToReview(String salonId, String reviewId, String reply) async {
+    await _put(
+      '/api/salons/${Uri.encodeComponent(salonId)}/reviews/${Uri.encodeComponent(reviewId)}/reply',
+      {'reply': reply},
+    );
   }
 
   Future<Booking> fetchBooking(String id) async {
@@ -170,9 +249,12 @@ class ApiClient {
   }
 
   /// Cancels a booking. Phone proves it is the customer's own booking.
-  Future<void> cancelBooking(String id, String phone) async {
+  /// [reason] is the customer's chosen cancellation reason, when given.
+  Future<void> cancelBooking(String id, String phone, {String reason = ''}) async {
     await _post('/api/bookings/${Uri.encodeComponent(id)}/cancel', {
       'phone': phone,
+      if (reason.trim().isNotEmpty) 'cancel_reason': reason.trim(),
+      if (reason.trim().isNotEmpty) 'reason': reason.trim(),
     });
   }
 
@@ -204,14 +286,66 @@ class ApiClient {
     return SalonReport.fromJson(_asMap(data));
   }
 
-  /// Registers a new salon. Returns the created salon when the server
-  /// sends one back, otherwise null.
-  Future<Salon?> registerSalon(Map<String, dynamic> body) async {
+  /// Registers a new salon. The reply may be the salon itself (with a
+  /// recovery_code field) or {salon: {...}, recovery_code: '...'}; both
+  /// shapes are read. The recovery code comes back only this once.
+  Future<RegisterResult> registerSalon(Map<String, dynamic> body) async {
     final data = await _post('/api/salons/register', body);
-    if (data is Map && (data['id'] ?? '').toString().isNotEmpty) {
-      return Salon.fromJson(_asMap(data));
+    if (data is! Map) return const RegisterResult();
+    final map = _asMap(data);
+    final recovery = (map['recovery_code'] ?? '').toString();
+    final nested = map['salon'];
+    if (nested is Map) {
+      return RegisterResult(
+        salon: Salon.fromJson(_asMap(nested)),
+        recoveryCode: recovery,
+      );
     }
-    return null;
+    if ((map['id'] ?? '').toString().isNotEmpty) {
+      return RegisterResult(
+        salon: Salon.fromJson(map),
+        recoveryCode: recovery,
+      );
+    }
+    return RegisterResult(recoveryCode: recovery);
+  }
+
+  /// Owner-only: mint a fresh recovery code (old one stops working).
+  /// Returned once; the app shows it and does not store it.
+  Future<String> createRecoveryCode(String salonId) async {
+    final data = await _post('/api/auth/recovery-code', {'salon_id': salonId});
+    final map = _asMap(data);
+    final code = (map['recovery_code'] ?? map['code'] ?? '').toString();
+    if (code.isEmpty) {
+      throw ApiException('Recovery code failed: unexpected server reply.');
+    }
+    return code;
+  }
+
+  /// Forgot password: username + recovery code -> new password.
+  Future<void> resetPassword({
+    required String username,
+    required String recoveryCode,
+    required String newPassword,
+  }) async {
+    await _post('/api/auth/reset-password', {
+      'salon_id': username,
+      'recovery_code': recoveryCode,
+      'new_password': newPassword,
+    });
+  }
+
+  /// Owner-only: change password while logged in.
+  Future<void> changePassword({
+    required String salonId,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _post('/api/auth/change-password', {
+      'salon_id': salonId,
+      'current_password': currentPassword,
+      'new_password': newPassword,
+    });
   }
 
   Future<List<Review>> fetchReviews(String salonId) async {
@@ -229,6 +363,8 @@ class ApiClient {
     required String name,
     String bookingId = '',
     String phone = '',
+    String barber = '',
+    int barberStars = 0,
   }) async {
     final data = await _post(
       '/api/salons/${Uri.encodeComponent(salonId)}/reviews',
@@ -238,6 +374,9 @@ class ApiClient {
         'stars': stars,
         'text': text,
         'name': name,
+        if (barber.isNotEmpty) 'barber': barber,
+        if (barberStars >= 1 && barberStars <= 5)
+          'barber_rating': barberStars,
       },
     );
     return Review.fromJson(_asMap(data));

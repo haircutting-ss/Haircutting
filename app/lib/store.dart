@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
@@ -91,6 +92,13 @@ class AppStrings {
   String get themeSystem => hindi ? 'फ़ोन जैसा (System)' : 'System';
   String get themeLight => hindi ? 'हल्की (Light)' : 'Light';
   String get themeDark => hindi ? 'गहरी (Dark)' : 'Dark';
+  String get favourites => hindi ? 'पसंदीदा' : 'Favourites';
+  String get bookingHistory => hindi ? 'पुरानी बुकिंग' : 'Booking history';
+  String get rebook => hindi ? 'फिर बुक करो' : 'Rebook';
+  String get total => hindi ? 'कुल' : 'Total';
+  String get verified => hindi ? 'जाँचा हुआ सैलून' : 'Verified salon';
+  String get queuePaused =>
+      hindi ? 'नए नंबर थोड़ी देर बंद हैं' : 'New tokens paused for a while';
 }
 
 /// App theme choice, remembered on the device. Mapped to Flutter's
@@ -222,6 +230,24 @@ class HaircuttingStore extends ChangeNotifier {
   Booking? booking;
   bool ratingGiven = false;
 
+  /// Favourite salon ids, remembered on this device.
+  final Set<String> favouriteIds = {};
+
+  bool isFavourite(Salon salon) => favouriteIds.contains(salon.id);
+
+  /// History currently shown (for the last phone asked). The full
+  /// on-device list is [_localHistory]; filtering for one phone must
+  /// not throw another phone's entries away.
+  List<Booking> bookingHistory = [];
+  List<Booking> _localHistory = [];
+
+  /// Last phone used for booking/history, remembered for the history tab.
+  String customerPhone = '';
+
+  /// Recovery code from the register call that just finished. The UI
+  /// shows it once, then clears it; it is never stored on the device.
+  String lastRecoveryCode = '';
+
   /// UI language. Remembered on the device.
   bool hindi = false;
   AppStrings get strings => AppStrings(hindi);
@@ -318,6 +344,22 @@ class HaircuttingStore extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       hindi = prefs.getBool('hindi') ?? false;
+      favouriteIds.addAll(prefs.getStringList('favourite_salons') ?? const []);
+      customerPhone = prefs.getString('customer_phone') ?? '';
+      final rawHistory = prefs.getString('booking_history');
+      if (rawHistory != null) {
+        final decoded = jsonDecode(rawHistory);
+        if (decoded is List) {
+          _localHistory = decoded
+              .whereType<Map>()
+              .map(
+                (m) => Booking.fromJson(
+                  m.map((k, v) => MapEntry(k.toString(), v)),
+                ),
+              )
+              .toList();
+        }
+      }
       themeMode = switch (prefs.getString('theme_mode')) {
         'light' => AppThemeMode.light,
         'dark' => AppThemeMode.dark,
@@ -326,6 +368,7 @@ class HaircuttingStore extends ChangeNotifier {
     } catch (_) {
       // Language/theme just stay at their defaults.
     }
+    bookingHistory = List.of(_localHistory);
     _notifications.hindi = hindi;
     if (api.isOnline) {
       await refreshFromServer();
@@ -364,6 +407,8 @@ class HaircuttingStore extends ChangeNotifier {
     if (open) {
       refreshOwnerBookings();
       loadOwnerReport();
+      final salon = ownerSalon;
+      if (salon != null) loadReviews(salon);
     }
   }
 
@@ -406,6 +451,7 @@ class HaircuttingStore extends ChangeNotifier {
         if (fresh.status != current.status) {
           booking = fresh;
           await _persistence.saveBooking(fresh);
+          _upsertHistory(fresh);
         }
       } catch (_) {
         // Keep the last known booking.
@@ -467,7 +513,15 @@ class HaircuttingStore extends ChangeNotifier {
             ..barberQueues = incoming.barberQueues
             ..services = incoming.services
             ..barbers = incoming.barbers
-            ..photoUrl = incoming.photoUrl;
+            ..photoUrl = incoming.photoUrl
+            ..gallery = incoming.gallery
+            ..amenities = incoming.amenities
+            ..languages = incoming.languages
+            ..offer = incoming.offer
+            ..weeklyHours = incoming.weeklyHours
+            ..holidays = incoming.holidays
+            ..queuePaused = incoming.queuePaused
+            ..verified = incoming.verified;
           if (incoming.city.isNotEmpty) local.city = incoming.city;
           if (incoming.area.isNotEmpty) local.area = incoming.area;
           if (incoming.latitude != null) local.latitude = incoming.latitude;
@@ -539,6 +593,135 @@ class HaircuttingStore extends ChangeNotifier {
     }
   }
 
+  // ------------------------------------------------------- favourite/history
+
+  Future<void> toggleFavourite(Salon salon) async {
+    if (!favouriteIds.remove(salon.id)) {
+      favouriteIds.add(salon.id);
+    }
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('favourite_salons', favouriteIds.toList());
+    } catch (_) {
+      // Choice still applies for this session.
+    }
+  }
+
+  String _historyKey(Booking b) => b.id.isNotEmpty
+      ? 'id:${b.id}'
+      : '${b.salonId}:${b.token}:${normalizeIndianPhone(b.customerPhone)}';
+
+  /// Keeps [bookingHistory] + its saved copy in step with a booking that
+  /// was just made / cancelled / finished. Demo history lives here;
+  /// online it is a cache under the server history.
+  void _upsertHistory(Booking entry) {
+    final stamped = entry.createdAt.isEmpty
+        ? entry.copyWith(createdAt: DateTime.now().toIso8601String())
+        : entry;
+    final key = _historyKey(stamped);
+    _localHistory.removeWhere((b) => _historyKey(b) == key);
+    _localHistory.insert(0, stamped);
+    if (_localHistory.length > 50) {
+      _localHistory = _localHistory.sublist(0, 50);
+    }
+    bookingHistory.removeWhere((b) => _historyKey(b) == key);
+    bookingHistory.insert(0, stamped);
+    unawaited(_saveHistory());
+  }
+
+  Future<void> _saveHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'booking_history',
+        jsonEncode(_localHistory.map((b) => b.toJson()).toList()),
+      );
+      if (customerPhone.isNotEmpty) {
+        await prefs.setString('customer_phone', customerPhone);
+      }
+    } catch (_) {
+      // History just stays in memory for this session.
+    }
+  }
+
+  /// Loads past bookings for [phone]. Online: GET bookings/history.
+  /// Demo / server down: this device's saved history for that phone.
+  /// Returns an error message, or null on success.
+  Future<String?> loadBookingHistory(String phone) async {
+    final trimmed = phone.trim();
+    if (validateCustomerPhone(trimmed) != null) {
+      return hindi
+          ? 'सही 10 अंकों का मोबाइल नंबर लिखो।'
+          : 'Please enter a valid 10-digit phone number.';
+    }
+    customerPhone = trimmed;
+    if (api.isOnline) {
+      try {
+        final fresh = await api.fetchBookingHistory(
+          normalizeIndianPhone(trimmed),
+        );
+        // Server list first; keep any local-only entries (demo bookings
+        // made while the server was down) that it does not know.
+        final serverKeys = fresh.map(_historyKey).toSet();
+        bookingHistory = [
+          ...fresh,
+          ..._localHistory.where(
+            (b) =>
+                !serverKeys.contains(_historyKey(b)) &&
+                normalizeIndianPhone(b.customerPhone) ==
+                    normalizeIndianPhone(trimmed),
+          ),
+        ];
+        for (final entry in fresh) {
+          _localHistory.removeWhere(
+            (b) => _historyKey(b) == _historyKey(entry),
+          );
+          _localHistory.insert(0, entry);
+        }
+        unawaited(_saveHistory());
+        notifyListeners();
+        return null;
+      } catch (_) {
+        // Fall through to the local copy below.
+      }
+    }
+    final digits = normalizeIndianPhone(trimmed);
+    bookingHistory = _localHistory
+        .where((b) => normalizeIndianPhone(b.customerPhone) == digits)
+        .toList();
+    notifyListeners();
+    return null;
+  }
+
+  /// Customer reports a salon. Online it goes to the backend; in demo
+  /// mode it is accepted locally so the flow can be tried. Returns an
+  /// error message, or null on success.
+  Future<String?> reportSalon(
+    Salon salon, {
+    required String reason,
+    String details = '',
+  }) async {
+    if (reason.trim().isEmpty) {
+      return hindi ? 'वजह चुनो।' : 'Please choose a reason.';
+    }
+    if (api.isOnline) {
+      try {
+        await api.reportSalon(
+          salon.id,
+          reason: reason.trim(),
+          details: details,
+          phone: customerPhone,
+        );
+      } catch (_) {
+        return hindi
+            ? 'रिपोर्ट नहीं गई। Internet देखकर फिर कोशिश करो।'
+            : 'Report did not go. Check internet and try again.';
+      }
+    }
+    return null;
+  }
+
   // ---------------------------------------------------------------- booking
 
   /// The least busy barber at [salon] right now, or '' when the salon has
@@ -573,21 +756,35 @@ class HaircuttingStore extends ChangeNotifier {
         .length;
   }
 
-  /// Books a token at [salon] locally. Returns null when the salon is
-  /// closed. The UI validates name/phone before calling; empty values are
-  /// allowed here so old callers keep working.
-  ///
-  /// [barber] '' or [anyBarber] means "any barber": the least busy one is
-  /// assigned here and marked auto-assigned on the booking.
-  Booking? book(
+  String _newProofCode() {
+    final random = Random.secure();
+    const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    return List.generate(6, (_) => chars[random.nextInt(chars.length)])
+        .join();
+  }
+
+  /// Creates a local (demo) booking and puts it in today's list. Does
+  /// not touch [booking] — walk-ins use this too. Null when the salon
+  /// is closed, paused, on holiday, or no service is chosen.
+  Booking? _createLocalBooking(
     Salon salon,
-    SalonService service, {
-    String customerName = '',
-    String customerPhone = '',
-    String barber = '',
+    List<SalonService> chosen, {
+    required String customerName,
+    required String customerPhone,
+    required String barber,
+    String note = '',
+    String styleLink = '',
+    bool isWalkIn = false,
     String timeSlot = '',
   }) {
-    if (!salon.isOpen) return null;
+    // Walk-ins are the owner's call even on a holiday (he is at the
+    // shop); customer booking stays off that day.
+    if (!salon.isOpen ||
+        salon.queuePaused ||
+        (salon.isHolidayToday && !isWalkIn)) {
+      return null;
+    }
+    if (chosen.isEmpty) return null;
     final auto = barber.isEmpty || barber == anyBarber;
     final assigned = auto ? leastBusyBarber(salon) : barber;
     salon.lastToken += 1;
@@ -603,24 +800,71 @@ class HaircuttingStore extends ChangeNotifier {
       }
       if (queue.nowServing == 0) queue.nowServing = salon.currentNumber;
     }
-    booking = Booking(
+    final subtotal = chosen.fold<int>(0, (sum, s) => sum + s.price);
+    final created = Booking(
       salonId: salon.id,
-      serviceName: service.name,
+      salonName: salon.name,
+      serviceName: chosen.map((s) => s.name).join(' + '),
+      services: chosen.map((s) => s.name).toList(),
       token: salon.lastToken,
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
       barber: assigned,
       timeSlot: timeSlot,
       autoAssigned: auto && assigned.isNotEmpty,
+      note: note.trim(),
+      styleLink: styleLink.trim(),
+      totalPrice: salon.priceAfterOffer(subtotal),
+      estMinutes: chosen.fold<int>(0, (sum, s) => sum + s.minutes),
+      proofCode: _newProofCode(),
+      createdAt: DateTime.now().toIso8601String(),
+      isWalkIn: isWalkIn,
     );
-    todayBookings.add(booking!);
+    todayBookings.add(created);
+    return created;
+  }
+
+  /// Books a token at [salon] locally. Returns null when the salon is
+  /// closed / paused / on holiday. The UI validates name/phone before
+  /// calling; empty values are allowed here so old callers keep working.
+  ///
+  /// [services] is the full multi-service choice; when omitted the single
+  /// [service] is booked (old callers). [barber] '' or [anyBarber] means
+  /// "any barber": the least busy one is assigned and marked auto-assigned.
+  Booking? book(
+    Salon salon,
+    SalonService service, {
+    String customerName = '',
+    String customerPhone = '',
+    String barber = '',
+    String timeSlot = '',
+    List<SalonService>? services,
+    String note = '',
+    String styleLink = '',
+  }) {
+    final created = _createLocalBooking(
+      salon,
+      services ?? [service],
+      customerName: customerName,
+      customerPhone: customerPhone,
+      barber: barber,
+      note: note,
+      styleLink: styleLink,
+      timeSlot: timeSlot,
+    );
+    if (created == null) return null;
+    booking = created;
+    if (customerPhone.trim().isNotEmpty) {
+      this.customerPhone = customerPhone.trim();
+    }
     ratingGiven = false;
     _notifiedFor = null;
-    _persistence.saveBooking(booking!);
+    _persistence.saveBooking(created);
+    _upsertHistory(created);
     _checkTurnNotification();
     _syncPolling();
     notifyListeners();
-    return booking;
+    return created;
   }
 
   /// Books through the backend when one is configured, falling back to the
@@ -632,18 +876,46 @@ class HaircuttingStore extends ChangeNotifier {
     required String customerPhone,
     required String barber,
     String timeSlot = '',
+    List<SalonService>? services,
+    String note = '',
+    String styleLink = '',
   }) async {
-    if (!salon.isOpen) return null;
+    if (!salon.isOpen || salon.queuePaused || salon.isHolidayToday) {
+      return null;
+    }
+    final chosen = services ?? [service];
+    if (chosen.isEmpty) return null;
     if (api.isOnline) {
       try {
         // 'any' (or '') goes to the backend as-is: it auto-assigns the
         // least busy barber and returns the name + auto_assigned.
+        final subtotal = chosen.fold<int>(0, (sum, s) => sum + s.price);
+        final total = salon.priceAfterOffer(subtotal);
+        final est = chosen.fold<int>(0, (sum, s) => sum + s.minutes);
         var created = await api.createBooking(
           salonId: salon.id,
-          serviceName: service.name,
+          serviceName: chosen.map((s) => s.name).join(' + '),
+          services: chosen.map((s) => s.name).toList(),
           barber: barber,
           customerName: customerName,
           customerPhone: customerPhone,
+          note: note,
+          styleLink: styleLink,
+          totalPrice: total,
+          estMinutes: est,
+        );
+        // Fill anything an older backend did not echo back, so the token
+        // screen still shows services / total / time. Proof code is NOT
+        // invented online — only the server's code can be verified.
+        created = created.copyWith(
+          services: created.services.isNotEmpty
+              ? created.services
+              : chosen.map((s) => s.name).toList(),
+          note: created.note.isNotEmpty ? created.note : note.trim(),
+          styleLink:
+              created.styleLink.isNotEmpty ? created.styleLink : styleLink.trim(),
+          totalPrice: created.totalPrice > 0 ? created.totalPrice : total,
+          estMinutes: created.estMinutes > 0 ? created.estMinutes : est,
         );
         if ((barber.isEmpty || barber == anyBarber) &&
             (created.barber.isEmpty || created.barber == anyBarber)) {
@@ -655,15 +927,18 @@ class HaircuttingStore extends ChangeNotifier {
           }
         }
         booking = created;
+        this.customerPhone = customerPhone.trim();
         todayBookings.add(created);
         ratingGiven = false;
         _notifiedFor = null;
         await _persistence.saveBooking(created);
+        _upsertHistory(created);
         try {
           final fresh = await api.fetchSalon(salon.id);
           salon.currentNumber = fresh.currentNumber;
           salon.lastToken = fresh.lastToken;
           salon.barberQueues = fresh.barberQueues;
+          salon.queuePaused = fresh.queuePaused;
         } catch (_) {
           // Queue numbers stay as they were; the booking itself is saved.
         }
@@ -682,30 +957,133 @@ class HaircuttingStore extends ChangeNotifier {
       customerPhone: customerPhone,
       barber: barber,
       timeSlot: timeSlot,
+      services: chosen,
+      note: note,
+      styleLink: styleLink,
     );
+  }
+
+  /// Owner adds a walk-in customer at the shop. Returns the booking and
+  /// an error message; exactly one of them is non-null.
+  Future<(Booking?, String?)> addWalkIn(
+    Salon salon, {
+    required String customerName,
+    String customerPhone = '',
+    required List<SalonService> services,
+    String barber = '',
+    String note = '',
+  }) async {
+    if (customerName.trim().length < 2) {
+      return (
+        null,
+        hindi ? 'ग्राहक का नाम लिखो।' : 'Please enter the customer name.',
+      );
+    }
+    if (services.isEmpty) {
+      return (null, hindi ? 'सर्विस चुनो।' : 'Please choose a service.');
+    }
+    if (!salon.isOpen) {
+      return (null, hindi ? 'सैलून बंद है।' : 'Salon is closed.');
+    }
+    if (salon.queuePaused) {
+      return (
+        null,
+        hindi
+            ? 'कतार रुकी हुई है — पहले pause हटाओ।'
+            : 'Queue is paused — unpause it first.',
+      );
+    }
+    if (api.isOnline) {
+      try {
+        final subtotal = services.fold<int>(0, (sum, s) => sum + s.price);
+        var created = await api.addWalkIn(
+          salon.id,
+          customerName: customerName,
+          customerPhone: customerPhone,
+          services: services.map((s) => s.name).toList(),
+          barber: barber,
+          note: note,
+          totalPrice: salon.priceAfterOffer(subtotal),
+          estMinutes: services.fold<int>(0, (sum, s) => sum + s.minutes),
+        );
+        if (created.services.isEmpty) {
+          created = created.copyWith(
+            services: services.map((s) => s.name).toList(),
+          );
+        }
+        todayBookings.add(created);
+        try {
+          final fresh = await api.fetchSalon(salon.id);
+          salon.currentNumber = fresh.currentNumber;
+          salon.lastToken = fresh.lastToken;
+          salon.barberQueues = fresh.barberQueues;
+        } catch (_) {
+          // Booking is saved; queue numbers refresh on the next poll.
+        }
+        notifyListeners();
+        return (created, null);
+      } catch (_) {
+        // Server unreachable: fall through to the local walk-in below.
+      }
+    }
+    final created = _createLocalBooking(
+      salon,
+      services,
+      customerName: customerName,
+      customerPhone: customerPhone,
+      barber: barber,
+      note: note,
+      isWalkIn: true,
+    );
+    if (created == null) {
+      return (
+        null,
+        hindi ? 'Walk-in नहीं जुड़ा।' : 'Walk-in could not be added.',
+      );
+    }
+    notifyListeners();
+    return (created, null);
   }
 
   /// Cancels my booking on the server too (when online), then locally.
   /// Local cancel always happens so the customer is never stuck.
-  Future<void> cancelBooking() async {
+  /// [reason] is stored on the history entry and sent to the backend.
+  /// When the booking is already done this just clears it (history
+  /// keeps it as done, never as cancelled).
+  Future<void> cancelBooking({String reason = ''}) async {
     final current = booking;
     if (current != null) {
-      if (api.isOnline && current.id.isNotEmpty) {
+      final wasDone = isDone;
+      if (!wasDone && api.isOnline && current.id.isNotEmpty) {
         try {
-          await api.cancelBooking(current.id, current.customerPhone);
+          await api.cancelBooking(
+            current.id,
+            current.customerPhone,
+            reason: reason,
+          );
         } catch (_) {
           // Server unreachable: still cancel on this device.
         }
       }
+      final finalStatus = wasDone ? 'done' : 'cancelled';
       for (var i = 0; i < todayBookings.length; i++) {
         final b = todayBookings[i];
         final same = current.id.isNotEmpty
             ? b.id == current.id
             : b.salonId == current.salonId && b.token == current.token;
         if (same && b.status == 'waiting') {
-          todayBookings[i] = b.copyWith(status: 'cancelled');
+          todayBookings[i] = b.copyWith(
+            status: finalStatus,
+            cancelReason: wasDone ? b.cancelReason : reason.trim(),
+          );
         }
       }
+      _upsertHistory(
+        current.copyWith(
+          status: finalStatus,
+          cancelReason: wasDone ? current.cancelReason : reason.trim(),
+        ),
+      );
     }
     booking = null;
     ratingGiven = false;
@@ -727,6 +1105,17 @@ class HaircuttingStore extends ChangeNotifier {
           (barber.isEmpty || b.barber == barber) &&
           b.status == 'waiting') {
         todayBookings[i] = b.copyWith(status: status);
+        // My own booking just finished/skipped in demo mode: history
+        // should say so even before I clear the token screen.
+        final mine = booking;
+        if (mine != null &&
+            mine.salonId == b.salonId &&
+            mine.token == b.token &&
+            normalizeIndianPhone(mine.customerPhone).isNotEmpty &&
+            normalizeIndianPhone(mine.customerPhone) ==
+                normalizeIndianPhone(b.customerPhone)) {
+          _upsertHistory(b.copyWith(status: status));
+        }
       }
     }
   }
@@ -884,6 +1273,10 @@ class HaircuttingStore extends ChangeNotifier {
     final current = booking;
     final salon = bookedSalon;
     if (current == null || salon == null || isMyTurn || isDone) return 0;
+    // My total service time is the best per-person estimate we have.
+    if (current.estMinutes > 0) {
+      return (peopleAhead() + 1) * current.estMinutes;
+    }
     // A salon with no services (backend) made services.first throw here.
     if (salon.services.isEmpty) return 0;
     final service = salon.services.firstWhere(
@@ -922,7 +1315,7 @@ class HaircuttingStore extends ChangeNotifier {
   /// Records a star rating for my finished booking, and a written review
   /// when [text] is given. Online it posts booking_id + phone so the
   /// server can verify the booking really happened.
-  void giveRating(int stars, {String text = '', String name = ''}) {
+  void giveRating(int stars, {String text = '', String name = '', int barberStars = 0}) {
     final salon = bookedSalon;
     final current = booking;
     if (salon == null || current == null || ratingGiven) return;
@@ -937,9 +1330,16 @@ class HaircuttingStore extends ChangeNotifier {
             ? (hindi ? 'ग्राहक' : 'Customer')
             : current.customerName)
         : name.trim();
-    if (trimmed.isNotEmpty) {
+    if (trimmed.isNotEmpty || barberStars > 0) {
       _reviews.putIfAbsent(salon.id, () => []).add(
-        Review(name: displayName, stars: stars, text: trimmed),
+        Review(
+          id: 'local-${DateTime.now().microsecondsSinceEpoch}',
+          name: displayName,
+          stars: stars,
+          text: trimmed,
+          barber: current.barber,
+          barberStars: barberStars,
+        ),
       );
     }
     if (api.isOnline) {
@@ -952,6 +1352,8 @@ class HaircuttingStore extends ChangeNotifier {
               name: displayName,
               bookingId: current.id,
               phone: current.customerPhone,
+              barber: current.barber,
+              barberStars: barberStars,
             )
             .then((_) {}, onError: (_) {}),
       );
@@ -966,12 +1368,52 @@ class HaircuttingStore extends ChangeNotifier {
     required int stars,
     required String text,
     required String name,
+    int barberStars = 0,
   }) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty || stars < 1 || stars > 5) return false;
     if (!canReview(salon)) return false;
-    giveRating(stars, text: trimmed, name: name);
+    giveRating(stars, text: trimmed, name: name, barberStars: barberStars);
     return true;
+  }
+
+  /// Owner replies under a review. Online: POST reviews/{id}/reply.
+  /// Demo: the reply is kept on this device. Returns an error message,
+  /// or null on success.
+  Future<String?> replyToReview(
+    Salon salon,
+    Review review,
+    String reply,
+  ) async {
+    final trimmed = reply.trim();
+    if (trimmed.isEmpty) {
+      return hindi ? 'जवाब लिखो।' : 'Please write a reply.';
+    }
+    if (api.isOnline && !review.id.startsWith('local-')) {
+      if (review.id.isEmpty) {
+        return hindi
+            ? 'इस रिव्यू का server id नहीं है, जवाब नहीं जा सकता।'
+            : 'This review has no server id, reply cannot be sent.';
+      }
+      try {
+        await api.replyToReview(salon.id, review.id, trimmed);
+      } catch (_) {
+        return hindi
+            ? 'जवाब नहीं गया। Internet देखकर फिर कोशिश करो।'
+            : 'Reply did not go. Check internet and try again.';
+      }
+    }
+    final list = _reviews.putIfAbsent(salon.id, () => []);
+    final index = list.indexWhere(
+      (r) => r.id.isNotEmpty && r.id == review.id,
+    );
+    if (index >= 0) {
+      list[index] = list[index].copyWith(ownerReply: trimmed);
+    } else {
+      list.add(review.copyWith(ownerReply: trimmed));
+    }
+    notifyListeners();
+    return null;
   }
 
   // ---------------------------------------------------------- owner report
@@ -997,8 +1439,13 @@ class HaircuttingStore extends ChangeNotifier {
     int count(String status) => list.where((b) => b.status == status).length;
     var earnings = 0;
     for (final b in list.where((b) => b.status == 'done')) {
+      if (b.totalPrice > 0) {
+        earnings += b.totalPrice;
+        continue;
+      }
+      final names = b.services.isNotEmpty ? b.services : [b.serviceName];
       for (final service in salon.services) {
-        if (service.name == b.serviceName) earnings += service.price;
+        if (names.contains(service.name)) earnings += service.price;
       }
     }
     final seen = <String>{};
@@ -1048,9 +1495,10 @@ class HaircuttingStore extends ChangeNotifier {
           ? 'यूज़रनेम और पासवर्ड चुनो।'
           : 'Please choose a username and password.';
     }
+    lastRecoveryCode = '';
     if (api.isOnline) {
       try {
-        final created = await api.registerSalon({
+        final result = await api.registerSalon({
           'name': name.trim(),
           'area': area.trim(),
           'city': city.trim(),
@@ -1062,6 +1510,8 @@ class HaircuttingStore extends ChangeNotifier {
           if (latitude != null) 'latitude': latitude,
           if (longitude != null) 'longitude': longitude,
         });
+        lastRecoveryCode = result.recoveryCode;
+        final created = result.salon;
         if (created != null &&
             !salons.any((s) => s.id == created.id)) {
           salons.add(created);
@@ -1080,6 +1530,16 @@ class HaircuttingStore extends ChangeNotifier {
       return hindi
           ? 'ये यूज़रनेम पहले से लिया हुआ है।'
           : 'That username is already taken.';
+    }
+    // Demo account: remember the chosen password + a one-time recovery
+    // code on this device so login / forgot-password work offline too.
+    lastRecoveryCode = _newRecoveryCode();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('demo_pw_$id', password);
+      await prefs.setString('demo_rc_$id', lastRecoveryCode);
+    } catch (_) {
+      // Demo login then falls back to the sample password.
     }
     salons.add(
       Salon(
@@ -1128,7 +1588,14 @@ class HaircuttingStore extends ChangeNotifier {
       }
     }
     final exists = salons.any((s) => s.id == name);
-    if (exists && password == 'demo1234') {
+    var demoPassword = 'demo1234';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      demoPassword = prefs.getString('demo_pw_$name') ?? demoPassword;
+    } catch (_) {
+      // Keep the sample password.
+    }
+    if (exists && password == demoPassword) {
       ownerToken = 'demo-token';
       ownerSalonId = name;
       _syncPolling();
@@ -1145,6 +1612,266 @@ class HaircuttingStore extends ChangeNotifier {
     api.ownerToken = null;
     _syncPolling();
     notifyListeners();
+  }
+
+  String _newRecoveryCode() {
+    final random = Random.secure();
+    const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    String part() =>
+        List.generate(4, (_) => chars[random.nextInt(chars.length)]).join();
+    return '${part()}-${part()}-${part()}';
+  }
+
+  /// Owner changes password while logged in. Returns an error message,
+  /// or null on success. Demo: the new password is remembered on this
+  /// device and the sample password stops working for that salon.
+  Future<String?> changeOwnerPassword(
+    String currentPassword,
+    String newPassword,
+  ) async {
+    if (newPassword.length < 6) {
+      return hindi
+          ? 'नया पासवर्ड कम से कम 6 अक्षर का रखो।'
+          : 'New password must be at least 6 characters.';
+    }
+    if (api.isOnline) {
+      try {
+        await api.changePassword(
+          salonId: ownerSalonId ?? '',
+          currentPassword: currentPassword,
+          newPassword: newPassword,
+        );
+        return null;
+      } catch (_) {
+        return hindi
+            ? 'पासवर्ड नहीं बदला। मौजूदा पासवर्ड देखकर फिर कोशिश करो।'
+            : 'Password not changed. Check the current password and try again.';
+      }
+    }
+    final id = ownerSalonId;
+    if (id == null) {
+      return hindi ? 'पहले लॉगिन करो।' : 'Please log in first.';
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString('demo_pw_$id') ?? 'demo1234';
+      if (currentPassword != saved) {
+        return hindi
+            ? 'मौजूदा पासवर्ड ग़लत है।'
+            : 'Current password is wrong.';
+      }
+      await prefs.setString('demo_pw_$id', newPassword);
+      return null;
+    } catch (_) {
+      return hindi
+          ? 'पासवर्ड इस फ़ोन पर save नहीं हुआ।'
+          : 'Password could not be saved on this phone.';
+    }
+  }
+
+  /// Mints a fresh recovery code for the logged-in owner. Returns the
+  /// code and an error message; exactly one is non-empty. The code is
+  /// shown once by the UI and not stored (demo keeps only its copy in
+  /// device storage so reset can check it offline).
+  Future<(String, String?)> generateRecoveryCode() async {
+    if (api.isOnline) {
+      try {
+        return (await api.createRecoveryCode(ownerSalonId ?? ''), null);
+      } catch (_) {
+        return (
+          '',
+          hindi
+              ? 'Recovery code नहीं बना। Internet देखकर फिर कोशिश करो।'
+              : 'Recovery code was not created. Check internet and try again.',
+        );
+      }
+    }
+    final id = ownerSalonId;
+    if (id == null) {
+      return ('', hindi ? 'पहले लॉगिन करो।' : 'Please log in first.');
+    }
+    final code = _newRecoveryCode();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('demo_rc_$id', code);
+    } catch (_) {
+      return (
+        '',
+        hindi
+            ? 'Recovery code इस फ़ोन पर save नहीं हुआ।'
+            : 'Recovery code could not be saved on this phone.',
+      );
+    }
+    return (code, null);
+  }
+
+  /// Forgot password (login screen): username + recovery code + new
+  /// password. Returns an error message, or null on success. A used
+  /// demo recovery code is deleted so it cannot be reused.
+  Future<String?> resetOwnerPassword({
+    required String username,
+    required String recoveryCode,
+    required String newPassword,
+  }) async {
+    final name = username.trim();
+    if (name.isEmpty || recoveryCode.trim().isEmpty) {
+      return hindi
+          ? 'यूज़रनेम और recovery code लिखो।'
+          : 'Please enter username and recovery code.';
+    }
+    if (newPassword.length < 6) {
+      return hindi
+          ? 'नया पासवर्ड कम से कम 6 अक्षर का रखो।'
+          : 'New password must be at least 6 characters.';
+    }
+    if (api.isOnline) {
+      try {
+        await api.resetPassword(
+          username: name,
+          recoveryCode: recoveryCode.trim(),
+          newPassword: newPassword,
+        );
+        return null;
+      } catch (_) {
+        return hindi
+            ? 'पासवर्ड reset नहीं हुआ। यूज़रनेम और recovery code देखो।'
+            : 'Password was not reset. Check username and recovery code.';
+      }
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString('demo_rc_$name') ?? '';
+      if (saved.isEmpty ||
+          saved.toUpperCase() != recoveryCode.trim().toUpperCase()) {
+        return hindi
+            ? 'Recovery code ग़लत है।'
+            : 'Recovery code is wrong.';
+      }
+      await prefs.setString('demo_pw_$name', newPassword);
+      await prefs.remove('demo_rc_$name');
+      return null;
+    } catch (_) {
+      return hindi
+          ? 'पासवर्ड reset नहीं हुआ।'
+          : 'Password was not reset.';
+    }
+  }
+
+  // ------------------------------------------------------ owner salon edits
+
+  /// Pushes one salon-field update to the backend when online. Local
+  /// value is already applied by the caller (same pattern as photo /
+  /// place). Returns an error message when the server copy failed.
+  Future<String?> _pushSalonUpdate(
+    Salon salon,
+    Map<String, dynamic> body,
+  ) async {
+    notifyListeners();
+    if (!api.isOnline) return null;
+    try {
+      await api.updateSalon(salon.id, body);
+      return null;
+    } catch (_) {
+      return hindi
+          ? 'इस फ़ोन पर बदल गया, server पर नहीं गया। Internet देखकर फिर save करो।'
+          : 'Changed on this phone but not saved to the server. Check internet and save again.';
+    }
+  }
+
+  Future<String?> setQueuePaused(Salon salon, bool paused) {
+    salon.queuePaused = paused;
+    return _pushSalonUpdate(salon, {'queue_paused': paused});
+  }
+
+  /// Replaces the barber list (add / remove / rename all go through
+  /// here). Per-barber queues follow: new barbers get a fresh queue,
+  /// removed barbers lose theirs, today's bookings keep the old name
+  /// unless [renamedFrom]/[renamedTo] say it was a rename.
+  Future<String?> saveBarbers(
+    Salon salon,
+    List<String> barbers, {
+    String renamedFrom = '',
+    String renamedTo = '',
+  }) {
+    salon.barbers = List.of(barbers);
+    final queues = <BarberQueue>[];
+    for (final barber in barbers) {
+      final oldName =
+          (barber == renamedTo && renamedFrom.isNotEmpty)
+              ? renamedFrom
+              : barber;
+      final existing = salon.queueForBarber(oldName);
+      queues.add(
+        existing == null
+            ? BarberQueue(
+                barber: barber,
+                nowServing: salon.currentNumber,
+                waiting: 0,
+                nextToken: salon.lastToken + 1,
+              )
+            : BarberQueue(
+                barber: barber,
+                nowServing: existing.nowServing,
+                waiting: existing.waiting,
+                nextToken: existing.nextToken,
+              ),
+      );
+    }
+    salon.barberQueues = queues;
+    if (renamedFrom.isNotEmpty && renamedTo.isNotEmpty) {
+      for (var i = 0; i < todayBookings.length; i++) {
+        final b = todayBookings[i];
+        if (b.salonId == salon.id && b.barber == renamedFrom) {
+          todayBookings[i] = b.copyWith(barber: renamedTo);
+        }
+      }
+    }
+    return _pushSalonUpdate(salon, {'barbers': salon.barbers});
+  }
+
+  Future<String?> saveServices(Salon salon, List<SalonService> services) {
+    salon.services = List.of(services);
+    return _pushSalonUpdate(salon, {
+      'services': salon.services.map((s) => s.toJson()).toList(),
+    });
+  }
+
+  Future<String?> saveOffer(Salon salon, SalonOffer? offer) {
+    salon.offer = offer;
+    return _pushSalonUpdate(salon, {'offer': offer?.toJson()});
+  }
+
+  Future<String?> saveWeeklyHours(
+    Salon salon,
+    Map<String, DayHours> hours,
+  ) {
+    salon.weeklyHours = Map.of(hours);
+    return _pushSalonUpdate(salon, {
+      'weekly_hours': hours.map((k, v) => MapEntry(k, v.toJson())),
+    });
+  }
+
+  Future<String?> saveHolidays(Salon salon, List<String> holidays) {
+    salon.holidays = List.of(holidays);
+    return _pushSalonUpdate(salon, {'holidays': salon.holidays});
+  }
+
+  Future<String?> saveGallery(Salon salon, List<String> gallery) {
+    salon.gallery = List.of(gallery);
+    return _pushSalonUpdate(salon, {'gallery': salon.gallery});
+  }
+
+  Future<String?> saveAmenitiesLanguages(
+    Salon salon, {
+    required List<String> amenities,
+    required List<String> languages,
+  }) {
+    salon.amenities = List.of(amenities);
+    salon.languages = List.of(languages);
+    return _pushSalonUpdate(salon, {
+      'amenities': salon.amenities,
+      'languages': salon.languages,
+    });
   }
 
   // --------------------------------------------------------------- location
