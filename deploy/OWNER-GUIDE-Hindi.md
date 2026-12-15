@@ -6,24 +6,30 @@ Ye guide salon malik ke liye hai. Website kholo:
 Upar **हिं / EN** button se bhasha Hindi ya English kar sakte ho, aur
 chaand (☾) wale button se dark mode. Dono setting phone me yaad rehti hai.
 
-> **Pehle ye samjho:** jab tak backend live nahi hota, website par
-> "Sample data · demo" dikhega — matlab abhi sample salon dikh rahe hain
-> aur naya salon register nahi hoga. Backend live hote hi ye note hat
-> jayega aur neeche wale saare step asli me kaam karenge. Register karne
-> par agar "Registration needs the live backend" wala message aaye, toh
-> samjho backend abhi live nahi hua hai.
+> **Pehle ye samjho:** jab tak backend live nahi hota, website/app par
+> demo/sample salon dikhenge. Demo me register kiya salon sirf usi
+> phone par rehta hai — asli graahak use nahi dekh sakta. Backend live
+> hote hi demo note hat jayega aur neeche wale step asli me kaam
+> karenge. Register karne par agar "Registration needs the live
+> backend" wala message aaye, toh samjho backend abhi live nahi hua.
 
 ## 1. Apna salon register karna
 
 1. Website par **"Add your salon / अपना सैलून जोड़ो"** button dabao.
-2. Ye bharo:
-   - **Salon ka naam** (jaise: Royal Look Salon)
-   - **Area / ilaka** (jaise: Station Road)
-   - **Salon ka phone number** — sahi 10-digit number daalo, customer
-     isi par call/WhatsApp karega.
-   - **Owner password** — ye tumhara panel ka password hai. **Ise kahin
-     likh kar surakshit rakho** (neeche "login bhool gaya" wala hissa
-     padho — abhi password reset ka button nahi hai).
+   (App ka register form chhota hai — naam, sheher, area, phone,
+   username, password, UPI, location. App se register karo toh
+   services, barber, timing aur WhatsApp number baad me panel se
+   bharna padega, warna default Haircut ₹150 aur subah 9–raat 9
+   chalega.)
+2. Website form me ye bharo:
+   - **Salon ka naam** (jaise: Royal Look Salon), **sheher** aur
+     **area / ilaka** (jaise: Station Road) — graahak sheher/area
+     khoj kar salon dhoondhta hai, isliye sahi likho.
+   - **Salon ka phone number** — sahi 10-digit number daalo.
+   - **WhatsApp number** — graahak isi par message karega; khaali
+     chhoda toh phone number hi WhatsApp ke liye chalega.
+   - **Owner password** — ye tumhara panel ka password hai, kam se
+     kam 6 akshar ka rakho aur yaad rakho.
    - **Barbers ke naam** — comma laga kar, jaise: `Ramesh Kumar, Imran Khan`
    - **Services** — har service ka naam, daam (₹) aur kitne minute lagte
      hain. Kam se kam ek service zaroor daalo. "+ Add service" se aur
@@ -38,18 +44,25 @@ chaand (☾) wale button se dark mode. Dono setting phone me yaad rehti hai.
    page par **sabko public dikhegi**, taaki customer map par raasta dekh
    kar salon tak aa sake. Ghar baithe ye button mat dabana, warna
    customer galat jagah pahunchega.
-4. **"Register my salon"** dabao. Salon ban jayega aur tum seedha apne
-   panel me login ho jaoge.
+4. **"Register my salon"** dabao.
+5. **Recovery code sirf ek baar dikhega** — use kagaz par likh kar
+   surakshit rakho, kisi ko bhejo mat. Password bhoolne par naya
+   password isi code se banta hai; code kho gaya toh reset ka koi
+   doosra raasta (email/SMS) nahi hai.
+6. Phir owner login karke panel kholo (website register ke baad panel
+   ka button milta hai; app me ek baar login karna padta hai).
 
-**Username kya hoga?** Tumhara login username tumhare salon ka id hota
-hai (salon ke naam se banta hai, jaise `royal-look`). Panel me
-"Logged in as" ke paas ye dikhta hai — ise note kar lo, dobara login
-ke liye yahi username lagega.
+**Username kya hoga?** Website se register karne par username salon
+ke naam se banta hai (jaise `royal-look`); app se register karne par
+tum khud username chunte ho (bade akshar/space chhote akshar aur
+dash me badal jate hain — login par wahi badla hua roop chalega,
+panel/login screen par dikh jata hai). Ise note kar lo.
 
 ## 2. Salon ki photo lagana
 
-Photo wale salon par customer zyada bharosa karta hai. Photo website se
-hi lagti hai:
+Photo wale salon par customer zyada bharosa karta hai. Phone gallery
+se photo **website se** lagti hai; **app me** photo ka https link
+paste karna padta hai (gallery se chunna app me abhi nahi hai):
 
 1. **Salon Panel** me login karo.
 2. Neeche **"Edit salon / सैलून बदलो"** hisse me **"Salon photo"** milega.
@@ -69,7 +82,19 @@ Sab kuch **Salon Panel → Edit salon** se badalta hai:
 - **Services:** naam, daam (₹), minute badlo; "+ Add service" se nayi
   service jodo. Jo service nahi chahiye, uska naam khaali chhod do.
 - **Opening time / Closing time:** khulne-band hone ka time badlo.
-  Band time ke baad customer booking nahi kar payega.
+  Band time ke baad customer booking nahi kar payega. Raat wala salon
+  hai toh band time agle din ka rakho, jaise khulna 6:00 PM, band
+  2:00 AM — graahak ko "(agle din)" saaf dikhega.
+- **Hafte ka samay aur chhutti:** har din ka alag samay, band din aur
+  chhutti ki tareekh panel se set hoti hai. Chhutti wale din ya samay
+  ke bahar salon graahak ko band dikhega, chahe khula/band switch
+  chalu ho — panel me switch ke neeche ye wajah dikh jati hai.
+- **Offer, gallery, suvidha/bhasha:** chalta offer (jaise 10% chhoot —
+  daam booking par apne aap kat jata hai), gallery photo (zyada se
+  zyada 5), aur AC/parking/UPI jaisi suvidha aur boli jaane wali
+  bhasha ke chip panel se lagte hain.
+- **Sheher/area aur WhatsApp number** bhi panel se badalte hain —
+  sheher sahi hoga tabhi sheher-khoj me salon milega.
 - **UPI ID:** daalo ya badlo. Khaali chhodoge toh ₹20 advance wala
   option customer ko nahi dikhega — paisa salon par hi lega.
 - **Salon khula/band:** panel me upar **"Salon is open / Salon is
@@ -97,8 +122,17 @@ baad me daam badalne se purani kamai nahi badalti.
 5. Kisi waiting customer ko bulana ho toh uski booking ke paas
    **WhatsApp** button hai — WhatsApp taiyaar message ke saath khulega,
    bhejna tumhe dabana hoga. Apne aap koi message nahi jata.
-6. Din khatam ho toh salon band (closed) kar do, taaki raat ko booking
-   na aaye. Subah open karna yaad rakho.
+7. **Queue pause:** kuch der ke liye naye number band karne hon (salon
+   khula rahe) toh pause wala switch chalu kar do; graahak ko "naye
+   number thodi der band hain" dikhega. Pause hatate hi booking phir
+   chalu.
+8. **Walk-in:** dukaan par khade graahak ko panel se walk-in token do —
+   wo usi queue me jud jayega. Uska token aur proof code use bata do.
+9. **Proof code jaancho:** kursi par graahak se uske token ka proof
+   code poochho, taaki koi aur uska number na le le.
+10. Din khatam ho toh salon band (closed) kar do, taaki raat ko booking
+   na aaye. Subah open karna yaad rakho. (Token number har roz subah
+   1 se phir shuru hota hai.)
 
 **Aadat bana lo:** har customer ke khatam hote hi NEXT dabao. Yahi ek
 button poori live queue ko sahi rakhta hai — agar NEXT nahi dabaya toh
@@ -125,7 +159,17 @@ customer dikhte hain jo **25 din se zyada** se nahi aaye. Har naam ke
 paas WhatsApp button hai — dabao, taiyaar dostana message khulega,
 bhej do. Ye sabse sasta tareeka hai purane grahak ko wapas bulane ka.
 
-## 7. Poster lagana (QR wala)
+## 7. Review ke jawab aur password
+
+- Graahak ka kaam done hone ke baad wo star rating, likha review aur
+  barber ki alag rating de sakta hai. Panel me har review ke neeche
+  **jawab** likh sakte ho — jawab graahak ko salon page par dikhta hai.
+- Panel ki Settings se **password badal** sakte ho (purana password
+  lagega) aur **naya recovery code** bana sakte ho — naya code bante
+  hi purana code band ho jata hai, aur naya code sirf ek baar dikhta
+  hai, use likh kar rakho.
+
+## 8. Poster lagana (QR wala)
 
 Salon ki deewar par QR poster lagao — customer scan karke seedha website
 kholega aur number lega:
@@ -139,7 +183,7 @@ kholega aur number lega:
 4. Poster par website ka QR aur pata (haircutting-ss.github.io/Haircutting)
    pehle se chhapa hai — kuch badalna nahi hai.
 
-## 8. Aam dikkat aur hal
+## 9. Aam dikkat aur hal
 
 **Login bhool gaya / password yaad nahi**
 - Username tumhare salon ka id hai (naam se bana hua, jaise `royal-look`).
@@ -147,10 +191,14 @@ kholega aur number lega:
 - Password galat daalne par "Wrong username or password" aayega. Baar-baar
   galat try mat karo — zyada galat koshish par kuch der ke liye login ruk
   jata hai (suraksha ke liye). Thodi der ruk kar sahi password daalo.
-- **Sach ye hai: abhi "password bhool gaya" wala reset button nahi hai.**
-  Isliye register karte samay password likh kar surakshit jagah rakho.
-  Phir bhi bhool jao toh website chalane wale (admin) se sampark karo —
-  wahi server se madad kar sakta hai.
+- Login screen par **"Password bhool gaye?"** se username + register
+  par mila **recovery code** + naya password daalo — password badal
+  jayega, purana recovery code band ho jayega aur purane login token
+  bhi band ho jayenge. Phir panel se naya recovery code bana kar
+  likh lo.
+- Recovery code bhi kho gaya hai toh email/SMS reset nahi hai —
+  website chalane wale (admin) se sampark karo, wahi server se madad
+  kar sakta hai.
 
 **Queue atak gayi / number aage nahi badh raha**
 - Sabse pehle check karo salon **open** hai ya nahi — band salon ki

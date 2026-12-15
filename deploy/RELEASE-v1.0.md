@@ -47,20 +47,24 @@ ka gehra audit-fix round hai.
 - **Hindi/English toggle**, **dark mode**, aur **PWA install**
 
 ### Salon malik ke liye
-- **Apna salon khud register karo** — naam, sheher, area, phone,
-  services/daam, barber, timing, UPI ID, aur salon par khade hokar
-  consent se public location capture. Register par ek **recovery
-  code** sirf ek baar dikhta hai — password bhoolne par usi se naya
-  password banta hai
+- **Apna salon khud register karo** — website ke form me naam, sheher,
+  area, phone, WhatsApp number, services/daam, barber, timing, UPI ID,
+  aur salon par khade hokar consent se public location capture. App ka
+  register form chhota hai (naam/sheher/area/phone/username/password/
+  UPI/location) — services, barber, timing aur WhatsApp phir panel se
+  bharna padta hai, warna default (Haircut ₹150, subah 9–raat 9, koi
+  barber nahi) chalta hai. Register par ek **recovery code** sirf ek
+  baar dikhta hai — password bhoolne par usi se naya password banta hai
 - Owner login wala Salon Panel — har malik sirf apna salon dekhta hai
 - Har barber ki alag queue: **Next / Skip / No-show**, **queue pause**
   (salon khula, naye number band), aur dukaan par aaye customer ke
   liye **walk-in token** usi queue me
 - Barber jodo/hatao/naam badlo; services ka daam, samay (duration)
   aur on/off; hafte ka samay aur chhutti; offer; gallery photo;
-  suvidha/bhasha; sheher/area; khula/band; UPI ID; location; aur
-  **salon ki photo phone se upload** (photo phone par hi chhoti ho
-  jati hai)
+  suvidha/bhasha; sheher/area; khula/band; UPI ID; location; aur salon
+  ki photo — **website se phone gallery upload** (photo phone par hi
+  chhoti ho jati hai), **app me photo ka link paste** (gallery se
+  chunna app me abhi nahi hai)
 - Review ke jawab panel se; password badlo ya naya recovery code banao
 - Aaj ki report — kul booking, done, no-show, cancel, andazan kamai,
   sabse vyast ghanta, repeat customer — **WhatsApp par report share**
@@ -83,6 +87,9 @@ ka gehra audit-fix round hai.
   ho toh demo chip wapas aa jata hai
 - Notification ki izaazat ab app khulte hi nahi, pehli booking ke
   baad maangi jati hai
+- Owner ka khula/band switch ab backend ke `manual_is_open` se chalta
+  hai — chhutti ya samay ke bahar salon band dikhne par bhi switch ki
+  asli haalat sahi dikhti aur sahi badalti hai
 
 ### Technical
 - Website: static HTML/CSS/JS + PWA (manifest + service worker),
@@ -101,7 +108,8 @@ ka gehra audit-fix round hai.
 
 ## Test numbers (local)
 
-- Backend smoke test: **129/129 checks pass** (`server/smoke_test.py`)
+- Backend smoke test: **saare checks pass** (`server/smoke_test.py`;
+  exact count run ke output me aata hai, checks badhte rehte hain)
 - **200 booking ek saath:** 200/200 safal, **0 duplicate token**,
   ~163 booking/second
 - 50 parallel salon-list request: sab safal
@@ -112,16 +120,24 @@ ka gehra audit-fix round hai.
 - **Backend abhi deploy nahi hua hai** — isliye live website aur app
   abhi **sample salon data** dikhate hain. Oracle one-command kit
   taiyaar hai; wo chalte hi aur `website/config.js` me live API ka
-  pata padte hi website asli salon/booking par aa jayegi, sample
-  chip apne aap hat jayega, aur queue sab phone par shared hogi.
-  Tab tak naya salon register nahi hoga. App ko live backend se
-  jodne ke liye build ke samay `API_BASE_URL` dena padta hai.
+  pata padte hi website asli booking par aa jayegi, demo chip hat
+  jayega, aur queue sab phone par shared hogi. **Lekin backend pehli
+  baar chalne par wahi 6 sample salon apne database me seed kar deta
+  hai** — asli launch se pehle unhe hatana/band karna zaroori hai,
+  warna graahak nakli salon book kar sakta hai (kadam
+  `RELEASE-MORNING-Hindi.md` me hai). Tab tak demo me register kiya
+  salon sirf usi phone par rehta hai. App ko live backend se jodne
+  ke liye build ke samay `API_BASE_URL` dena padta hai — maujooda
+  GitHub Actions APK workflow ye abhi nahi deta, isliye uska APK
+  demo-only hai.
 - **Abhi koi asli salon juda nahi hai** — sample data hai, sample
   location andazan hai.
 - **v1.1 APK abhi nahi bana** — v1.0 APK GitHub Actions se bankar
   Release v1.0 par hai; v1.1 ke liye fresh Actions build aur
-  `flutter analyze`/test ek Flutter wali machine par pending hai.
-  Tab tak website/PWA ya v1.0 APK istemal karo.
+  `flutter analyze`/test ek Flutter wali machine par pending hai
+  (development environment me Flutter nahi hai; CI ka analyze step
+  report-only hai, uska output aankh se dekhna padega). Tab tak
+  website/PWA ya v1.0 APK istemal karo — dono demo data par hain.
 - **Automatic WhatsApp/push nahi hai** — WhatsApp taiyaar message
   wala deep-link hai (bhejna khud dabana padta hai), baari ka alert
   browser/local notification hai. Automatic message ke liye paid

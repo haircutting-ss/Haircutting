@@ -156,6 +156,7 @@ ensure_env HAIRCUTTING_OWNER_PASSWORD "$(openssl rand -hex 12)"
 ensure_env HAIRCUTTING_DB "$DB_PATH"
 ensure_env HAIRCUTTING_THREADPOOL "8"
 ensure_env HAIRCUTTING_TRUST_PROXY "1"
+ensure_env HAIRCUTTING_SEED_SAMPLE "0"
 log "Secrets $ENV_FILE me hain (print nahi kiye). Sample salon owner"
 log "password dekhna ho toh: sudo grep HAIRCUTTING_OWNER_PASSWORD $ENV_FILE"
 

@@ -6,39 +6,56 @@ salon pahuncho.
 
 Website: **https://haircutting-ss.github.io/Haircutting/**
 
-> Agar website par "Sample data · demo" dikh raha hai, toh abhi sample
-> salon dikh rahe hain (asli salon jald judenge). Neeche wale step waise
-> hi kaam karenge jab asli salon aa jayenge.
+> Agar website/app par demo/sample salon dikh raha hai, toh abhi
+> sample salon hain, asli nahi — unpar ki booking asli salon tak nahi
+> jayegi. Neeche wale step waise hi kaam karenge jab asli salon
+> judenge. Yehi guide app par bhi lagti hai; jahan farak hai wahan
+> saaf likha hai.
 
 ## 1. Salon chuno
 
 1. Website kholo — paas ke salon ki list dikhegi: naam, rating (star),
    phone number, **Open/Closed**, khulne-band hone ka time, abhi kaun sa
    number chal raha hai aur kitne log wait kar rahe hain.
-2. Upar search me salon ka naam, ilaka ya service (jaise "beard") likh
-   kar dhoondh sakte ho.
+2. Upar search me salon ka naam, **sheher, ilaka** ya service (jaise
+   "beard") likh kar dhoondh sakte ho. Sheher/jagah ka naam likhne par
+   **jagah ke sujhaav** aayenge; sujhaav chunne par salon us jagah se
+   doori ke hisaab se lag jayenge.
 3. Filter bhi hain:
    - **Open only / सिर्फ़ खुले हुए** — sirf khule salon
    - **Rating 4+ / रेटिंग 4+** — 4 star se upar wale salon
    - **Free right now / अभी खाली है** — jahan abhi koi wait nahi kar raha
-   - **Sort** — sabse paas pehle, ya daam kam se zyada / zyada se kam
-4. **"📍 Near me"** dabane par tumhari location se asli doori ke hisaab
-   se salon lag jayenge. Tumhari location sirf tumhare browser me rehti
-   hai, server par save nahi hoti.
-5. Salon par tap karo — services aur daam, barber ke naam, timing,
-   salon ki photo aur purane customer ke review dikhenge. Band (Closed)
-   salon par booking nahi hoti.
+   - **Favourites / पसंदीदा** — dil wale nishan se pasandeeda salon
+     yaad rakho, phir sirf wahi dekho
+   - **Sort** — sabse paas pehle, rating zyada pehle, ya daam kam se
+     zyada / zyada se kam
+4. **Map view** me har salon pin ke saath dikhta hai (hara = khula,
+   slate = band); pin dabane par Book/Directions card khulta hai.
+   Jis salon ki map location nahi judi, uska pin nahi dikhega.
+5. **"📍 Near me / मेरी location"** dabane par tumhari location se
+   asli doori ke hisaab se salon lag jayenge. Tumhari location hamare
+   server par save nahi hoti (map/raasta banane ke liye coordinates
+   OpenStreetMap/OSRM ko jate hain).
+6. Salon par tap karo — services aur daam, barber ke naam, timing,
+   hafte ka samay/chhutti, chalta offer, gallery photo, suvidha/bhasha
+   aur purane customer ke review dikhenge. Band (Closed) salon par,
+   chhutti wale din, ya queue pause ho toh booking nahi hoti.
 
 ## 2. Apna number (token) lo
 
-1. Salon page par **service chuno** (jaise Haircut ₹150).
+1. Salon page par **service chuno** — ek se zyada service ek saath
+   chun sakte ho (jaise Haircut + Beard); kul daam (offer katkar) aur
+   andazan samay pehle dikh jata hai. Chaaho toh barber ke liye chhota
+   note ("side chhota rakho") ya style photo ka link bhi de sakte ho.
 2. **Barber chuno** — ya **"Any barber (whoever is free) / कोई भी नाई
    (जो खाली हो)"** chuno. Ye chunne par system khud sabse khaali barber
    de dega, taaki tumhara wait sabse kam ho. Screen par dikhega bhi ki
    abhi sabse khaali barber kaun hai.
 3. **Apna naam aur 10-digit mobile number** daalo.
 4. **"Book my number / मेरा नंबर बुक करो"** dabao — tumhara **token
-   number** turant mil jayega.
+   number** aur ek chhota **proof code** turant milega. Kursi par
+   salon wala ye code poochhega, taaki tumhara number koi aur na le
+   le — code yaad rakho.
 
 Yaad rakho:
 - Ek mobile number se ek salon me ek hi booking chal sakti hai.
@@ -58,10 +75,15 @@ Yaad rakho:
 - Tumhara barber kaun hai
 
 Ye screen har 5 second me khud update hoti hai — refresh karne ki
-zaroorat nahi. Jab tumse sirf 2 log aage reh jayenge, toh phone par
-**notification** aayega (permission maange toh Allow kar do). Chaaho toh
-"beep" wala sound reminder bhi on kar sakte ho. Tab ghar se nikal jao —
-salon pahunchte-pahunchte tumhari baari aa jayegi.
+zaroorat nahi. Jab tumhari baari 2 number paas reh jayegi, toh phone
+par **notification** aayega (permission maange toh Allow kar do; app
+me ye izaazat pehli booking ke baad maangi jati hai). Website par
+chaaho toh "beep" wala sound reminder bhi on kar sakte ho. Tab ghar
+se nikal jao — salon pahunchte-pahunchte tumhari baari aa jayegi.
+
+**Purani booking:** "My Number" me phone number daalkar purani
+booking dekh sakte ho aur ek tap me **phir book (rebook)** kar sakte
+ho. Kabhi proof code maanga jaye toh booking par mila code daal do.
 
 ## 4. Raasta dekho (Direction view)
 
@@ -72,8 +94,10 @@ Salon page par **"🧭 Directions — see the way / रास्ता देख
   map par chalega jaise-jaise tum chalte ho, aur doori live update hogi
   ("X away · updates as you move"). Location ki permission deni hogi;
   tumhari location sirf tumhare browser me rehti hai, server par nahi jati.
-- Sadak wala raasta line se dikhega — kitni doori hai, paidal/gaadi se
+- Sadak wala raasta line se dikhega — kitni doori hai, paidal/bike se
   kitna time lagega, aur mod-dar-mod (step-by-step) raasta bhi.
+  Raasta na mile (internet/router band) toh seedhi line saaf note ke
+  saath dikhegi — asli raasta Google Maps me dekho.
 - Bada map dekhna ho toh **"⛶ View route map"** dabao.
 - **"Get Directions in Google Maps"** dabane par Google Maps khul jayega,
   wahan se bhi raasta le sakte ho.
@@ -83,11 +107,15 @@ dikhega — aise me salon ko phone karke pata poochh lo (number salon page
 par hai). Location permission mana kar di ho toh bhi salon ka pin aur
 Google Maps wala raasta kaam karega.
 
-## 5. Booking cancel karna
+## 5. Booking cancel karna / salon ki report
 
-Plan badal gaya? **My Number** tab me **"Cancel booking"** dabao.
-Tumhara number queue se hat jayega aur peeche walon ka number aage badh
-jayega. Cancel karne ke baad chaaho toh naya number phir se le sakte ho.
+Plan badal gaya? **My Number** tab me **"Cancel booking"** dabao aur
+wajah chuno. Tumhara number queue se hat jayega aur peeche walon ka
+number aage badh jayega. Cancel karne ke baad chaaho toh naya number
+phir se le sakte ho.
+
+Salon ki jaankari galat ho (salon hai hi nahi, daam galat, bura
+bartav) toh salon page se **report** bhej sakte ho.
 
 ## 6. WhatsApp par share karna
 
@@ -103,9 +131,11 @@ jayega. Cancel karne ke baad chaaho toh naya number phir se le sakte ho.
 ## 7. Kaam ho jaye toh rating do
 
 Jab salon wala tumhara number "done" kar de, toh My Number tab me
-**"How was your haircut?"** aayega — star do (1 se 5) aur do-chaar shabd
-likh kar **Submit review** dabao. Ek booking par ek hi review hota hai.
-Tumhara review doosre customer ko sahi salon chunne me madad karta hai.
+**"How was your haircut?"** aayega — star do (1 se 5), chaaho toh
+barber ki alag rating do, aur do-chaar shabd likh kar **Submit
+review** dabao. Ek booking par ek hi review hota hai, aur salon
+malik ka jawab review ke neeche dikh sakta hai. Tumhara review
+doosre customer ko sahi salon chunne me madad karta hai.
 
 ## 8. Website ko app ki tarah phone me lagao (PWA install)
 
