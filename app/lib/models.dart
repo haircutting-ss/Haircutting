@@ -494,6 +494,7 @@ class Salon {
     required this.reviewCount,
     required this.phone,
     required this.isOpen,
+    this.manualIsOpen,
     required this.currentNumber,
     required this.lastToken,
     required this.services,
@@ -535,7 +536,21 @@ class Salon {
   double rating;
   int reviewCount;
   String phone;
+
+  /// Effective open state: manual switch AND not a holiday AND inside
+  /// weekly hours (the backend computes this as `is_open`).
   bool isOpen;
+
+  /// The owner's own open/closed switch (backend `manual_is_open`).
+  /// Null on old JSON / demo data, where [isOpen] is the switch.
+  /// The owner-panel toggle must use this, not [isOpen]: on a holiday
+  /// or outside hours the salon reads closed even though the owner's
+  /// switch is on, and toggling from the effective value would send
+  /// the wrong `is_open` to the backend.
+  bool? manualIsOpen;
+
+  /// What the owner-panel switch shows / flips.
+  bool get manualOpen => manualIsOpen ?? isOpen;
 
   /// Token number being served right now. 0 means nobody is being served.
   int currentNumber;
@@ -680,6 +695,9 @@ class Salon {
       reviewCount: _jsonInt(json['review_count']),
       phone: _jsonString(json['phone']),
       isOpen: _jsonBool(json['is_open'], true),
+      manualIsOpen: json.containsKey('manual_is_open')
+          ? _jsonBool(json['manual_is_open'], true)
+          : null,
       currentNumber: _jsonInt(json['current_number']),
       lastToken: _jsonInt(json['last_token']),
       services: _jsonMapList(json['services'])
@@ -728,6 +746,7 @@ class Salon {
     'review_count': reviewCount,
     'phone': phone,
     'is_open': isOpen,
+    'manual_is_open': manualOpen,
     'current_number': currentNumber,
     'last_token': lastToken,
     'services': services.map((s) => s.toJson()).toList(),
@@ -887,7 +906,8 @@ class Booking {
       id: _jsonString(json['id']),
       salonId: _jsonString(json['salon_id']),
       serviceName: serviceName,
-      token: _jsonInt(json['token']),
+      // Backend sends both 'token' and the DB name 'token_number'.
+      token: _jsonInt(json['token'] ?? json['token_number']),
       customerName: _jsonString(json['customer_name'] ?? json['name']),
       customerPhone: _jsonString(json['customer_phone'] ?? json['phone']),
       barber: barber,

@@ -5610,11 +5610,21 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(
-                salon.isOpen
+                salon.manualOpen
                     ? (store.hindi ? 'सैलून खुला है' : 'Salon is Open')
                     : (store.hindi ? 'सैलून बंद है' : 'Salon is Closed'),
               ),
-              value: salon.isOpen,
+              // Owner's manual switch, not effective isOpen: on a
+              // holiday / outside hours isOpen is false even with the
+              // switch on, and this toggle must flip the switch.
+              subtitle: salon.manualOpen && !salon.isOpen
+                  ? Text(
+                      store.hindi
+                          ? 'स्विच चालू है, पर आज छुट्टी/समय के कारण बंद दिख रहा है।'
+                          : 'Switch is on, but closed right now (holiday / outside hours).',
+                    )
+                  : null,
+              value: salon.manualOpen,
               onChanged: (value) => store.setOpen(salon, value),
             ),
             const SizedBox(height: 8),

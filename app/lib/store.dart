@@ -570,6 +570,7 @@ class HaircuttingStore extends ChangeNotifier {
             ..openTime = incoming.openTime
             ..closeTime = incoming.closeTime
             ..isOpen = incoming.isOpen
+            ..manualIsOpen = incoming.manualIsOpen
             ..currentNumber = incoming.currentNumber
             ..lastToken = incoming.lastToken
             ..rating = incoming.rating
@@ -1361,8 +1362,14 @@ class HaircuttingStore extends ChangeNotifier {
   }
 
   void setOpen(Salon salon, bool open) {
-    salon.isOpen = open;
-    if (!open) {
+    // [open] is the owner's manual switch. Effective isOpen also
+    // depends on holiday/weekly hours, which only the backend knows
+    // for sure — the next refresh corrects it. Closing must not wipe
+    // today's token numbers online: the server keeps them, and the
+    // owner panel would show an empty queue until the next poll.
+    salon.manualIsOpen = open;
+    salon.isOpen = open && !salon.isHolidayToday;
+    if (!open && !api.isOnline) {
       salon.currentNumber = 0;
       salon.lastToken = 0;
     }
