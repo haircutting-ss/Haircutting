@@ -8,12 +8,12 @@
         <item name="android:navigationBarColor">#1C2321</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
-    <!-- Behind the Flutter UI: cream, matching scaffoldBackgroundColor in
-         lib/main.dart, so there is no white/black flash after splash. -->
+    <!-- Behind the Flutter UI: charcoal, matching the dark
+         scaffoldBackgroundColor in lib/main.dart (no cream flash). -->
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
-        <item name="android:windowBackground">#FAF7F2</item>
-        <item name="android:statusBarColor">#FAF7F2</item>
-        <item name="android:navigationBarColor">#FAF7F2</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">#141110</item>
+        <item name="android:statusBarColor">#141110</item>
+        <item name="android:navigationBarColor">#141110</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>
