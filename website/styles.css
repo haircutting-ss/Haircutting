@@ -102,7 +102,7 @@ a { color: var(--copper-dark); }
   font-weight: 600;
   font-size: 14.5px;
   cursor: pointer;
-  transition: all 0.22s ease;
+  transition: background-color 0.22s ease, color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
 }
 .tab:hover { color: var(--ink); background: rgba(176, 122, 63, 0.10); }
 .tab.active {
@@ -120,7 +120,7 @@ a { color: var(--copper-dark); }
   font-weight: 700;
   font-size: 14px;
   cursor: pointer;
-  transition: all 0.22s ease;
+  transition: background-color 0.22s ease, color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
 }
 .add-salon-btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-soft); }
 .lang-toggle {
@@ -138,7 +138,7 @@ a { color: var(--copper-dark); }
   font-size: 13.5px;
   color: var(--muted);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 .lang-btn.active { background: linear-gradient(145deg, var(--copper-mid), var(--copper-dark)); color: #fff; }
 
@@ -599,7 +599,7 @@ a { color: var(--copper-dark); }
   text-align: left;
   font: inherit;
   color: inherit;
-  transition: all 0.22s ease;
+  transition: background-color 0.22s ease, color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
 }
 .service:hover { transform: translateY(-2px); border-color: rgba(176, 122, 63, 0.6); }
 .service.selected {
@@ -620,7 +620,7 @@ a { color: var(--copper-dark); }
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.22s ease;
+  transition: background-color 0.22s ease, color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
 }
 .chip:hover { border-color: var(--copper); transform: translateY(-1px); }
 .chip.active {
@@ -662,7 +662,7 @@ a { color: var(--copper-dark); }
   letter-spacing: 0.01em;
   cursor: pointer;
   box-shadow: 0 14px 28px rgba(143, 95, 44, 0.32);
-  transition: all 0.22s ease;
+  transition: background-color 0.22s ease, color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
 }
 .primary:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 18px 34px rgba(143, 95, 44, 0.4); }
 .primary:disabled { background: #c9bfa9; box-shadow: none; cursor: not-allowed; }
@@ -790,7 +790,7 @@ a { color: var(--copper-dark); }
   font-size: 15px;
   text-decoration: none;
   text-align: center;
-  transition: all 0.22s ease;
+  transition: background-color 0.22s ease, color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
 }
 .wa-btn { background: #147a3c; color: #fff; box-shadow: 0 12px 24px rgba(20, 122, 60, 0.3); }
 .wa-btn:hover { transform: translateY(-2px); }
@@ -812,7 +812,7 @@ a { color: var(--copper-dark); }
   font: inherit;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.22s ease;
+  transition: background-color 0.22s ease, color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
 }
 .ghost:hover { border-color: var(--copper); transform: translateY(-1px); }
 .ghost.small { width: auto; margin-top: 0; padding: 8px 16px; font-size: 14px; }
@@ -833,7 +833,7 @@ a { color: var(--copper-dark); }
   letter-spacing: 0.22em;
   cursor: pointer;
   box-shadow: 0 16px 32px rgba(143, 95, 44, 0.36);
-  transition: all 0.22s ease;
+  transition: background-color 0.22s ease, color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
 }
 .next-btn:hover:not(:disabled) { transform: translateY(-2px); }
 .next-btn:disabled { background: #c9bfa9; box-shadow: none; cursor: not-allowed; }
@@ -867,7 +867,7 @@ a { color: var(--copper-dark); }
   font-weight: 700;
   font-size: 14px;
   text-decoration: none;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 .wa-small:hover { transform: translateY(-1px); }
 
@@ -1563,7 +1563,7 @@ button.directions {
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
   flex: none;
 }
 .theme-btn:hover { border-color: var(--copper); transform: translateY(-1px); }
@@ -2595,7 +2595,7 @@ html[data-theme="dark"] .empty-art { color: var(--gold-2); }
   content: ""; position: absolute; right: 16px; top: 50%;
   width: 26px; height: 26px; border-radius: 50%;
   border: 2px solid var(--line-gold); background: var(--surface);
-  transform: translateY(-50%); transition: all .2s ease;
+  transform: translateY(-50%); transition: background-color .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease, transform .2s ease;
 }
 .service.selected::after {
   background: var(--grad-gold); border-color: var(--gold-3);
@@ -3049,3 +3049,118 @@ html[data-theme="dark"] .place-search input {
 }
 /* Lamba barber naam chip mobile par screen se bahar na jaye. */
 .chip { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+
+/* ---------- Cycle 4: owner tabs, compact mobile hero, proof flow ---------- */
+/* Owner panel tabs: one section at a time, sticky under the topbar so
+   Queue/Salon/Report/Settings is always one thumb-tap away on mobile. */
+.owner-tabs {
+  position: sticky; top: 64px; z-index: 40;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+  margin: 16px 0 4px; padding: 6px;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+.owner-tab {
+  min-height: 48px; padding: 10px 6px; border: 1px solid transparent;
+  border-radius: 13px; background: transparent; color: var(--muted);
+  font-weight: 700; font-size: 15px; cursor: pointer;
+  overflow-wrap: anywhere; line-height: 1.25;
+  transition: background .2s ease, color .2s ease, transform .15s ease;
+}
+.owner-tab:hover { color: var(--ink); background: rgba(176, 122, 63, .10); }
+.owner-tab:active { transform: scale(.98); }
+.owner-tab.active {
+  background: linear-gradient(145deg, var(--charcoal), var(--ink));
+  color: var(--gold-soft); box-shadow: var(--shadow-soft);
+}
+html[data-theme="dark"] .owner-tabs { background: rgba(29, 23, 16, .92); }
+.owner-pane { animation: viewIn2 .32s var(--ease-out, ease); }
+.owner-pane > .panel-section:first-child { margin-top: 22px; }
+
+/* Proof / history confirm */
+.history-load.needs-proof input { border-color: var(--copper); }
+.proof-verify { margin: 16px 0; border-color: rgba(176, 122, 63, .55); }
+.proof-verify .primary { width: 100%; margin-top: 12px; }
+.detail-wa { display: inline-flex; margin: 14px 10px 0 0; text-decoration: none; }
+
+/* Long Hindi/English words never push a card off a 360px screen. */
+.card, .panel-section, .history-row, .booking-row, .review { min-width: 0; }
+.row > *, .card-body .meta, .sb-service { min-width: 0; overflow-wrap: anywhere; }
+h1, h2, .section-title, .page-title { overflow-wrap: break-word; }
+input, select, textarea { max-width: 100%; }
+
+/* Sticky book bar must never cover the last content: real spacer +
+   scroll padding, safe-area aware. */
+html { scroll-padding-bottom: 120px; }
+.detail-spacer { height: 0; }
+@media (max-width: 720px) {
+  .detail-spacer { height: calc(104px + env(safe-area-inset-bottom)); }
+  .sticky-book-bar { bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .sb-service { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* Compact mobile hero: search + filters first, salon card on the first
+   screen. Decorative art / duplicate live-queue card stay desktop-only. */
+@media (max-width: 720px) {
+  .page { padding-top: 14px; }
+  .hero { padding: 20px 16px 16px; border-radius: 22px; gap: 0; }
+  .hero-art, .hero-queue { display: none; }
+  .hero-kicker { margin-bottom: 7px; font-size: 10.5px; letter-spacing: .22em; }
+  .hero-title { font-size: clamp(27px, 8vw, 33px); line-height: 1.12; }
+  .hero-sub {
+    margin-top: 8px; font-size: 14px; line-height: 1.45;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .hero-search { margin-top: 14px; }
+  .hero-search input, .place-search input { padding-top: 13px; padding-bottom: 13px; }
+  .place-search { margin-top: 9px; }
+  .place-note { display: none; }
+  .hero-meta { margin-top: 11px; }
+  .filter-bar {
+    flex-wrap: nowrap; overflow-x: auto; padding: 9px;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .filter-bar::-webkit-scrollbar { display: none; }
+  .filter-bar .switch-label,
+  .filter-bar .near-me-btn, .filter-bar .clear-filters-bar {
+    flex: 0 0 auto; white-space: nowrap;
+  }
+  .filter-bar .sort-select { flex: 0 0 auto; width: auto; max-width: 190px; }
+  .near-me-row:empty, .near-me-msg:empty { display: none; }
+  .list-head { margin: 20px 0 14px; }
+  .section-title { font-size: 25px; }
+  .owner-tabs { top: 58px; }
+  .owner-tab { font-size: 14px; min-height: 46px; }
+}
+@media (max-width: 400px) {
+  .hero { padding: 18px 14px 14px; }
+  .hero-title { font-size: 27px; }
+  .owner-tab { font-size: 13.5px; padding: 9px 3px; }
+}
+/* Animation smoothness: compositor-only hints on the moving pieces,
+   still fully still under reduced motion (rules above + below). */
+@media (prefers-reduced-motion: reduce) {
+  .owner-pane { animation: none !important; }
+  .owner-tab:active { transform: none; }
+  html { scroll-behavior: auto; }
+}
+/* Cycle 4b: first-screen card at 360px — tighter list head + topbar. */
+@media (max-width: 720px) {
+  .topbar-inner { padding: 8px 14px; gap: 8px 12px; }
+  .tab { padding: 7px 6px; }
+  .list-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; margin: 16px 0 12px;
+  }
+  .list-head .section-sub { display: none; }
+  .hero-title { font-size: clamp(25px, 7.4vw, 30px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* preserve-3d + translateZ put the glass card over the chips when
+     chip transforms were flattened; flatten the cards too. */
+  .tilt-card, .tilt-ring, .tilt-scissors { transform: none !important; }
+  .tilt-chip { z-index: 3; }
+}

@@ -17,14 +17,14 @@
 // All paths are relative so this works under the GitHub Pages /Haircutting/
 // sub-path as well as at a domain root. Bump CACHE_VERSION on shell changes.
 // ---------------------------------------------------------------------------
-const CACHE_VERSION = 'haircutting-shell-v9';
+const CACHE_VERSION = 'haircutting-shell-v10';
 const SHELL_FILES = [
   './',
   './index.html',
-  './styles.css?v=9',
-  './app.js?v=9',
-  './config.js?v=9',
-  './manifest.json?v=9',
+  './styles.css?v=10',
+  './app.js?v=10',
+  './config.js?v=10',
+  './manifest.json?v=10',
   './icons/icon-192.png',
   './icons/icon-512.png',
 ];

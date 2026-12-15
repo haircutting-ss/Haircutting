@@ -333,6 +333,21 @@ const STRINGS = {
     registerRecoveryNote: 'Shown only once. If you forget your password, this code is the only way back in.',
     goToPanel: 'Go to my salon panel',
     tokenLabel: 'Token', statusLabel: 'Status',
+    ownerTabQueue: 'Queue', ownerTabSalon: 'Salon',
+    ownerTabReport: 'Report', ownerTabSettings: 'Settings',
+    nextBtn: 'NEXT',
+    whatsappLabel: 'WhatsApp number (optional)',
+    whatsappPh: '10-digit WhatsApp number — leave empty to use salon phone',
+    whatsappNote: 'Customers who tap WhatsApp will message this number. Leave it empty and the salon phone is used instead.',
+    errWhatsapp: 'WhatsApp number should be a correct 10-digit mobile number, or left empty.',
+    reviewBarber: 'Barber',
+    historyProofPh: 'Proof code (e.g. HC-ABC12)',
+    historyNeedProof: 'For your safety, this history needs your mobile number or the proof code from your booking. Fill one of them and try again — bookings saved on this phone are still shown below.',
+    historyProofNote: 'Your proof code is saved on this phone after booking and sent automatically. On a new phone, type the code or your mobile number.',
+    proofVerifyTitle: 'Confirm it is your booking',
+    proofVerifySub: 'The salon system asked for proof before showing this booking. Enter your mobile number or proof code — it stays on this phone.',
+    proofVerifyBtn: 'Confirm and load',
+    proofVerifyFailed: 'That mobile number / proof code did not match. Please check and try again.',
     themeDark: 'Switch to dark mode',
     themeLight: 'Switch to light mode',
   },
@@ -352,11 +367,11 @@ const STRINGS = {
     nearbySalons: 'पास के सैलून',
     nearbySub: 'लाइव कतार, सही दाम — पैसा सैलून पर दो।',
     emptyTitle: 'कोई सैलून नहीं मिला',
-    emptySub: 'दूसरा नाम, शहर, इलाका या सर्विस आज़माओ — या खोज और filter साफ़ करो।',
+    emptySub: 'दूसरा नाम, शहर, इलाका या सर्विस आज़माओ — या खोज और फ़िल्टर साफ़ करो।',
     backAll: '← सभी सैलून',
     myBooking: 'मेरी बुकिंग',
     salonPanel: 'सैलून पैनल',
-    panelSub: 'सैलून मालिक के लिए। Next दबाते ही हर ग्राहक को नया नंबर लाइव दिखता है।',
+    panelSub: 'सैलून मालिक के लिए। अगला दबाते ही हर ग्राहक को नया नंबर लाइव दिखता है।',
     addSalonTitle: 'अपना सैलून जोड़ो',
     addSalonSub: 'अपना सैलून रजिस्टर करो ताकि पास के ग्राहक आपकी लाइव कतार देखकर नंबर बुक कर सकें।',
     open: 'खुला है', closed: 'बंद है', closedNow: 'अभी बंद है',
@@ -422,7 +437,7 @@ const STRINGS = {
     loggedInAs: 'लॉगिन है',
     salonIsOpen: 'सैलून खुला है', salonIsClosedToggle: 'सैलून बंद है',
     lastToken: 'आखिरी टोकन',
-    nextHint: 'मौजूदा ग्राहक हो जाए तो NEXT दबाओ।',
+    nextHint: 'मौजूदा ग्राहक हो जाए तो अगला दबाओ।',
     nextHintEmpty: 'अभी कोई इंतज़ार में नहीं है।',
     nextHintClosed: 'कतार शुरू करने के लिए सैलून खोलो।',
     bookings: 'बुकिंग',
@@ -434,9 +449,9 @@ const STRINGS = {
     statusCancelledChip: 'रद्द', statusSkipped: 'छोड़ा गया',
     barberQueues: 'नाई अनुसार कतार',
     editSalon: 'सैलून बदलो',
-    editSalonSub: 'सर्विस, दाम, समय, खुला/बंद और UPI ID।',
+    editSalonSub: 'सर्विस, दाम, समय, खुला/बंद और UPI आईडी।',
     openingTime: 'खुलने का समय', closingTime: 'बंद होने का समय',
-    upiId: 'UPI ID (वैकल्पिक)', upiIdPh: 'yourname@upi',
+    upiId: 'UPI आईडी (वैकल्पिक)', upiIdPh: 'yourname@upi',
     services: 'सर्विस',
     serviceName: 'सर्विस का नाम', price: 'दाम ₹', minutes: 'मिनट',
     addServiceRow: '+ सर्विस जोड़ो',
@@ -458,14 +473,14 @@ const STRINGS = {
     repeatSub: 'जो ग्राहक 25+ दिन से नहीं आए। उन्हें प्यार से WhatsApp करो।',
     noRepeat: 'अभी कोई रिमाइंडर नहीं है।',
     lastVisitDays: 'आखिरी विज़िट {n} दिन पहले',
-    regSalonName: 'सैलून का नाम', regSalonNamePh: 'जैसे Royal Look Salon',
+    regSalonName: 'सैलून का नाम', regSalonNamePh: 'जैसे Royal Look सैलून',
     regArea: 'इलाका', regAreaPh: 'जैसे Station Road',
     regCity: 'शहर', regCityPh: 'जैसे Aurangabad',
     regPhone: 'सैलून का फ़ोन (10 अंक)',
     regPassword: 'मालिक का पासवर्ड', regPasswordPh: 'मालिक पैनल के लिए पासवर्ड रखो',
     regBarbers: 'नाई (कॉमा से अलग करो)', regBarbersPh: 'जैसे Ramesh Kumar, Imran Khan',
     regSubmit: 'मेरा सैलून रजिस्टर करो', regSubmitting: 'रजिस्टर हो रहा है…',
-    regDemoMsg: 'रजिस्ट्रेशन के लिए लाइव बैकएंड चाहिए। बैकएंड जोड़ो (website/config.js) फिर रजिस्टर करो — आपका सैलून हर ग्राहक को दिखेगा।',
+    regDemoMsg: 'रजिस्ट्रेशन के लिए लाइव बैकएंड चाहिए। बैकएंड जुड़ने के बाद रजिस्टर करो — आपका सैलून हर ग्राहक को दिखेगा।',
     errRegFields: 'कृपया सैलून का नाम, शहर, इलाका, 10 अंकों का फ़ोन और मालिक पासवर्ड भरो।',
     errRegService: 'कृपया नाम और दाम के साथ कम से कम एक सर्विस जोड़ो।',
     errRegFailed: 'रजिस्ट्रेशन नहीं हुआ। जानकारी जाँचकर फिर कोशिश करो।',
@@ -474,41 +489,41 @@ const STRINGS = {
     barberQueueLine: '{barber}: अभी {now} चल रहा · {waiting} इंतज़ार में · लगभग {mins} मिनट लगेंगे',
     bookBar: 'बुक करो',
     back: '← वापस',
-    nearMe: 'मेरी location से पास वाले',
-    nearMeLocating: 'आपकी location ढूँढ रहे हैं…',
-    nearMeOn: 'आपसे असली दूरी के हिसाब से क्रम लगा है। Location सिर्फ़ आपके browser में रहती है।',
-    nearMeDenied: 'Location की अनुमति नहीं मिली, इसलिए सैंपल दूरी दिखाई जा रही है।',
-    nearMeFailed: 'आपकी location नहीं मिली, इसलिए सैंपल दूरी दिखाई जा रही है।',
-    nearMeUnsupported: 'इस browser में location नहीं चलती, इसलिए सैंपल दूरी दिखाई जा रही है।',
+    nearMe: 'मेरे स्थान से पास वाले',
+    nearMeLocating: 'आपका स्थान ढूँढ रहे हैं…',
+    nearMeOn: 'आपसे असली दूरी के हिसाब से क्रम लगा है। स्थान सिर्फ़ आपके ब्राउज़र में रहता है।',
+    nearMeDenied: 'स्थान की अनुमति नहीं मिली, इसलिए सैंपल दूरी दिखाई जा रही है।',
+    nearMeFailed: 'आपका स्थान नहीं मिला, इसलिए सैंपल दूरी दिखाई जा रही है।',
+    nearMeUnsupported: 'इस ब्राउज़र में स्थान नहीं चलता, इसलिए सैंपल दूरी दिखाई जा रही है।',
     fromYou: 'आपसे',
     directionTitle: 'रास्ता',
-    directionBtn: 'रास्ता देखो — Direction',
-    liveLocationBtn: 'मेरी live location दिखाओ',
-    liveLocationOn: 'Live location चालू है — नीला बिंदु आपके साथ चलता है।',
-    locating: 'आपकी location ढूँढ रहे हैं… कृपया अनुमति दो।',
-    geoDenied: 'Location की अनुमति नहीं मिली। सैलून का pin फिर भी map पर है, और Google Maps से रास्ता फिर भी खुलेगा। Browser settings में location चालू करके फिर कोशिश करो।',
-    geoTimeout: 'Location मिलने में समय लग रहा है। सैलून का pin map पर है — फिर कोशिश करो।',
-    geoUnavailable: 'अभी आपकी location नहीं मिल रही (GPS बंद हो सकता है)। सैलून का pin map पर है।',
-    geoUnsupported: 'इस browser में location नहीं चलती। सैलून का pin map पर है।',
-    retryLocation: 'फिर location try करो',
-    awayLive: '{dist} दूर · चलते ही update होता है',
+    directionBtn: 'रास्ता देखो',
+    liveLocationBtn: 'मेरा लाइव स्थान दिखाओ',
+    liveLocationOn: 'लाइव स्थान चालू है — नीला बिंदु आपके साथ चलता है।',
+    locating: 'आपका स्थान ढूँढ रहे हैं… कृपया अनुमति दो।',
+    geoDenied: 'स्थान की अनुमति नहीं मिली। सैलून का पिन फिर भी नक्शे पर है, और Google Maps से रास्ता फिर भी खुलेगा। ब्राउज़र सेटिंग में स्थान चालू करके फिर कोशिश करो।',
+    geoTimeout: 'स्थान मिलने में समय लग रहा है। सैलून का पिन नक्शे पर है — फिर कोशिश करो।',
+    geoUnavailable: 'अभी आपका स्थान नहीं मिल रहा (GPS बंद हो सकता है)। सैलून का पिन नक्शे पर है।',
+    geoUnsupported: 'इस ब्राउज़र में स्थान नहीं चलता। सैलून का पिन नक्शे पर है।',
+    retryLocation: 'स्थान फिर कोशिश करो',
+    awayLive: '{dist} दूर · चलते ही अपडेट होता है',
     distanceLabel: 'दूरी',
     etaLabel: 'पहुँचने का समय',
     walking: 'पैदल',
     driving: 'गाड़ी से',
-    routeSteps: 'रास्ते के steps',
+    routeSteps: 'रास्ते के चरण',
     routeLoading: 'सड़क वाला रास्ता ढूँढ रहे हैं…',
-    routeStraightNote: 'सड़क वाला route नहीं मिला — सीधी दूरी दिखाई गई है।',
-    routeFootFallback: 'पैदल route नहीं मिला, इसलिए गाड़ी वाला route दिखाया है।',
+    routeStraightNote: 'सड़क वाला रूट नहीं मिला — सीधी दूरी दिखाई गई है।',
+    routeFootFallback: 'पैदल रूट नहीं मिला, इसलिए गाड़ी वाला रूट दिखाया है।',
     openGoogleMaps: 'Google Maps में रास्ता खोलो',
-    expandMap: '⛶ बड़ा route map देखो',
-    shrinkMap: '✕ बड़ा map बंद करो',
-    privacyNote: 'आपकी location सिर्फ़ आपके browser में रहती है — server पर कभी नहीं जाती।',
-    sampleLocationNote: 'सैंपल location: backend अभी जुड़ा नहीं है, इसलिए यह pin अंदाज़न demo location है, असली सैलून नहीं।',
-    mapFailed: 'Map load नहीं हुआ (network की दिक्कत)। नीचे Google Maps में रास्ता फिर भी खोल सकते हो।',
-    noSalonLocation: 'इस सैलून ने अभी अपनी map location नहीं दी है।',
+    expandMap: '⛶ बड़ा रूट नक्शा देखो',
+    shrinkMap: '✕ बड़ा नक्शा बंद करो',
+    privacyNote: 'आपका स्थान सिर्फ़ आपके ब्राउज़र में रहता है — सर्वर पर कभी नहीं जाता।',
+    sampleLocationNote: 'सैंपल स्थान: बैकएंड अभी जुड़ा नहीं है, इसलिए यह पिन अंदाज़न डेमो स्थान है, असली सैलून नहीं।',
+    mapFailed: 'नक्शा लोड नहीं हुआ (नेटवर्क की दिक्कत)। नीचे Google Maps में रास्ता फिर भी खोल सकते हो।',
+    noSalonLocation: 'इस सैलून ने अभी अपना नक्शे वाला स्थान नहीं दिया है।',
     arrivedNear: 'आप सैलून के बिल्कुल पास हैं!',
-    stepDepart: 'अपनी location से शुरू करो',
+    stepDepart: 'अपने स्थान से शुरू करो',
     stepArrive: 'सैलून पहुँच गए',
     stepTurnLeft: 'बाएँ मुड़ो',
     stepTurnRight: 'दाएँ मुड़ो',
@@ -526,73 +541,73 @@ const STRINGS = {
     stepOnRoad: '{road} पर',
     minutesShort: '{n} मिनट',
     hoursMinutes: '{h} घंटा {m} मिनट',
-    useMyLocation: 'मेरी current location use करो',
-    locationPublicNote: 'सिर्फ़ यह button दबाने पर आपकी current location ली जाएगी। यह आपके salon page पर सबको दिखेगी ताकि ग्राहक आपको ढूँढ सकें — button तभी दबाओ जब आप सैलून पर हो।',
-    locationCaptured: 'Location मिल गई: {lat}, {lng}। यह आपके salon page पर public होगी।',
-    locationSavedAlready: 'सेव की हुई salon location: {lat}, {lng} (salon page पर public है)। बदलने के लिए सैलून पर जाकर button दबाओ।',
-    locationCaptureFailed: 'Location नहीं मिली। अनुमति देकर सैलून पर फिर कोशिश करो।',
+    useMyLocation: 'मेरा मौजूदा स्थान लो',
+    locationPublicNote: 'सिर्फ़ यह बटन दबाने पर आपका मौजूदा स्थान लिया जाएगा। यह आपके सैलून पेज पर सबको दिखेगा ताकि ग्राहक आपको ढूँढ सकें — बटन तभी दबाओ जब आप सैलून पर हो।',
+    locationCaptured: 'स्थान मिल गया: {lat}, {lng}। यह आपके सैलून पेज पर सार्वजनिक होगा।',
+    locationSavedAlready: 'सेव किया हुआ सैलून स्थान: {lat}, {lng} (सैलून पेज पर सार्वजनिक है)। बदलने के लिए सैलून पर जाकर बटन दबाओ।',
+    locationCaptureFailed: 'स्थान नहीं मिला। अनुमति देकर सैलून पर फिर कोशिश करो।',
     queueProgress: 'कतार की प्रगति',
     installApp: 'ऐप लगाओ',
-    mapLoading: 'Map load हो रहा है…',
+    mapLoading: 'नक्शा लोड हो रहा है…',
     starsAria: '{n} स्टार',
     anyBarber: 'कोई भी नाई (जो खाली हो)',
-    anyBarberNote: 'अभी सबसे खाली नाई {barber} है ({waiting} इंतज़ार में) — बुकिंग पर जो सबसे खाली होगा, वही auto मिल जाएगा।',
+    anyBarberNote: 'अभी सबसे खाली नाई {barber} है ({waiting} इंतज़ार में) — बुकिंग पर जो सबसे खाली होगा, वही अपने आप मिल जाएगा।',
     yourBarber: 'आपका नाई',
-    autoAssignedNote: '(auto मिला — सबसे खाली नाई)',
+    autoAssignedNote: '(अपने आप मिला — सबसे खाली नाई)',
     rating4: 'रेटिंग 4+',
     freeNow: 'अभी खाली है',
     sortDefault: 'क्रम: सबसे पास पहले',
     sortRating: 'रेटिंग: ज़्यादा पहले',
     placePlaceholder: 'अपना शहर या जगह खोजो — जैसे Aurangabad, Patna',
-    placeNote: 'जगह खोजने के लिए लिखा हुआ text OpenStreetMap Nominatim को जाता है। आपकी GPS location हमारे server पर कभी नहीं जाती।',
+    placeNote: 'जगह खोजने के लिए लिखा हुआ शब्द OpenStreetMap Nominatim को जाता है। आपका GPS स्थान हमारे सर्वर पर कभी नहीं जाता।',
     placeSearching: 'जगह खोज रहे हैं…',
     placeNoResults: 'इस खोज से कोई जगह नहीं मिली। शहर या इलाके का नाम फिर लिखो।',
-    placeSearchFailed: 'जगह खोज connect नहीं हुई (network की दिक्कत)। सैलून खोज और filter फिर भी चलेंगे — फिर कोशिश करो।',
+    placeSearchFailed: 'जगह खोज जुड़ नहीं पाई (नेटवर्क की दिक्कत)। सैलून खोज और फ़िल्टर फिर भी चलेंगे — फिर कोशिश करो।',
     placeSelected: '{place} से सबसे पास वाले सैलून पहले दिखा रहे हैं।',
     placeClear: 'जगह हटाओ',
     fromPlace: '{place} से',
-    viewList: 'सूची', viewMap: 'Map',
+    viewList: 'सूची', viewMap: 'नक्शा',
     legendOpen: 'खुला सैलून', legendClosed: 'बंद सैलून', legendYou: 'आप',
-    mapNoSalons: 'इन filter से map location वाला कोई सैलून नहीं मिला। सारे pin देखने के लिए filter साफ़ करो।',
+    mapNoSalons: 'इन फ़िल्टर से नक्शे वाले स्थान वाला कोई सैलून नहीं मिला। सारे पिन देखने के लिए फ़िल्टर साफ़ करो।',
     errCityArea: 'कृपया शहर और इलाका भरो।',
     sortPriceLow: 'दाम: कम से ज़्यादा',
     sortPriceHigh: 'दाम: ज़्यादा से कम',
-    clearFilters: 'खोज और filter साफ़ करो',
+    clearFilters: 'खोज और फ़िल्टर साफ़ करो',
     salonPhoto: 'सैलून की फोटो',
-    photoUrlPh: 'फोटो का link (https://…) — या नीचे फ़ोन से चुनो',
+    photoUrlPh: 'फोटो का लिंक (https://…) — या नीचे फ़ोन से चुनो',
     choosePhoto: 'फ़ोन से फोटो चुनो',
     photoNote: 'फोटो सेव होने से पहले आपके फ़ोन पर ही छोटी कर दी जाती है, ताकि हल्की और तेज़ रहे।',
     photoReady: 'फोटो तैयार है ({kb} KB) — लगाने के लिए बदलाव सेव करो दबाओ।',
-    errPhoto: 'यह फोटो नहीं चल पाई। कृपया दूसरी image चुनो।',
-    errPhotoSave: 'फोटो सेव नहीं हुई (बहुत बड़ी या गलत type)। छोटी फोटो चुनकर फिर कोशिश करो।',
+    errPhoto: 'यह फोटो नहीं चल पाई। कृपया दूसरी तस्वीर चुनो।',
+    errPhotoSave: 'फोटो सेव नहीं हुई (बहुत बड़ी या गलत प्रकार)। छोटी फोटो चुनकर फिर कोशिश करो।',
     shareQueue: 'WhatsApp पर भेजो',
     shareReport: 'रिपोर्ट WhatsApp पर भेजो',
     shareMsg: 'मेरा टोकन नंबर {token} है, {salon} में। नाई: {barber}। अंदाज़न इंतज़ार: लगभग {mins} मिनट। लाइव कतार: {url}',
     shareMsgNoBarber: 'मेरा टोकन नंबर {token} है, {salon} में। अंदाज़न इंतज़ार: लगभग {mins} मिनट। लाइव कतार: {url}',
     reportMsg: '{salon} — आज की रिपोर्ट: कुल {total} बुकिंग, {done} हो गए, अंदाज़न कमाई ₹{earnings}।',
-    beepLabel: 'बारी पास आए तो आवाज़ (beep) बजाओ',
+    beepLabel: 'बारी पास आए तो आवाज़ (बीप) बजाओ',
     favOnly: 'पसंदीदा', favourite: 'पसंदीदा', addFavourite: 'पसंदीदा में जोड़ो',
-    removeFavourite: 'पसंदीदा से हटाओ', verified: 'Verified',
-    offerOff: '{percent}% छूट', queuePaused: 'कतार रुकी है — छोटा break',
+    removeFavourite: 'पसंदीदा से हटाओ', verified: 'सत्यापित',
+    offerOff: '{percent}% छूट', queuePaused: 'कतार रुकी है — छोटा विराम',
     queuePausedBtn: 'कतार रुकी है', closedToday: 'आज बंद है',
     holidayToday: 'आज छुट्टी है — सैलून बंद है',
     gallery: 'सैलून की फोटो', amenities: 'सुविधाएँ', languages: 'भाषाएँ',
     chooseServices: 'सर्विस चुनो (एक से ज़्यादा भी चुन सकते हो)',
     total: 'कुल', subtotal: 'कुल दाम', offerDiscount: 'ऑफ़र छूट',
     estTime: 'अंदाज़न समय', bookingNote: 'सैलून के लिए नोट (वैकल्पिक)',
-    bookingNotePh: 'जैसे side छोटा, ऊपर लंबा रखना',
-    styleLink: 'Style फोटो का link (वैकल्पिक)', styleLinkPh: 'जो style चाहिए उसकी फोटो का link डालो',
-    errStyleLink: 'Style link http:// या https:// से शुरू होना चाहिए',
-    proofCode: 'सैलून पर यह code दिखाओ', yourProof: 'आपका proof code',
-    history: 'मेरी बुकिंग history', historySub: 'इस फ़ोन पर सेव बुकिंग। मोबाइल नंबर डालो तो सैलून system से भी history आ जाएगी।',
-    historyPhonePh: 'History के लिए मोबाइल नंबर', loadHistory: 'History लाओ',
-    historyLoading: 'History आ रही है…', historyLoaded: 'History आ गई।',
-    historyFailed: 'System से history नहीं आई — इस फ़ोन पर सेव बुकिंग दिखा रहे हैं।',
-    historyDemoNote: 'डेमो मोड: history सिर्फ़ इस फ़ोन पर सेव है।',
+    bookingNotePh: 'जैसे साइड छोटा, ऊपर लंबा रखना',
+    styleLink: 'स्टाइल फोटो का लिंक (वैकल्पिक)', styleLinkPh: 'जो स्टाइल चाहिए उसकी फोटो का लिंक डालो',
+    errStyleLink: 'स्टाइल लिंक http:// या https:// से शुरू होना चाहिए',
+    proofCode: 'सैलून पर यह कोड दिखाओ', yourProof: 'आपका प्रूफ़ कोड',
+    history: 'मेरी बुकिंग इतिहास', historySub: 'इस फ़ोन पर सेव बुकिंग। मोबाइल नंबर डालो तो सैलून सिस्टम से भी इतिहास आ जाएगा।',
+    historyPhonePh: 'इतिहास के लिए मोबाइल नंबर', loadHistory: 'इतिहास लाओ',
+    historyLoading: 'इतिहास आ रही है…', historyLoaded: 'इतिहास आ गई।',
+    historyFailed: 'सिस्टम से इतिहास नहीं आई — इस फ़ोन पर सेव बुकिंग दिखा रहे हैं।',
+    historyDemoNote: 'डेमो मोड: इतिहास सिर्फ़ इस फ़ोन पर सेव है।',
     noHistory: 'अभी कोई पुरानी बुकिंग नहीं है।', rebook: 'फिर बुक करो',
     cancelReasonTitle: 'रद्द क्यों कर रहे हो?', cancelReasonPh: 'वजह लिखो (वैकल्पिक)',
     cancelConfirm: 'हाँ, बुकिंग रद्द करो', cancelKeep: 'बुकिंग रहने दो',
-    reasonPlan: 'Plan बदल गया', reasonLate: 'देर हो रही है', reasonPrice: 'दाम ज़्यादा है',
+    reasonPlan: 'योजना बदल गया', reasonLate: 'देर हो रही है', reasonPrice: 'दाम ज़्यादा है',
     reasonOther: 'दूसरी वजह', cancelledBecause: 'रद्द करने की वजह',
     reportSalon: 'इस सैलून की शिकायत करो', reportReason: 'दिक्कत क्या है?',
     reportWrongInfo: 'गलत जानकारी', reportClosed: 'सैलून बंद था',
@@ -601,55 +616,70 @@ const STRINGS = {
     reportPhone: 'आपका मोबाइल (वैकल्पिक)', reportSubmit: 'शिकायत भेजो',
     reportThanks: 'धन्यवाद — शिकायत भेज दी गई।', reportSavedDemo: 'धन्यवाद — शिकायत इस फ़ोन पर सेव हो गई (डेमो मोड)।',
     reportFailed: 'शिकायत नहीं गई। फिर कोशिश करो।',
-    barberRating: 'अपने नाई को rating दो', ownerReply: 'सैलून मालिक का जवाब',
+    barberRating: 'अपने नाई को रेटिंग दो', ownerReply: 'सैलून मालिक का जवाब',
     weeklyHours: 'हफ़्ते का समय', holidays: 'छुट्टियाँ', holidayOn: 'छुट्टी: {date}',
     dayMon: 'सोमवार', dayTue: 'मंगलवार', dayWed: 'बुधवार', dayThu: 'गुरुवार',
     dayFri: 'शुक्रवार', daySat: 'शनिवार', daySun: 'रविवार', dayClosed: 'बंद',
-    sourceWalkIn: 'Walk-in', sourceOnline: 'Online',
-    walkInTitle: 'Walk-in ग्राहक — नंबर दो',
-    walkInSub: 'ग्राहक सैलून पर है। यहीं से अगला token दे दो।',
+    sourceWalkIn: 'बिना बुकिंग आए', sourceOnline: 'ऑनलाइन',
+    walkInTitle: 'बिना बुकिंग आए ग्राहक — नंबर दो',
+    walkInSub: 'ग्राहक सैलून पर है। यहीं से अगला टोकन दे दो।',
     walkInName: 'ग्राहक का नाम', walkInPhone: 'मोबाइल (वैकल्पिक)',
-    walkInGive: 'Token नंबर दो', walkInDone: '{name} को token {token} मिला। Proof code: {code}',
+    walkInGive: 'टोकन नंबर दो', walkInDone: '{name} को टोकन {token} मिला। प्रूफ़ कोड: {code}',
     errWalkInName: 'कृपया ग्राहक का नाम लिखो।',
-    pauseQueue: 'कतार रोको (break)', resumeQueue: 'कतार रुकी है — फिर शुरू करने को दबाओ',
-    queuePausedNote: 'कतार रुकी रहने पर नई online बुकिंग बंद रहती है।',
+    pauseQueue: 'कतार रोको (विराम)', resumeQueue: 'कतार रुकी है — फिर शुरू करने को दबाओ',
+    queuePausedNote: 'कतार रुकी रहने पर नई ऑनलाइन बुकिंग बंद रहती है।',
     todayBookings: 'आज की बुकिंग',
     barbersTitle: 'नाई', barberNamePh: 'नाई का नाम', addBarber: '+ नाई जोड़ो',
     removeBarber: 'हटाओ', saveBarbers: 'नाई के नाम सेव करो', barbersSaved: 'नाई सेव हो गए।',
     errBarberName: 'नाई का नाम खाली नहीं हो सकता।', errBarberLast: 'कम से कम एक नाई रखो।',
     serviceOn: 'चालू', serviceOff: 'बंद',
-    offerTitle: 'ऑफ़र', offerName: 'ऑफ़र का नाम', offerNamePh: 'जैसे Weekday offer',
+    offerTitle: 'ऑफ़र', offerName: 'ऑफ़र का नाम', offerNamePh: 'जैसे हफ़्ते के दिन का ऑफ़र',
     offerPercent: 'छूट %', offerRemove: 'ऑफ़र हटाओ',
     offerNote: 'छूट बुकिंग के कुल दाम पर अपने आप लग जाती है।',
-    amenitiesEdit: 'सुविधाएँ (कॉमा से अलग करो)', amenitiesPh: 'जैसे AC, Parking, UPI, Wi-Fi',
-    languagesEdit: 'भाषाएँ (कॉमा से अलग करो)', languagesPh: 'जैसे Hindi, English, Bhojpuri',
+    amenitiesEdit: 'सुविधाएँ (कॉमा से अलग करो)', amenitiesPh: 'जैसे एसी, पार्किंग, UPI, वाई-फ़ाई',
+    languagesEdit: 'भाषाएँ (कॉमा से अलग करो)', languagesPh: 'जैसे हिंदी, अंग्रेज़ी, भोजपुरी',
     holidaysEdit: 'छुट्टी की तारीख़ें (कॉमा से अलग करो)', holidaysPh: 'जैसे 2026-12-25, 2027-01-01',
     weeklyEditNote: 'हर दिन का खुलने/बंद होने का समय रखो। हफ़्ते की छुट्टी वाले दिन बंद टिक करो।',
-    galleryEdit: 'सैलून gallery फोटो (ज़्यादा से ज़्यादा 5)', galleryAdd: 'Gallery फोटो जोड़ो',
-    galleryFull: 'Gallery भर गई है (5 फोटो)। नई जोड़ने के लिए एक हटाओ।',
+    galleryEdit: 'सैलून गैलरी फोटो (ज़्यादा से ज़्यादा 5)', galleryAdd: 'गैलरी फोटो जोड़ो',
+    galleryFull: 'गैलरी भर गई है (5 फोटो)। नई जोड़ने के लिए एक हटाओ।',
     galleryRemove: 'फोटो हटाओ', galleryNote: 'फोटो सेव होने से पहले आपके फ़ोन पर छोटी कर दी जाती हैं।',
-    accountTitle: 'Account सुरक्षा', changePassword: 'पासवर्ड बदलो',
+    accountTitle: 'खाता सुरक्षा', changePassword: 'पासवर्ड बदलो',
     currentPassword: 'मौजूदा पासवर्ड', newPassword: 'नया पासवर्ड',
     passwordChanged: 'पासवर्ड बदल गया।', errPasswordFields: 'कृपया मौजूदा और नया पासवर्ड भरो।',
     errPasswordWrong: 'मौजूदा पासवर्ड गलत है।', errPasswordShort: 'नया पासवर्ड कम से कम 6 अक्षर का रखो।',
-    recoveryTitle: 'Recovery code', recoverySub: 'पासवर्ड भूल जाओ तो इस code से नया पासवर्ड बन जाएगा। इसे संभालकर रखो — जिसके पास यह code है, वह पासवर्ड बदल सकता है।',
-    recoveryMake: 'नया recovery code बनाओ', recoveryOnce: 'यह code अभी सेव कर लो — सिर्फ़ एक बार दिखता है। नया code बनाने से पुराना बंद हो जाता है।',
-    copyCode: 'Code copy करो', copied: 'Copy हो गया!', copyFailed: 'Copy नहीं हुआ — code लिख लो।',
-    forgotPassword: 'पासवर्ड भूल गए?', forgotTitle: 'Recovery code से पासवर्ड reset करो',
-    salonIdLabel: 'Salon ID / यूज़रनेम', salonIdPh: 'जैसे royal-look',
-    recoveryCodeLabel: 'Recovery code', resetPasswordBtn: 'नया पासवर्ड रखो',
-    resetDone: 'पासवर्ड reset हो गया। अब नए पासवर्ड से लॉगिन करो।',
-    resetFailed: 'Reset नहीं हुआ — salon ID और recovery code जाँचो।',
-    resetDemoNote: 'डेमो मोड: अगर recovery code इसी फ़ोन पर बना था तो reset यहीं काम करेगा। Live backend पर किसी भी फ़ोन से काम करेगा।',
-    errResetFields: 'कृपया salon ID, recovery code और नया पासवर्ड भरो।',
+    recoveryTitle: 'रिकवरी कोड', recoverySub: 'पासवर्ड भूल जाओ तो इस कोड से नया पासवर्ड बन जाएगा। इसे संभालकर रखो — जिसके पास यह कोड है, वह पासवर्ड बदल सकता है।',
+    recoveryMake: 'नया रिकवरी कोड बनाओ', recoveryOnce: 'यह कोड अभी सेव कर लो — सिर्फ़ एक बार दिखता है। नया कोड बनाने से पुराना बंद हो जाता है।',
+    copyCode: 'कोड कॉपी करो', copied: 'कॉपी हो गया!', copyFailed: 'कॉपी नहीं हुआ — कोड लिख लो।',
+    forgotPassword: 'पासवर्ड भूल गए?', forgotTitle: 'रिकवरी कोड से पासवर्ड रीसेट करो',
+    salonIdLabel: 'सैलून आईडी / यूज़रनेम', salonIdPh: 'जैसे royal-look',
+    recoveryCodeLabel: 'रिकवरी कोड', resetPasswordBtn: 'नया पासवर्ड रखो',
+    resetDone: 'पासवर्ड रीसेट हो गया। अब नए पासवर्ड से लॉगिन करो।',
+    resetFailed: 'रीसेट नहीं हुआ — सैलून आईडी और रिकवरी कोड जाँचो।',
+    resetDemoNote: 'डेमो मोड: अगर रिकवरी कोड इसी फ़ोन पर बना था तो रीसेट यहीं काम करेगा। लाइव बैकएंड पर किसी भी फ़ोन से काम करेगा।',
+    errResetFields: 'कृपया सैलून आईडी, रिकवरी कोड और नया पासवर्ड भरो।',
     reviewReplyPh: 'इस रिव्यू का जवाब लिखो…', replyBtn: 'जवाब दो',
     replySaved: 'जवाब सेव हो गया।', ownerReviews: 'रिव्यू — ग्राहकों को जवाब दो',
-    registerRecoveryTitle: 'आपका recovery code — अभी सेव कर लो',
-    registerRecoveryNote: 'सिर्फ़ एक बार दिखता है। पासवर्ड भूल गए तो यही code वापस अंदर ले जाएगा।',
+    registerRecoveryTitle: 'आपका रिकवरी कोड — अभी सेव कर लो',
+    registerRecoveryNote: 'सिर्फ़ एक बार दिखता है। पासवर्ड भूल गए तो यही कोड वापस अंदर ले जाएगा।',
     goToPanel: 'मेरे सैलून पैनल पर जाओ',
-    tokenLabel: 'Token', statusLabel: 'Status',
-    themeDark: 'Dark mode चालू करो',
-    themeLight: 'Light mode चालू करो',
+    tokenLabel: 'टोकन', statusLabel: 'स्थिति',
+    ownerTabQueue: 'कतार', ownerTabSalon: 'सैलून',
+    ownerTabReport: 'रिपोर्ट', ownerTabSettings: 'सेटिंग',
+    nextBtn: 'अगला नंबर',
+    whatsappLabel: 'WhatsApp नंबर (वैकल्पिक)',
+    whatsappPh: '10 अंकों का WhatsApp नंबर — खाली छोड़ो तो सैलून का फ़ोन चलेगा',
+    whatsappNote: 'ग्राहक WhatsApp दबाएगा तो संदेश इसी नंबर पर जाएगा। खाली छोड़ो तो सैलून का फ़ोन नंबर चलेगा।',
+    errWhatsapp: 'WhatsApp नंबर सही 10 अंकों का मोबाइल नंबर रखो, या खाली छोड़ दो।',
+    reviewBarber: 'नाई',
+    historyProofPh: 'प्रूफ़ कोड (जैसे HC-ABC12)',
+    historyNeedProof: 'आपकी सुरक्षा के लिए इस इतिहास में आपका मोबाइल नंबर या बुकिंग का प्रूफ़ कोड चाहिए। एक भरकर फिर कोशिश करो — इस फ़ोन पर सेव बुकिंग नीचे फिर भी दिख रही है।',
+    historyProofNote: 'बुकिंग के बाद आपका प्रूफ़ कोड इस फ़ोन पर सेव रहता है और अपने आप भेजा जाता है। नए फ़ोन पर कोड या मोबाइल नंबर लिखो।',
+    proofVerifyTitle: 'पक्का करो कि यह आपकी बुकिंग है',
+    proofVerifySub: 'सैलून सिस्टम ने यह बुकिंग दिखाने से पहले सबूत माँगा है। अपना मोबाइल नंबर या प्रूफ़ कोड लिखो — यह इसी फ़ोन पर रहता है।',
+    proofVerifyBtn: 'पक्का करके लाओ',
+    proofVerifyFailed: 'वह मोबाइल नंबर / प्रूफ़ कोड नहीं मिला। जाँचकर फिर कोशिश करो।',
+    themeDark: 'डार्क मोड चालू करो',
+    themeLight: 'लाइट मोड चालू करो',
   },
 };
 
@@ -892,6 +922,8 @@ function defaultWeekly(open, close, closedDays) {
     demoGallerySvg('Haircut chair', '#3a2c1c', '#241a0e'),
     demoGallerySvg('Beard trim', '#513a1e', '#1c150d'),
   ];
+  sampleSalons.forEach((salon) => { if (salon.whatsapp == null) salon.whatsapp = ''; });
+  royal.whatsapp = '+91 98765 43219'; // sample: WhatsApp differs from salon phone
   royal.reviews[0].ownerReply = 'Dhanyavaad Amit ji! Sunday ko bhi aaiye, number pehle se book kar dijiyega.';
   const style = byId['style-point'];
   style.amenities = ['AC', 'UPI accepted'];
@@ -929,6 +961,9 @@ try {
 } catch (err) { /* private mode: favourites stay in memory */ }
 let historyBookings = []; // local saved + backend history, newest first
 let historyMsgKey = '';
+let ownerTab = 'queue'; // queue | salon | report | settings
+let bookingProofNeeded = false; // backend 403 on booking sync: ask phone/code
+let proofVerifyMsgKey = '';
 let cancelReasonPick = '';
 let showCancelForm = false;
 let showReportForm = false;
@@ -984,7 +1019,11 @@ async function apiRequest(method, path, body, token) {
   const res = await fetch(API_BASE_URL + path, {
     method, headers, body: body != null ? JSON.stringify(body) : undefined,
   });
-  if (!res.ok) throw new Error('Request failed: ' + res.status);
+  if (!res.ok) {
+    const err = new Error('Request failed: ' + res.status);
+    err.status = res.status; // callers branch on 403 (proof needed) etc.
+    throw err;
+  }
   const text = await res.text();
   return text ? JSON.parse(text) : {};
 }
@@ -1048,7 +1087,7 @@ function normaliseReview(r) {
     name: r.name || r.customer_name || 'Guest',
     stars: r.stars || 0,
     text: r.text || '',
-    barber: r.barber || '',
+    barber: r.barber || r.barber_name || r.barberName || '',
     barberStars: r.barber_stars != null ? r.barber_stars
       : (r.barberStars != null ? r.barberStars : 0),
     ownerReply: r.owner_reply || r.ownerReply || r.reply || '',
@@ -1064,6 +1103,7 @@ function normaliseSalon(s) {
     rating: s.rating || 0,
     reviewCount: s.review_count != null ? s.review_count : (s.reviewCount || 0),
     phone: s.phone || '',
+    whatsapp: s.whatsapp || s.whatsapp_number || s.whatsappNumber || '',
     isOpen: s.is_open != null ? s.is_open : !!s.isOpen,
     // Owner ka apna on/off switch. isOpen effective hai (raat/holiday par
     // band dikh sakta hai); edit/panel toggle manual se bharna chahiye,
@@ -1133,7 +1173,7 @@ function normaliseBooking(b, salonId) {
       : (b.totalPrice != null ? b.totalPrice : null),
     estMinutes: b.est_minutes != null ? b.est_minutes
       : (b.estMinutes != null ? b.estMinutes : null),
-    proofCode: b.proof_code || b.proofCode || '',
+    proofCode: b.proof_code || b.proofCode || b.proof || '',
     cancelReason: b.cancel_reason || b.cancelReason || '',
     source: b.source || 'online',
     createdAt: b.created_at || b.createdAt || null,
@@ -1232,7 +1272,9 @@ function formatTime(time24) {
   const parts = String(time24).split(':');
   const h24 = Number(parts[0]);
   const mins = String(parts[1] || '00').padStart(2, '0');
-  const period = h24 >= 12 ? 'PM' : 'AM';
+  const period = lang === 'hi'
+    ? (h24 < 12 ? 'सुबह' : h24 < 16 ? 'दोपहर' : h24 < 20 ? 'शाम' : 'रात')
+    : (h24 >= 12 ? 'PM' : 'AM');
   const h12 = h24 % 12 || 12;
   return h12 + ':' + mins + ' ' + period;
 }
@@ -1286,8 +1328,8 @@ function displayDistanceKm(salon) {
 }
 function distanceText(salon) {
   const km = displayDistanceKm(salon);
-  if (!Number.isFinite(km)) return '— km';
-  return km.toFixed(1) + ' km' +
+  if (!Number.isFinite(km)) return '— ' + (lang === 'hi' ? 'किमी' : 'km');
+  return km.toFixed(1) + ' ' + (lang === 'hi' ? 'किमी' : 'km') +
     (placeSearch
       ? ' ' + t('fromPlace', { place: placeSearch.label })
       : nearMeActive && userLocation && salonCoords(salon)
@@ -1298,8 +1340,11 @@ function salonPlaceText(salon) {
   return [salon.area, salon.city].filter(Boolean).join(', ');
 }
 function formatDistanceKm(km) {
-  if (km < 1) return Math.max(10, Math.round(km * 1000 / 10) * 10) + ' m';
-  return km.toFixed(1) + ' km';
+  if (km < 1) {
+    return Math.max(10, Math.round(km * 1000 / 10) * 10) +
+      ' ' + (lang === 'hi' ? 'मीटर' : 'm');
+  }
+  return km.toFixed(1) + ' ' + (lang === 'hi' ? 'किमी' : 'km');
 }
 function formatEtaMinutes(mins) {
   const total = Math.max(1, Math.round(mins));
@@ -1427,7 +1472,7 @@ function coverHtml(salon, extraClass) {
       esc(salon.name.charAt(0)) + '</span>' +
     (salon.photoUrl
       ? '<img src="' + esc(salon.photoUrl) + '" alt="' + esc(salon.name) +
-        '" onerror="this.remove()">'
+        '" loading="lazy" decoding="async" onerror="this.remove()">'
       : '');
   return '<div class="cover ' + (extraClass || '') + '" style="background:' +
     coverGradient(salon) + '">' + inner +
@@ -1611,6 +1656,61 @@ function makeProofCode() {
   }
   return 'HC-' + code;
 }
+// Booking proof codes on this phone: booking id -> { code, phone }.
+// Sent with history/detail requests so the backend can confirm the
+// booking is really this customer's (phone match or proof code).
+function loadProofStore() {
+  try {
+    const data = JSON.parse(localStorage.getItem('hc-booking-proofs') || '{}');
+    return data && typeof data === 'object' ? data : {};
+  } catch (err) { return {}; }
+}
+function saveProofForBooking(entry) {
+  if (!entry || entry.id == null || !entry.proofCode) return;
+  try {
+    const store = loadProofStore();
+    store[String(entry.id)] = {
+      code: entry.proofCode,
+      phone: cleanPhone(entry.customerPhone || ''),
+      salonId: entry.salonId || '',
+      at: Date.now(),
+    };
+    // Keep the newest 50 proofs only.
+    Object.keys(store)
+      .sort((a, b) => (store[b].at || 0) - (store[a].at || 0))
+      .slice(50).forEach((key) => delete store[key]);
+    localStorage.setItem('hc-booking-proofs', JSON.stringify(store));
+  } catch (err) { /* private mode: history still in memory */ }
+}
+function proofForBooking(id) {
+  const hit = loadProofStore()[String(id)];
+  return hit && hit.code ? hit.code : '';
+}
+function storedProofCodes(phone) {
+  const wanted = cleanPhone(phone || '');
+  return Object.values(loadProofStore())
+    .filter((hit) => hit && hit.code &&
+      (!wanted || !hit.phone || hit.phone === wanted))
+    .sort((a, b) => (b.at || 0) - (a.at || 0))
+    .map((hit) => hit.code);
+}
+// History/detail query: phone match and/or proof code(s), whichever we
+// have. Unknown params are ignored by older backends; a stricter one
+// gets exactly the proof it asks for.
+function historyPath(phone, code) {
+  const params = [];
+  const clean = cleanPhone(phone || '');
+  if (clean) params.push('phone=' + encodeURIComponent(clean));
+  const codes = [...new Set([code, ...storedProofCodes(clean)]
+    .map((c) => String(c || '').trim().toUpperCase()).filter(Boolean))];
+  if (codes.length) {
+    params.push('proof_code=' + encodeURIComponent(codes[0]));
+    if (codes.length > 1) {
+      params.push('proof_codes=' + encodeURIComponent(codes.join(',')));
+    }
+  }
+  return '/api/bookings/history' + (params.length ? '?' + params.join('&') : '');
+}
 // Weekly hours: which day is today, is the salon shut today (weekly off
 // or a holiday date)? The owner's open/close switch stays the master.
 function todayKey() {
@@ -1651,7 +1751,7 @@ function weeklyHoursHtml(salon) {
 // Demo persistence: owner edits to a sample salon survive reload on this
 // device (gallery photos included; quota errors just keep the session).
 const DEMO_SALON_FIELDS = ['city', 'area', 'openTime', 'closeTime', 'isOpen',
-  'upiId', 'photoUrl', 'services', 'barbers', 'gallery', 'amenities',
+  'upiId', 'whatsapp', 'photoUrl', 'services', 'barbers', 'gallery', 'amenities',
   'languages', 'offer', 'weeklyHours', 'holidays', 'queuePaused', 'verified',
   'reviews', 'currentNumber', 'lastToken', 'barberQueues'];
 function persistDemoSalon(salon) {
@@ -1692,6 +1792,7 @@ function loadPersistedHistory() {
         .filter((b) => b && typeof b === 'object' && b.id != null)
         .map((b) => normaliseBooking(b, b.salonId));
       historyBookings = localBookings.slice();
+      localBookings.forEach(saveProofForBooking);
       // Refresh ke baad aaj ki waiting booking ka token screen wapas:
       // warna grahak ko "No booking yet" dikhta tha, number history me
       // chhupa rehta tha.
@@ -1707,16 +1808,24 @@ function rememberBooking(entry) {
   localBookings = [entry, ...localBookings
     .filter((b) => String(b.id) !== String(entry.id))].slice(0, 50);
   historyBookings = mergeHistory(historyBookings, [entry]);
+  saveProofForBooking(entry);
   saveHistory();
 }
 function mergeHistory(base, extra) {
-  const seen = new Set();
-  return [...extra, ...base].filter((b) => {
+  const byId = new Map();
+  // Base first, then extra wins — but a backend row without the proof
+  // code / phone must never erase the copy saved on this phone.
+  [...base, ...extra].forEach((b) => {
     const key = String(b.id);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  }).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    const old = byId.get(key);
+    byId.set(key, old ? {
+      ...old, ...b,
+      proofCode: b.proofCode || old.proofCode || proofForBooking(b.id),
+      customerPhone: b.customerPhone || old.customerPhone || '',
+    } : { ...b, proofCode: b.proofCode || proofForBooking(b.id) });
+  });
+  return [...byId.values()]
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 }
 // One save path for owner salon changes: live backend PUT, else demo local.
 async function saveSalonPatch(salon, patch, applyLocal) {
@@ -2380,7 +2489,7 @@ function galleryHtml(salon) {
       '<button type="button" class="gallery-thumb" data-gallery="' + i +
       '" aria-label="' + t('gallery') + ' ' + (i + 1) + '">' +
       '<img src="' + esc(src) + '" alt="' + esc(salon.name) + ' ' + (i + 1) +
-      '" loading="lazy" onerror="this.closest(\'.gallery-thumb\').remove()">' +
+      '" loading="lazy" decoding="async" onerror="this.closest(\'.gallery-thumb\').remove()">' +
       '</button>').join('') + '</div>';
 }
 
@@ -2453,6 +2562,7 @@ function renderDetail(force) {
   const signature = [salon.id, lang, backendConnected,
     selectedServices.join(','), selectedBarber, salon.isOpen,
     salon.currentNumber, salon.lastToken, salon.queuePaused, salon.verified,
+    salon.whatsapp || '', salon.phone || '',
     isFavourite(salon.id), showReportForm,
     salon.offer ? salon.offer.title + salon.offer.percent : '',
     (salon.gallery || []).length, (salon.amenities || []).join(','),
@@ -2499,6 +2609,11 @@ function renderDetail(force) {
     ((salon.languages || []).length
       ? '<div class="lang-row"><span class="lang-label">' + t('languages') +
         ':</span>' + chipsRowHtml(salon.languages) + '</div>' : '') +
+    ((salon.whatsapp || salon.phone)
+      ? '<a class="wa-btn detail-wa" href="' +
+        waLink(salon.whatsapp || salon.phone,
+          'Namaste ' + salon.name + ', mujhe number book karna hai.') +
+        '" target="_blank" rel="noopener">' + t('waSalon') + '</a>' : '') +
     (hasCoords
       ? '<button id="detail-direction" class="direction-cta" type="button">' +
         t('directionBtn') +
@@ -2649,7 +2764,7 @@ function reviewsHtml(salon) {
         '<span class="rating"><span class="star">' + starsText(review.stars) +
         '</span></span></div>' +
       (review.barber
-        ? '<p class="review-barber">' + t('yourBarber') + ': ' + esc(review.barber) +
+        ? '<p class="review-barber">' + t('reviewBarber') + ': ' + esc(review.barber) +
           (review.barberStars
             ? ' <span class="star">' + starsText(review.barberStars) + '</span>' : '') +
           '</p>' : '') +
@@ -2966,12 +3081,21 @@ function historyItemHtml(entry) {
 }
 function historyHtml() {
   const list = mergeHistory(historyBookings, localBookings);
+  const knownPhone = booking && booking.customerPhone
+    ? booking.customerPhone
+    : (localBookings[0] && localBookings[0].customerPhone) || '';
   return '<div class="panel-section history-section"><h2>' + t('history') + '</h2>' +
     '<p class="section-sub">' + t('historySub') +
       (liveBackend() ? '' : ' ' + t('historyDemoNote')) + '</p>' +
-    '<div class="history-load">' +
-      '<input id="history-phone" type="tel" inputmode="numeric" maxlength="13" placeholder="' +
+    '<p class="geo-note">' + t('historyProofNote') + '</p>' +
+    '<div class="history-load' +
+      (historyMsgKey === 'historyNeedProof' ? ' needs-proof' : '') + '">' +
+      '<input id="history-phone" type="tel" inputmode="numeric" maxlength="13" value="' +
+        esc(knownPhone) + '" placeholder="' +
         t('historyPhonePh') + '" aria-label="' + t('historyPhonePh') + '">' +
+      '<input id="history-proof" type="text" maxlength="20" autocomplete="off" ' +
+        'placeholder="' + t('historyProofPh') + '" aria-label="' +
+        t('historyProofPh') + '">' +
       '<button id="history-load-btn" class="ghost" type="button">' +
         t('loadHistory') + '</button></div>' +
     '<p id="history-msg" class="geo-status" role="status">' +
@@ -2983,7 +3107,18 @@ function historyHtml() {
 }
 async function loadBackendHistory() {
   const phone = cleanPhone($('history-phone') ? $('history-phone').value : '');
-  if (!validPhone(phone)) {
+  const code = ($('history-proof') ? $('history-proof').value : '')
+    .trim().toUpperCase();
+  if (!validPhone(phone) && !code && !storedProofCodes(phone).length) {
+    // No proof at all: ask clearly instead of sending a bare request
+    // the backend would (rightly) refuse.
+    historyMsgKey = 'historyNeedProof';
+    renderBooking(true);
+    const field = $('history-phone');
+    if (field) field.focus();
+    return;
+  }
+  if (phone && !validPhone(phone)) {
     historyMsgKey = 'errPhone';
     renderBooking(true);
     return;
@@ -2996,16 +3131,23 @@ async function loadBackendHistory() {
   historyMsgKey = 'historyLoading';
   renderBooking(true);
   try {
-    const data = await apiGet('/api/bookings/history?phone=' +
-      encodeURIComponent(phone));
+    const data = await apiGet(historyPath(phone, code));
     const list = (Array.isArray(data) ? data : (data.bookings || []))
       .map((b) => normaliseBooking(b, b.salon_id || b.salonId));
     historyBookings = mergeHistory(historyBookings, list);
+    historyBookings.forEach(saveProofForBooking);
     historyMsgKey = 'historyLoaded';
   } catch (err) {
-    historyMsgKey = 'historyFailed';
+    // 401/403 = backend wants phone/proof match: keep local history on
+    // screen and ask for it, never crash or blank the list.
+    historyMsgKey = err && (err.status === 401 || err.status === 403)
+      ? 'historyNeedProof' : 'historyFailed';
   }
   renderBooking(true);
+  if (historyMsgKey === 'historyNeedProof') {
+    const field = $('history-proof') || $('history-phone');
+    if (field) field.focus();
+  }
 }
 function bindHistory(el) {
   const loadBtn = $('history-load-btn');
@@ -3076,6 +3218,7 @@ function renderBooking(force) {
     booking.barber, booking.autoAssigned, beepOn, showCancelForm,
     cancelReasonPick, booking.proofCode, booking.totalPrice,
     historyBookings.length, localBookings.length, historyMsgKey,
+    bookingProofNeeded, proofVerifyMsgKey,
     localBookings.map((b) => b.id + b.status).join(',')].join('|');
   if (!force && !justBooked && signature === bookingSignature) return;
   bookingSignature = signature;
@@ -3090,7 +3233,7 @@ function renderBooking(force) {
   const showAlert = !cancelled && !done && ahead <= 2;
   if (showAlert) maybeNotify(salon);
 
-  const wa = waLink(salon.phone,
+  const wa = waLink(salon.whatsapp || salon.phone,
     'Namaste ' + salon.name + ', mera token number ' + booking.token +
     ' hai (' + booking.serviceName + '). Main jald aa raha hoon.');
   const shareWa = waShareLink(booking.barber
@@ -3173,6 +3316,22 @@ function renderBooking(force) {
           '</div><div class="proof-code">' + esc(booking.proofCode) + '</div></div>'
         : '') +
     '</div>' +
+    (bookingProofNeeded
+      ? '<div class="card form proof-verify"><h2 style="margin-top:0">' +
+        t('proofVerifyTitle') + '</h2>' +
+        '<p class="section-sub">' + t('proofVerifySub') + '</p>' +
+        '<label>' + t('mobileNumber') +
+          '<input id="proof-phone" type="tel" inputmode="numeric" maxlength="13" value="' +
+          esc(booking.customerPhone || '') + '" placeholder="' + t('mobilePh') +
+          '"></label>' +
+        '<label>' + t('yourProof') +
+          '<input id="proof-code" type="text" maxlength="20" autocomplete="off" placeholder="' +
+          t('historyProofPh') + '"></label>' +
+        '<p id="proof-verify-msg" class="error" role="status">' +
+          (proofVerifyMsgKey ? t(proofVerifyMsgKey) : '') + '</p>' +
+        '<button id="proof-verify-btn" class="primary" type="button">' +
+          t('proofVerifyBtn') + '</button></div>'
+      : '') +
     (!cancelled && salonCoords(salon)
       ? '<button id="booking-direction" class="direction-cta" type="button">' +
         t('directionBtn') +
@@ -3240,6 +3399,8 @@ function renderBooking(force) {
 
   restoreFormValues(keep);
   bindHistory(el);
+  const proofBtn = $('proof-verify-btn');
+  if (proofBtn) proofBtn.addEventListener('click', verifyBookingProof);
   document.querySelectorAll('[data-review-stars]').forEach((btn) => {
     btn.addEventListener('click', () => {
       reviewStars = Number(btn.dataset.reviewStars);
@@ -3308,6 +3469,38 @@ function renderBooking(force) {
   });
 }
 
+async function verifyBookingProof() {
+  if (!booking) return;
+  const phone = cleanPhone($('proof-phone') ? $('proof-phone').value : '');
+  const code = ($('proof-code') ? $('proof-code').value : '')
+    .trim().toUpperCase();
+  if (!validPhone(phone) && !code) {
+    proofVerifyMsgKey = 'historyNeedProof';
+    renderBooking(true);
+    return;
+  }
+  if (phone && !validPhone(phone)) {
+    proofVerifyMsgKey = 'errPhone';
+    renderBooking(true);
+    return;
+  }
+  if (validPhone(phone)) booking.customerPhone = phone;
+  if (code) booking.proofCode = code;
+  saveProofForBooking(booking);
+  const local = localBookings.find((b) => String(b.id) === String(booking.id));
+  if (local) {
+    local.customerPhone = booking.customerPhone;
+    local.proofCode = booking.proofCode;
+    saveHistory();
+  }
+  proofVerifyMsgKey = '';
+  lastBookingSyncAt = 0; // retry the backend check right now
+  await syncBookingStatus();
+  if (bookingProofNeeded) proofVerifyMsgKey = 'proofVerifyFailed';
+  bookingSignature = '';
+  renderBooking(true);
+}
+
 async function cancelBooking() {
   if (!booking || isDone() || booking.status === 'cancelled') return;
   const picked = cancelReasonPick ? t(cancelReasonPick) : '';
@@ -3318,8 +3511,11 @@ async function cancelBooking() {
   if (btn) { btn.disabled = true; btn.textContent = t('cancelling'); }
   if (liveBackend()) {
     try {
-      await apiPost('/api/bookings/' + booking.id + '/cancel',
-        { phone: booking.customerPhone, cancel_reason: reason, reason });
+      await apiPost('/api/bookings/' + booking.id + '/cancel', {
+        phone: booking.customerPhone,
+        proof_code: booking.proofCode || proofForBooking(booking.id),
+        cancel_reason: reason, reason,
+      });
     } catch (err) {
       // Live backend par cancel fail = cancel nahi hua; salon abhi bhi
       // grahak ka intezaar karega, isliye jhootha cancelled mat dikhao.
@@ -3356,6 +3552,7 @@ async function submitReview() {
       const data = await apiPost('/api/salons/' + salon.id + '/reviews', {
         booking_id: booking.id,
         phone: booking.customerPhone,
+        proof_code: booking.proofCode || proofForBooking(booking.id),
         stars: reviewStars,
         barber: booking.barber || '',
         barber_rating: barberReviewStars || undefined,
@@ -3839,6 +4036,17 @@ function renderPanel() {
     '<div class="row"><span class="meta">' + t('loggedInAs') + ' <strong>' +
       esc(salon.name) + '</strong> ' + verifiedBadgeHtml(salon) + '</span>' +
       '<button id="logout" class="ghost small" type="button">' + t('logout') + '</button></div>' +
+    '<nav class="owner-tabs" role="tablist" aria-label="' + t('salonPanel') + '">' +
+      [['queue', 'ownerTabQueue'], ['salon', 'ownerTabSalon'],
+       ['report', 'ownerTabReport'], ['settings', 'ownerTabSettings']]
+        .map(([tab, key]) =>
+          '<button type="button" role="tab" class="owner-tab' +
+          (ownerTab === tab ? ' active' : '') + '" data-owner-tab="' + tab +
+          '" aria-selected="' + (ownerTab === tab ? 'true' : 'false') + '">' +
+          t(key) + '</button>').join('') +
+    '</nav>' +
+    '<div class="owner-pane" data-owner-pane="queue"' +
+      (ownerTab === 'queue' ? '' : ' hidden') + '>' +
     '<label class="switch-label" style="margin-top:14px">' +
       '<input id="panel-open" type="checkbox"' + (manualOpen(salon) ? ' checked' : '') + '>' +
       '<span>' + (manualOpen(salon) ? t('salonIsOpen') : t('salonIsClosedToggle')) + '</span></label>' +
@@ -3863,7 +4071,8 @@ function renderPanel() {
         ).join('')
       : '') +
     '<button id="next" class="next-btn" type="button" style="margin-top:14px"' +
-      (salon.isOpen && !queueEmpty(salon) ? '' : ' disabled') + '>NEXT</button>' +
+      (salon.isOpen && !queueEmpty(salon) ? '' : ' disabled') + '>' +
+      t('nextBtn') + '</button>' +
     '<p class="note">' + (!salon.isOpen
       ? t('nextHintClosed')
       : queueEmpty(salon) ? t('nextHintEmpty') : t('nextHint')) + '</p>' +
@@ -3905,6 +4114,9 @@ function renderPanel() {
       '<div id="panel-bookings">' + panelBookingsHtml(salon) + '</div>' +
       '<p class="deep-link-note" style="text-align:left">' + t('waOwnerNote') + '</p></div>' +
 
+    '</div>' +
+    '<div class="owner-pane" data-owner-pane="salon"' +
+      (ownerTab === 'salon' ? '' : ' hidden') + '>' +
     '<div class="panel-section"><h2>' + t('barbersTitle') + '</h2>' +
       '<div class="card form">' +
         salon.barbers.map((barber, i) =>
@@ -3934,7 +4146,7 @@ function renderPanel() {
                 '<span class="rating"><span class="star">' +
                 starsText(review.stars) + '</span></span></div>' +
               (review.barber
-                ? '<p class="review-barber">' + t('yourBarber') + ': ' +
+                ? '<p class="review-barber">' + t('reviewBarber') + ': ' +
                   esc(review.barber) +
                   (review.barberStars
                     ? ' <span class="star">' + starsText(review.barberStars) +
@@ -3952,11 +4164,6 @@ function renderPanel() {
             '</div>').join('')
         : '<p class="empty-sub">' + t('noReviews') + '</p>') +
       '</div>' +
-
-    '<div class="panel-section"><h2>' + t('report') + '</h2>' +
-      '<p class="section-sub">' + t('reportSub') +
-        (liveBackend() ? '' : ' ' + t('reportDemoNote')) + '</p>' +
-      reportHtml(salon) + '</div>' +
 
     '<div class="panel-section"><h2>' + t('editSalon') + '</h2>' +
       '<p class="section-sub">' + t('editSalonSub') + '</p>' +
@@ -3981,6 +4188,11 @@ function renderPanel() {
         '<label>' + t('upiId') +
           '<input id="edit-upi" type="text" value="' + esc(salon.upiId) +
           '" placeholder="' + t('upiIdPh') + '"></label>' +
+        '<label>' + t('whatsappLabel') +
+          '<input id="edit-whatsapp" type="tel" inputmode="numeric" maxlength="13" value="' +
+          esc(salon.whatsapp || '') + '" placeholder="' + t('whatsappPh') +
+          '"></label>' +
+        '<p class="geo-note">' + t('whatsappNote') + '</p>' +
         '<div class="photo-edit">' +
           '<label>' + t('salonPhoto') +
             '<input id="edit-photo-url" type="url" value="' +
@@ -4049,6 +4261,17 @@ function renderPanel() {
         '<button id="edit-save" class="primary" type="button">' + t('saveChanges') + '</button>' +
       '</div></div>' +
 
+    '</div>' +
+    '<div class="owner-pane" data-owner-pane="report"' +
+      (ownerTab === 'report' ? '' : ' hidden') + '>' +
+    '<div class="panel-section"><h2>' + t('report') + '</h2>' +
+      '<p class="section-sub">' + t('reportSub') +
+        (liveBackend() ? '' : ' ' + t('reportDemoNote')) + '</p>' +
+      reportHtml(salon) + '</div>' +
+
+    '</div>' +
+    '<div class="owner-pane" data-owner-pane="settings"' +
+      (ownerTab === 'settings' ? '' : ' hidden') + '>' +
     '<div class="panel-section"><h2>' + t('accountTitle') + '</h2>' +
       '<div class="card form">' +
         '<h3>' + t('changePassword') + '</h3>' +
@@ -4072,13 +4295,35 @@ function renderPanel() {
           t('recoveryMake') + '</button>' +
         '<p id="account-error" class="error" hidden></p>' +
         '<p id="account-msg" class="success-note" hidden></p>' +
-      '</div></div>';
+      '</div></div>' +
+    '</div>';
 
   restoreFormValues(keep);
   restoreStickyNotes();
 
   countUpAll(el);
+  el.querySelectorAll('[data-owner-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ownerTab = btn.dataset.ownerTab;
+      el.querySelectorAll('[data-owner-tab]').forEach((b) => {
+        const active = b.dataset.ownerTab === ownerTab;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      el.querySelectorAll('[data-owner-pane]').forEach((pane) => {
+        pane.hidden = pane.dataset.ownerPane !== ownerTab;
+      });
+      const tabs = el.querySelector('.owner-tabs');
+      if (tabs) {
+        const y = tabs.getBoundingClientRect().top + window.scrollY - 76;
+        if (window.scrollY > y) {
+          window.scrollTo({ top: y, behavior: reducedMotion() ? 'auto' : 'smooth' });
+        }
+      }
+    });
+  });
   $('logout').addEventListener('click', () => {
+    ownerTab = 'queue';
     owner = null;
     editLocation = null;
     editPhotoValue = null;
@@ -4460,6 +4705,12 @@ async function saveSalonEdit(salon) {
   const city = $('edit-city').value.trim();
   const area = $('edit-area').value.trim();
   if (!city || !area) { showError('edit-error', 'errCityArea'); return; }
+  const whatsappRaw = $('edit-whatsapp') ? $('edit-whatsapp').value.trim() : '';
+  const whatsapp = whatsappRaw ? cleanPhone(whatsappRaw) : '';
+  if (whatsappRaw && !validPhone(whatsapp)) {
+    showError('edit-error', 'errWhatsapp');
+    return;
+  }
   const amenities = parseCommaList($('edit-amenities').value);
   const languages = parseCommaList($('edit-languages').value);
   const offerRaw = $('edit-offer-percent').value.trim();
@@ -4503,6 +4754,8 @@ async function saveSalonEdit(salon) {
     closing_time: $('edit-close').value || salon.closeTime,
     is_open: $('edit-is-open').checked,
     upi_id: $('edit-upi').value.trim(),
+    whatsapp,
+    whatsapp_number: whatsapp,
     // Only sent when the owner changed the photo (file pick or URL edit).
     ...(editPhotoValue != null ? { photo_url: editPhotoValue } : {}),
     services,
@@ -4548,6 +4801,7 @@ async function saveSalonEdit(salon) {
     salon.isOpen = payload.is_open;
     salon.manualIsOpen = payload.is_open;
     salon.upiId = payload.upi_id;
+    salon.whatsapp = payload.whatsapp;
     salon.services = services.map((svc) => ({
       name: svc.name, price: svc.price, minutes: svc.minutes,
       active: svc.active !== false,
@@ -4622,6 +4876,7 @@ async function ownerLogin() {
       const data = await apiPost('/api/auth/login', { username, password });
       clearNote('login-error');
     owner = { salonId: data.salon_id || data.salonId, token: data.token };
+      ownerTab = 'queue';
       editServiceCount = 0;
       recoveryCodeShown = '';
       editGallery = null;
@@ -4641,6 +4896,7 @@ async function ownerLogin() {
   if (salon && demoPasswordOk(salon.id, password)) {
     clearNote('login-error');
     owner = { salonId: salon.id, token: 'demo' };
+    ownerTab = 'queue';
     editServiceCount = 0;
     recoveryCodeShown = '';
     editGallery = null;
@@ -4845,6 +5101,9 @@ function renderRegister() {
         '<input id="reg-barbers" type="text" placeholder="' + t('regBarbersPh') + '"></label>' +
       '<label>' + t('upiId') +
         '<input id="reg-upi" type="text" placeholder="' + t('upiIdPh') + '"></label>' +
+      '<label>' + t('whatsappLabel') +
+        '<input id="reg-whatsapp" type="tel" inputmode="numeric" maxlength="13" placeholder="' +
+        t('whatsappPh') + '"></label>' +
       '<p id="reg-error" class="error" hidden></p>' +
       '<p id="reg-info" class="info-note" hidden></p>' +
       '<button id="reg-submit" class="primary" type="button">' + t('regSubmit') + '</button>' +
@@ -4880,6 +5139,12 @@ async function submitRegister() {
   const barbers = $('reg-barbers').value.split(',')
     .map((b) => b.trim()).filter(Boolean);
 
+  const whatsappRaw = $('reg-whatsapp') ? $('reg-whatsapp').value.trim() : '';
+  const whatsapp = whatsappRaw ? cleanPhone(whatsappRaw) : '';
+  if (whatsappRaw && !validPhone(whatsapp)) {
+    showError('reg-error', 'errWhatsapp');
+    return;
+  }
   if (!name || !city || !area || !validPhone(phone) || !password) {
     showError('reg-error', 'errRegFields');
     return;
@@ -4912,6 +5177,8 @@ async function submitRegister() {
       services,
       barbers,
       upi_id: $('reg-upi').value.trim(),
+      whatsapp,
+      whatsapp_number: whatsapp,
       // Only sent when the owner pressed "use my current location".
       ...(regLocation
         ? { latitude: regLocation.lat, longitude: regLocation.lng } : {}),
@@ -5498,15 +5765,19 @@ function nearMe() {
 let lastBookingSyncAt = 0;
 async function syncBookingStatus() {
   if (!liveBackend() || !booking ||
-      !['waiting', 'serving'].includes(booking.status) ||
-      !booking.customerPhone) return;
+      !['waiting', 'serving'].includes(booking.status)) return;
   if (Date.now() - lastBookingSyncAt < 12000) return;
   lastBookingSyncAt = Date.now();
   try {
-    const data = await apiGet('/api/bookings/history?phone=' +
-      encodeURIComponent(booking.customerPhone));
+    const data = await apiGet(historyPath(booking.customerPhone,
+      booking.proofCode || proofForBooking(booking.id)));
     const list = (Array.isArray(data) ? data : (data.bookings || []))
       .map((b) => normaliseBooking(b, b.salon_id || b.salonId));
+    if (bookingProofNeeded) {
+      bookingProofNeeded = false;
+      proofVerifyMsgKey = '';
+      bookingSignature = '';
+    }
     const mine = list.find((b) => String(b.id) === String(booking.id));
     if (mine && mine.status && mine.status !== booking.status) {
       booking.status = mine.status;
@@ -5516,7 +5787,22 @@ async function syncBookingStatus() {
       if (local) { local.status = mine.status; saveHistory(); }
       bookingSignature = '';
     }
-  } catch (err) { /* agle poll par phir koshish */ }
+  } catch (err) {
+    if (err && (err.status === 401 || err.status === 403) &&
+        !bookingProofNeeded) {
+      // Backend wants phone/proof match for this booking: show the
+      // confirm box once; local token screen keeps working meanwhile.
+      bookingProofNeeded = true;
+      bookingSignature = '';
+      if (currentView === 'booking') {
+        renderBooking(true);
+        const box = document.querySelector('.proof-verify');
+        if (box) box.scrollIntoView({
+          behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
+      }
+    }
+    /* baaki error: agle poll par phir koshish */
+  }
 }
 
 async function pollLive() {
@@ -5709,6 +5995,6 @@ if ('serviceWorker' in navigator &&
      location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
     // Relative path: scope follows the /Haircutting/ sub-path automatically.
-    navigator.serviceWorker.register('sw.js?v=9').catch(() => { /* offline is a bonus, never a blocker */ });
+    navigator.serviceWorker.register('sw.js?v=10').catch(() => { /* offline is a bonus, never a blocker */ });
   });
 }
