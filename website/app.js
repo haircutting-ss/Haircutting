@@ -64,6 +64,9 @@ const STRINGS = {
     errName: 'Please enter your name.',
     errPhone: 'Please enter a correct 10-digit mobile number.',
     errService: 'Please choose a service.',
+    errBookingFailed: 'Booking did not reach the salon. Please check your internet and try again — no number was given yet.',
+    errCancelFailed: 'Cancel did not reach the salon. Please try again.',
+    errReviewFailed: 'Review could not be saved. Please try again.',
     noBookingYet: 'No booking yet.',
     noBookingSub: 'Pick a nearby salon and book your number.',
     yourNumber: 'YOUR NUMBER',
@@ -126,6 +129,10 @@ const STRINGS = {
     savedOk: 'Saved.',
     savedDemo: 'Saved on this device (demo mode). Connect the backend to save for everyone.',
     errSave: 'Could not save. Please try again.',
+    errServicePrice: 'Every service with a name needs a price above ₹0 and minutes above 0. Fix it or clear the name to remove that service.',
+    errOfferPercent: 'Offer percent must be between 0 and 90.',
+    errWeeklyHours: 'Weekly hours: closing time must be after opening time on every open day.',
+    errHolidayDate: 'Holiday dates must be real dates like 2026-12-25, separated by commas.',
     report: 'Today\u2019s report',
     reportSub: 'Live numbers for your salon.',
     reportDemoNote: 'Demo mode: these numbers come from bookings made on this device.',
@@ -372,6 +379,9 @@ const STRINGS = {
     errName: 'कृपया अपना नाम लिखो।',
     errPhone: 'कृपया सही 10 अंकों का मोबाइल नंबर लिखो।',
     errService: 'कृपया सर्विस चुनो।',
+    errBookingFailed: 'बुकिंग सैलून तक नहीं पहुँची। इंटरनेट जाँचकर फिर कोशिश करो — अभी कोई नंबर नहीं मिला है।',
+    errCancelFailed: 'रद्द करना सैलून तक नहीं पहुँचा। फिर कोशिश करो।',
+    errReviewFailed: 'रिव्यू सेव नहीं हुआ। फिर कोशिश करो।',
     noBookingYet: 'अभी कोई बुकिंग नहीं है।',
     noBookingSub: 'पास का सैलून चुनो और अपना नंबर बुक करो।',
     yourNumber: 'आपका नंबर',
@@ -434,6 +444,10 @@ const STRINGS = {
     savedOk: 'सेव हो गया।',
     savedDemo: 'इस डिवाइस पर सेव हुआ (डेमो मोड)। सबके लिए सेव करने को बैकएंड जोड़ो।',
     errSave: 'सेव नहीं हुआ। फिर कोशिश करो।',
+    errServicePrice: 'नाम वाली हर सर्विस का दाम ₹0 से ज़्यादा और मिनट 0 से ज़्यादा होना चाहिए। ठीक करो, या नाम मिटाकर वह सर्विस हटाओ।',
+    errOfferPercent: 'ऑफ़र प्रतिशत 0 से 90 के बीच होना चाहिए।',
+    errWeeklyHours: 'हफ़्ते के समय: खुले दिन बंद होने का समय खुलने के समय के बाद होना चाहिए।',
+    errHolidayDate: 'छुट्टी की तारीख़ असली तारीख़ होनी चाहिए, जैसे 2026-12-25, कॉमा से अलग करके।',
     report: 'आज की रिपोर्ट',
     reportSub: 'आपके सैलून के लाइव आंकड़े।',
     reportDemoNote: 'डेमो मोड: ये आंकड़े इस डिवाइस पर हुई बुकिंग से बने हैं।',
@@ -1051,6 +1065,12 @@ function normaliseSalon(s) {
     reviewCount: s.review_count != null ? s.review_count : (s.reviewCount || 0),
     phone: s.phone || '',
     isOpen: s.is_open != null ? s.is_open : !!s.isOpen,
+    // Owner ka apna on/off switch. isOpen effective hai (raat/holiday par
+    // band dikh sakta hai); edit/panel toggle manual se bharna chahiye,
+    // warna raat ko koi edit save karte hi salon hamesha band save hoga.
+    manualIsOpen: s.manual_is_open != null ? Boolean(s.manual_is_open)
+      : (s.manualIsOpen != null ? Boolean(s.manualIsOpen)
+        : (s.is_open != null ? Boolean(s.is_open) : !!s.isOpen)),
     currentNumber: s.current_number != null ? s.current_number : (s.currentNumber || 0),
     lastToken: s.last_token != null ? s.last_token : (s.lastToken || 0),
     openTime: toTime24(s.opening_time || s.open_time || s.openTime, '10:00'),
@@ -1127,7 +1147,8 @@ async function loadSalons() {
   try {
     const data = await apiGet('/api/salons');
     const list = Array.isArray(data) ? data : (data.salons || []);
-    if (!list.length) throw new Error('Empty salon list');
+    // Empty list is still a live backend (no salon registered yet):
+    // show no salons and hide the sample chip, never fake sample data.
     salons = list.map(normaliseSalon);
     backendConnected = true;
     backendFailed = false;
@@ -1163,6 +1184,10 @@ function updateBackendNote() {
 // ---------------------------------------------------------------------------
 function salonById(id) {
   return salons.find((s) => String(s.id) === String(id));
+}
+// Owner ka manual on/off (demo me isOpen hi manual hai).
+function manualOpen(salon) {
+  return salon.manualIsOpen != null ? salon.manualIsOpen : salon.isOpen;
 }
 
 function waiting(salon) {
@@ -1440,9 +1465,24 @@ function liveQueueUrl() {
     ? location.origin + location.pathname : location.href;
 }
 
-function showView(name) {
+// Browser back/forward: har screen ek history entry hai, warna back
+// dabane par grahak site se hi bahar chala jata tha. popstate par wahi
+// screen dobara khulti hai (detail/direction salon ke saath).
+let navFromPop = false;
+function showView(name, salonId) {
   if (currentView === 'direction' && name !== 'direction') teardownDirection();
   currentView = name;
+  if (!navFromPop && window.history && history.pushState) {
+    const state = {
+      view: name,
+      salonId: salonId || (name === 'detail' ? selectedSalonId : null),
+    };
+    const cur = history.state;
+    if (!cur || cur.view !== state.view ||
+        String(cur.salonId || '') !== String(state.salonId || '')) {
+      try { history.pushState(state, ''); } catch (err) { /* file:// */ }
+    }
+  }
   for (const view of ['salons', 'detail', 'direction', 'booking', 'panel', 'register']) {
     $('view-' + view).hidden = view !== name;
   }
@@ -1648,8 +1688,18 @@ function loadPersistedHistory() {
     if (!raw) return;
     const list = JSON.parse(raw);
     if (Array.isArray(list)) {
-      localBookings = list.map((b) => normaliseBooking(b, b.salonId));
+      localBookings = list
+        .filter((b) => b && typeof b === 'object' && b.id != null)
+        .map((b) => normaliseBooking(b, b.salonId));
       historyBookings = localBookings.slice();
+      // Refresh ke baad aaj ki waiting booking ka token screen wapas:
+      // warna grahak ko "No booking yet" dikhta tha, number history me
+      // chhupa rehta tha.
+      const today = new Date().toDateString();
+      const active = localBookings.find((b) =>
+        ['waiting', 'serving'].includes(b.status) && b.token &&
+        b.createdAt && new Date(b.createdAt).toDateString() === today);
+      if (active) booking = { ...active };
     }
   } catch (err) { /* corrupted history: start fresh */ }
 }
@@ -1919,11 +1969,12 @@ function renderList() {
       '<div class="card-body">' +
         '<h2>' + esc(salon.name) + ' ' + verifiedBadgeHtml(salon) + '</h2>' +
         offerBannerHtml(salon) +
-        '<div class="row"><span class="meta">' + esc(salonPlaceText(salon)) + ' · ' +
-          distanceText(salon) + '</span>' +
+        '<div class="row"><span class="meta">' + esc(salonPlaceText(salon)) +
+          ' · <span class="nowrap">' + distanceText(salon) + '</span></span>' +
           '<span class="price">' + t('from') + ' &#8377;' + cheapest + '</span></div>' +
-        '<div class="row"><span class="meta">' + esc(salon.phone) + ' · ' +
-          hoursText(salon) + '</span>' +
+        '<div class="row"><span class="meta"><span class="nowrap">' +
+          esc(salon.phone) + '</span> · <span class="nowrap">' +
+          hoursText(salon) + '</span></span>' +
           (hasCoords
             ? '<button class="directions" type="button" data-direction="' +
               esc(salon.id) + '">' + t('directions') + ' →</button>'
@@ -2497,7 +2548,7 @@ function renderDetail(force) {
           '<h2>' + t('yourDetails') + '</h2>' +
           '<div class="form">' +
             '<label>' + t('yourName') +
-              '<input id="cust-name" type="text" placeholder="' + t('yourNamePh') +
+              '<input id="cust-name" type="text" maxlength="100" placeholder="' + t('yourNamePh') +
               '" autocomplete="name"></label>' +
             '<label>' + t('mobileNumber') +
               '<input id="cust-phone" type="tel" inputmode="numeric" maxlength="13" placeholder="' +
@@ -2691,8 +2742,15 @@ async function book() {
       created = normaliseBooking(data.booking || data, salon.id);
       if (!created.token) created = null;
     } catch (err) {
-      backendFailed = true;
-      updateBackendNote();
+      created = null;
+    }
+    if (!created) {
+      // Live backend par booking fail = koi token nahi. Nakli local token
+      // dene se grahak salon pahunchega aur salon ko pata hi nahi hoga.
+      bookingInProgress = false;
+      if (bookBtn) bookBtn.disabled = false;
+      showError('book-error', 'errBookingFailed');
+      return;
     }
   }
   let assignedBarber = wantAny ? '' : (selectedBarber || '');
@@ -2984,6 +3042,7 @@ function cancelFormHtml() {
     '<label>' + t('cancelReasonPh') +
       '<input id="cancel-reason-text" type="text" maxlength="200" placeholder="' +
       t('cancelReasonPh') + '"></label>' +
+    '<p id="cancel-error" class="error" hidden></p>' +
     '<div class="action-row">' +
       '<button id="cancel-confirm" class="ghost danger" type="button">' +
         t('cancelConfirm') + '</button>' +
@@ -3262,10 +3321,11 @@ async function cancelBooking() {
       await apiPost('/api/bookings/' + booking.id + '/cancel',
         { phone: booking.customerPhone, cancel_reason: reason, reason });
     } catch (err) {
-      // Server could not be reached: still cancel on this device and say so
-      // via the demo chip; the salon list refresh will reconcile.
-      backendFailed = true;
-      updateBackendNote();
+      // Live backend par cancel fail = cancel nahi hua; salon abhi bhi
+      // grahak ka intezaar karega, isliye jhootha cancelled mat dikhao.
+      if (btn) { btn.disabled = false; btn.textContent = t('cancelConfirm'); }
+      showError('cancel-error', 'errCancelFailed');
+      return;
     }
   }
   booking.status = 'cancelled';
@@ -3303,7 +3363,10 @@ async function submitReview() {
       });
       saved = normaliseReview((data && (data.review || data)) || {});
     } catch (err) {
-      // Fall through to saving the review locally.
+      // Live backend par review fail = dhanyavaad mat dikhao, dobara try
+      // karne do (ratingGiven abhi false hai).
+      showError('review-error', 'errReviewFailed');
+      return;
     }
   }
   salon.reviews = salon.reviews || [];
@@ -3347,6 +3410,19 @@ function serviceRowsHtml(services, prefix) {
         : '') +
     '</div>'
   ).join('');
+}
+
+// Naam bhari service ka price/minutes galat ho toh woh chup-chaap delete
+// ho jati thi save par. Naam hai toh price>0 aur minutes>0 zaroori.
+function serviceRowsInvalid(prefix, count) {
+  for (let i = 0; i < count; i++) {
+    const nameEl = $(prefix + '-name-' + i);
+    if (!nameEl || !nameEl.value.trim()) continue;
+    const price = Number($(prefix + '-price-' + i).value);
+    const minutes = Number($(prefix + '-mins-' + i).value);
+    if (!(price > 0) || !(minutes > 0)) return true;
+  }
+  return false;
 }
 
 function readServiceRows(prefix, count) {
@@ -3427,13 +3503,16 @@ async function toggleQueuePause(salon, paused) {
       salon.queuePaused = paused;
     });
   } catch (err) {
-    salon.queuePaused = paused; // keep the owner's tap visible
+    // Live save fail: toggle wapas purani halat par, jhootha pause nahi.
+    showError('panel-error', 'errSave');
   }
   detailSignature = '';
   listSignature = '';
   renderAll();
 }
+let walkInInProgress = false;
 async function submitWalkIn(salon) {
+  if (walkInInProgress) return;
   const name = $('walkin-name').value.trim();
   const phone = cleanPhone($('walkin-phone').value);
   const serviceName = $('walkin-service').value;
@@ -3445,6 +3524,9 @@ async function submitWalkIn(salon) {
   }
   const totals = selectionTotals(salon, [serviceName]);
   const wantAny = barberPick === 'any';
+  walkInInProgress = true;
+  const walkBtn = $('walkin-btn');
+  if (walkBtn) walkBtn.disabled = true;
   let entry = null;
   if (liveBackend()) {
     try {
@@ -3460,6 +3542,12 @@ async function submitWalkIn(salon) {
       if (!entry.token) entry = null;
       await loadSalons();
     } catch (err) {
+      entry = null;
+    }
+    if (!entry) {
+      // Live walk-in fail: nakli token mat do.
+      walkInInProgress = false;
+      if (walkBtn) walkBtn.disabled = false;
       showError('walkin-error', 'errSave');
       return;
     }
@@ -3494,6 +3582,7 @@ async function submitWalkIn(salon) {
   });
   detailSignature = '';
   listSignature = '';
+  walkInInProgress = false;
   renderAll();
 }
 async function submitOwnerReply(salon, index) {
@@ -3532,7 +3621,7 @@ async function changeOwnerPassword(salon) {
   if (liveBackend()) {
     try {
       await apiPost('/api/auth/change-password',
-        { current_password: current, new_password: next }, owner.token);
+        { salon_id: salon.id, current_password: current, new_password: next }, owner.token);
     } catch (err) {
       showError('account-error', 'errPasswordWrong');
       return;
@@ -3563,7 +3652,7 @@ async function makeOwnerRecoveryCode(salon) {
   let code = '';
   if (liveBackend()) {
     try {
-      const data = await apiPost('/api/auth/recovery-code', {}, owner.token);
+      const data = await apiPost('/api/auth/recovery-code', { salon_id: salon.id }, owner.token);
       code = data.recovery_code || data.recoveryCode || data.code || '';
     } catch (err) {
       showError('account-error', 'errSave');
@@ -3724,6 +3813,10 @@ function renderPanel() {
     return;
   }
   const keep = captureFormValues(el);
+  // Open/pause toggle hamesha salon ki asal halat dikhaye; purana tap
+  // restore karne se fail hua save bhi chalu dikhta tha.
+  delete keep['panel-open'];
+  delete keep['panel-pause'];
   if (panelExcludeBarberCapture) {
     // Barber rows just changed count/order: restoring old row values by
     // index would resurrect a removed/renamed barber.
@@ -3747,13 +3840,14 @@ function renderPanel() {
       esc(salon.name) + '</strong> ' + verifiedBadgeHtml(salon) + '</span>' +
       '<button id="logout" class="ghost small" type="button">' + t('logout') + '</button></div>' +
     '<label class="switch-label" style="margin-top:14px">' +
-      '<input id="panel-open" type="checkbox"' + (salon.isOpen ? ' checked' : '') + '>' +
-      '<span>' + (salon.isOpen ? t('salonIsOpen') : t('salonIsClosedToggle')) + '</span></label>' +
+      '<input id="panel-open" type="checkbox"' + (manualOpen(salon) ? ' checked' : '') + '>' +
+      '<span>' + (manualOpen(salon) ? t('salonIsOpen') : t('salonIsClosedToggle')) + '</span></label>' +
     '<label class="switch-label pause-toggle">' +
       '<input id="panel-pause" type="checkbox"' + (salon.queuePaused ? ' checked' : '') + '>' +
       '<span>' + (salon.queuePaused ? t('resumeQueue') : t('pauseQueue')) + '</span></label>' +
     (salon.queuePaused
       ? '<p class="geo-note">' + t('queuePausedNote') + '</p>' : '') +
+    '<p id="panel-error" class="error" hidden></p>' +
     '<div style="margin-top:16px">' + statsHtml(
       queueEmpty(salon) ? '—' : salon.currentNumber,
       waiting(salon),
@@ -3779,7 +3873,7 @@ function renderPanel() {
       '<div class="card form">' +
         '<div class="form-grid-2">' +
           '<label>' + t('walkInName') +
-            '<input id="walkin-name" type="text" placeholder="' + t('yourNamePh') +
+            '<input id="walkin-name" type="text" maxlength="100" placeholder="' + t('yourNamePh') +
             '"></label>' +
           '<label>' + t('walkInPhone') +
             '<input id="walkin-phone" type="tel" inputmode="numeric" maxlength="13" placeholder="' +
@@ -3815,13 +3909,13 @@ function renderPanel() {
       '<div class="card form">' +
         salon.barbers.map((barber, i) =>
           '<div class="barber-row">' +
-            '<input id="barber-name-' + i + '" data-barber-input type="text" value="' +
+            '<input id="barber-name-' + i + '" data-barber-input type="text" maxlength="100" value="' +
               esc(barber) + '" placeholder="' + t('barberNamePh') +
               '" aria-label="' + t('barberNamePh') + '">' +
             '<button type="button" class="ghost small" data-barber-remove="' + i +
               '">' + t('removeBarber') + '</button></div>').join('') +
         '<div class="barber-row">' +
-          '<input id="new-barber-name" type="text" placeholder="' +
+          '<input id="new-barber-name" type="text" maxlength="100" placeholder="' +
             t('barberNamePh') + '" aria-label="' + t('barberNamePh') + '">' +
           '<button id="add-barber" type="button" class="ghost small">' +
             t('addBarber') + '</button></div>' +
@@ -3882,8 +3976,8 @@ function renderPanel() {
             '<input id="edit-close" type="time" value="' + esc(salon.closeTime) + '"></label>' +
         '</div>' +
         '<label class="switch-label"><input id="edit-is-open" type="checkbox"' +
-          (salon.isOpen ? ' checked' : '') + '><span>' +
-          (salon.isOpen ? t('salonIsOpen') : t('salonIsClosedToggle')) + '</span></label>' +
+          (manualOpen(salon) ? ' checked' : '') + '><span>' +
+          (manualOpen(salon) ? t('salonIsOpen') : t('salonIsClosedToggle')) + '</span></label>' +
         '<label>' + t('upiId') +
           '<input id="edit-upi" type="text" value="' + esc(salon.upiId) +
           '" placeholder="' + t('upiIdPh') + '"></label>' +
@@ -4357,6 +4451,10 @@ function parseCommaList(value) {
     .filter(Boolean);
 }
 async function saveSalonEdit(salon) {
+  if (serviceRowsInvalid('edit-svc', editServiceCount)) {
+    showError('edit-error', 'errServicePrice');
+    return;
+  }
   const services = readServiceRows('edit-svc', editServiceCount);
   if (!services.length) { showError('edit-error', 'errRegService'); return; }
   const city = $('edit-city').value.trim();
@@ -4364,21 +4462,39 @@ async function saveSalonEdit(salon) {
   if (!city || !area) { showError('edit-error', 'errCityArea'); return; }
   const amenities = parseCommaList($('edit-amenities').value);
   const languages = parseCommaList($('edit-languages').value);
-  const offerPercent = Math.max(0, Math.min(90,
-    Number($('edit-offer-percent').value) || 0));
+  const offerRaw = $('edit-offer-percent').value.trim();
+  const offerPercent = offerRaw === '' ? 0 : Number(offerRaw);
+  if (!Number.isFinite(offerPercent) || offerPercent < 0 || offerPercent > 90) {
+    showError('edit-error', 'errOfferPercent');
+    return;
+  }
   const offer = offerPercent > 0
     ? { title: $('edit-offer-title').value.trim(), percent: offerPercent }
     : null;
   const weeklyHours = {};
+  let weeklyBad = false;
   DAY_KEYS.forEach((day) => {
     weeklyHours[day] = {
       open: $('wh-' + day + '-open').value || salon.openTime,
       close: $('wh-' + day + '-close').value || salon.closeTime,
       closed: $('wh-' + day + '-closed').checked,
     };
+    if (!weeklyHours[day].closed &&
+        weeklyHours[day].close <= weeklyHours[day].open) weeklyBad = true;
   });
-  const holidays = parseCommaList($('edit-holidays').value)
-    .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date));
+  if (weeklyBad) { showError('edit-error', 'errWeeklyHours'); return; }
+  const holidayList = parseCommaList($('edit-holidays').value);
+  const holidays = holidayList.filter((date) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const [y, m, d] = date.split('-').map(Number);
+    const parsed = new Date(y, m - 1, d);
+    return parsed.getFullYear() === y && parsed.getMonth() === m - 1 &&
+      parsed.getDate() === d;
+  });
+  if (holidays.length !== holidayList.length) {
+    showError('edit-error', 'errHolidayDate');
+    return;
+  }
   const gallery = (editGallery || salon.gallery || []).slice(0, 5);
   const payload = {
     city,
@@ -4430,6 +4546,7 @@ async function saveSalonEdit(salon) {
     salon.openTime = payload.opening_time;
     salon.closeTime = payload.closing_time;
     salon.isOpen = payload.is_open;
+    salon.manualIsOpen = payload.is_open;
     salon.upiId = payload.upi_id;
     salon.services = services.map((svc) => ({
       name: svc.name, price: svc.price, minutes: svc.minutes,
@@ -4475,9 +4592,14 @@ async function setSalonOpen(salon, open) {
       await loadSalons();
       renderAll();
       return;
-    } catch (err) { /* keep the local change below */ }
+    } catch (err) {
+      showError('panel-error', 'errSave');
+      renderAll();
+      return;
+    }
   }
   salon.isOpen = open;
+  salon.manualIsOpen = open;
   if (!salon.isOpen) {
     salon.currentNumber = 0;
     salon.lastToken = 0;
@@ -4573,7 +4695,11 @@ async function ownerNextInner(salon) {
       renderAll();
       return;
     } catch (err) {
-      // Fall through to the local update.
+      // Live next fail: number aage mat badhao, grahakon ko galat
+      // number dikhega aur poll par wapas bhi aayega.
+      showError('panel-error', 'errSave');
+      renderAll();
+      return;
     }
   }
   const finishedToken = salon.currentNumber;
@@ -4617,7 +4743,11 @@ async function ownerSkip(salon, bookingId) {
       await refreshPanelBookings();
       renderAll();
       return;
-    } catch (err) { /* fall through to local */ }
+    } catch (err) {
+      showError('panel-error', 'errSave');
+      renderAll();
+      return;
+    }
   }
   markLocalStatus(bookingId, 'skipped');
   renderAll();
@@ -4632,7 +4762,11 @@ async function ownerNoShow(salon, bookingId) {
       await refreshReport();
       renderAll();
       return;
-    } catch (err) { /* fall through to local */ }
+    } catch (err) {
+      showError('panel-error', 'errSave');
+      renderAll();
+      return;
+    }
   }
   markLocalStatus(bookingId, 'no_show');
   renderAll();
@@ -4674,7 +4808,7 @@ function renderRegister() {
     '<div class="card form" style="max-width:680px">' +
       '<div class="form-grid-2">' +
         '<label>' + t('regSalonName') +
-          '<input id="reg-name" type="text" placeholder="' + t('regSalonNamePh') + '"></label>' +
+          '<input id="reg-name" type="text" maxlength="100" placeholder="' + t('regSalonNamePh') + '"></label>' +
         '<label>' + t('regArea') +
           '<input id="reg-area" type="text" placeholder="' + t('regAreaPh') + '"></label>' +
       '</div>' +
@@ -4748,6 +4882,10 @@ async function submitRegister() {
 
   if (!name || !city || !area || !validPhone(phone) || !password) {
     showError('reg-error', 'errRegFields');
+    return;
+  }
+  if (serviceRowsInvalid('reg-svc', regServiceCount)) {
+    showError('reg-error', 'errServicePrice');
     return;
   }
   if (!services.length) {
@@ -4873,7 +5011,7 @@ function openDirection(salonId, returnView) {
   }
   dirState.returnView = returnView || 'salons';
   renderDirection();
-  showView('direction');
+  showView('direction', salonId);
   // Leaflet needs the container visible to size itself correctly.
   if (dirState.map) setTimeout(() => dirState.map.invalidateSize(), 60);
   // Location already granted earlier this session (near-me / directions):
@@ -5354,11 +5492,39 @@ function nearMe() {
 // Live auto-refresh: poll every 5 seconds while a live view is open.
 // Pauses when the tab is hidden, and never re-renders over someone typing.
 // ---------------------------------------------------------------------------
+// Apni booking ka asal status backend se milao. Aakhri grahak done hone
+// par current_number token par hi rukta hai, isliye sirf number dekh kar
+// "done" kabhi nahi banta tha aur review form aata hi nahi tha.
+let lastBookingSyncAt = 0;
+async function syncBookingStatus() {
+  if (!liveBackend() || !booking ||
+      !['waiting', 'serving'].includes(booking.status) ||
+      !booking.customerPhone) return;
+  if (Date.now() - lastBookingSyncAt < 12000) return;
+  lastBookingSyncAt = Date.now();
+  try {
+    const data = await apiGet('/api/bookings/history?phone=' +
+      encodeURIComponent(booking.customerPhone));
+    const list = (Array.isArray(data) ? data : (data.bookings || []))
+      .map((b) => normaliseBooking(b, b.salon_id || b.salonId));
+    const mine = list.find((b) => String(b.id) === String(booking.id));
+    if (mine && mine.status && mine.status !== booking.status) {
+      booking.status = mine.status;
+      if (mine.cancelReason) booking.cancelReason = mine.cancelReason;
+      const local = localBookings.find(
+        (b) => String(b.id) === String(booking.id));
+      if (local) { local.status = mine.status; saveHistory(); }
+      bookingSignature = '';
+    }
+  } catch (err) { /* agle poll par phir koshish */ }
+}
+
 async function pollLive() {
   if (document.hidden) return;
   if (!['salons', 'detail', 'booking', 'panel'].includes(currentView)) return;
   if (liveBackend()) {
     await loadSalons();
+    await syncBookingStatus();
     if (currentView === 'panel' && owner) {
       await refreshPanelBookings();
       await refreshReport();
@@ -5474,6 +5640,30 @@ document.querySelectorAll('.lang-btn').forEach((btn) => {
 
 initTiltParallax();
 
+// Pehli history entry = salon list; back/forward isi se chalta hai.
+if (window.history && history.replaceState) {
+  try { history.replaceState({ view: 'salons', salonId: null }, ''); }
+  catch (err) { /* file:// */ }
+}
+window.addEventListener('popstate', (event) => {
+  const state = event.state || { view: 'salons', salonId: null };
+  navFromPop = true;
+  try {
+    if (state.view === 'detail' && state.salonId && salonById(state.salonId)) {
+      openDetail(state.salonId);
+    } else if (state.view === 'direction' && state.salonId &&
+               salonById(state.salonId)) {
+      openDirection(state.salonId, 'salons');
+    } else if (['salons', 'booking', 'panel', 'register'].includes(state.view)) {
+      showView(state.view);
+    } else {
+      showView('salons');
+    }
+  } finally {
+    navFromPop = false;
+  }
+});
+
 // Skeleton first, then real (or sample) data.
 loadPersistedHistory();
 applyDemoOverrides();
@@ -5519,6 +5709,6 @@ if ('serviceWorker' in navigator &&
      location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
     // Relative path: scope follows the /Haircutting/ sub-path automatically.
-    navigator.serviceWorker.register('sw.js?v=8').catch(() => { /* offline is a bonus, never a blocker */ });
+    navigator.serviceWorker.register('sw.js?v=9').catch(() => { /* offline is a bonus, never a blocker */ });
   });
 }

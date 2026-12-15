@@ -3030,3 +3030,22 @@ html[data-theme="dark"] .place-search input {
 .svc-active:has(> input:checked)::before { background: var(--grad-gold); border-color: var(--gold-3); }
 .svc-active:has(> input:checked)::after { transform: translateY(-62%) rotate(45deg) scale(1); }
 .svc-active:has(> input:focus-visible) { outline: 3px solid var(--gold-2); outline-offset: 2px; border-radius: 10px; }
+
+/* Cycle 3 design fixes: card address/price chipka nahi, doori/samay
+   beech se toote nahi; detail cover sajawat text ke upar na chadhe. */
+.nowrap { white-space: nowrap; }
+.card-body .row { align-items: flex-start; gap: 14px; }
+.card-body .price { margin-top: 1px; }
+.card-body button.directions { margin-top: 1px; }
+.detail-cover .detail-ring {
+  left: auto; right: 104px; top: 34px; transform: none;
+  width: 88px; height: 88px;
+}
+.detail-cover .detail-scissors {
+  left: auto; right: 132px; top: 62px; transform: none;
+}
+@media (max-width: 640px) {
+  .detail-cover .detail-ring, .detail-cover .detail-scissors { display: none; }
+}
+/* Lamba barber naam chip mobile par screen se bahar na jaye. */
+.chip { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
