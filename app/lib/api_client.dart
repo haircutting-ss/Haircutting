@@ -7,9 +7,18 @@ import 'models.dart';
 /// Thrown when a backend call fails (network error, non-2xx status, bad
 /// data). Callers fall back to the local demo store.
 class ApiException implements Exception {
-  ApiException(this.message);
+  ApiException(this.message, {this.statusCode});
 
   final String message;
+
+  /// HTTP status when the server answered, null when it could not be
+  /// reached at all. Callers fall back to the local demo store only
+  /// for the null case — a server rejection (409 duplicate booking,
+  /// 403 wrong owner...) must never silently become a fake local
+  /// token/action.
+  final int? statusCode;
+
+  bool get isServerReply => statusCode != null;
 
   @override
   String toString() => 'ApiException: $message';
@@ -19,10 +28,16 @@ class ApiException implements Exception {
 /// owner exactly once (the backend returns it only here); '' when an
 /// older backend does not send one.
 class RegisterResult {
-  const RegisterResult({this.salon, this.recoveryCode = ''});
+  const RegisterResult({this.salon, this.recoveryCode = '', this.token = ''});
 
   final Salon? salon;
   final String recoveryCode;
+
+  /// Owner token the backend returns with the registration. The app
+  /// still asks the owner to log in once (so the one-time recovery
+  /// code dialog is not swapped away by an auto-login), so this is
+  /// carried for completeness, not stored.
+  final String token;
 }
 
 /// Owner session returned by POST /api/auth/login.
@@ -126,12 +141,28 @@ class ApiClient {
 
   dynamic _decode(http.Response response) {
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw ApiException(
-        'Server returned ${response.statusCode}: ${response.body}',
-      );
+      // FastAPI errors arrive as {"detail": "..."}; show that text,
+      // not the raw JSON body.
+      var detail = response.body;
+      try {
+        final parsed = jsonDecode(response.body);
+        if (parsed is Map && parsed['detail'] != null) {
+          detail = parsed['detail'].toString();
+        }
+      } catch (_) {
+        // Non-JSON error body: keep it as-is.
+      }
+      throw ApiException(detail, statusCode: response.statusCode);
     }
     if (response.body.isEmpty) return null;
-    return jsonDecode(response.body);
+    try {
+      return jsonDecode(response.body);
+    } on FormatException {
+      throw ApiException(
+        'Unexpected server reply (not JSON).',
+        statusCode: response.statusCode,
+      );
+    }
   }
 
   Future<bool> checkHealth() async {
@@ -163,8 +194,6 @@ class ApiClient {
     List<String> services = const [],
     String note = '',
     String styleLink = '',
-    int totalPrice = 0,
-    int estMinutes = 0,
   }) async {
     // Token-based booking: no time slot is sent unless an old caller
     // still passes one. service_name (joined) goes along with the
@@ -179,8 +208,9 @@ class ApiClient {
       if (timeSlot.isNotEmpty) 'time_slot': timeSlot,
       if (note.trim().isNotEmpty) 'note': note.trim(),
       if (styleLink.trim().isNotEmpty) 'style_link': styleLink.trim(),
-      if (totalPrice > 0) 'total_price': totalPrice,
-      if (estMinutes > 0) 'est_minutes': estMinutes,
+      // total_price / est_minutes are NOT sent: the backend computes
+      // them from the salon's own service list + offer and ignores
+      // client-sent values.
     });
     return Booking.fromJson(_asMap(data));
   }
@@ -200,9 +230,18 @@ class ApiClient {
     String details = '',
     String phone = '',
   }) async {
+    // The backend report route stores only reason + phone (max 500
+    // chars); a separate 'details' field was silently dropped, so
+    // the details are folded into the reason text.
+    var fullReason = reason.trim();
+    if (details.trim().isNotEmpty) {
+      fullReason = '$fullReason — ${details.trim()}';
+    }
+    if (fullReason.length > 500) {
+      fullReason = fullReason.substring(0, 500);
+    }
     await _post('/api/salons/${Uri.encodeComponent(salonId)}/report', {
-      'reason': reason,
-      if (details.trim().isNotEmpty) 'details': details.trim(),
+      'reason': fullReason,
       if (phone.trim().isNotEmpty) 'phone': phone.trim(),
     });
   }
@@ -215,8 +254,6 @@ class ApiClient {
     required List<String> services,
     String barber = '',
     String note = '',
-    int totalPrice = 0,
-    int estMinutes = 0,
   }) async {
     final data = await _post(
       '/api/salons/${Uri.encodeComponent(salonId)}/walk-in',
@@ -228,8 +265,7 @@ class ApiClient {
         'services': services,
         'barber': barber,
         if (note.trim().isNotEmpty) 'note': note.trim(),
-        if (totalPrice > 0) 'total_price': totalPrice,
-        if (estMinutes > 0) 'est_minutes': estMinutes,
+        // Price/time computed by the backend, as in createBooking.
       },
     );
     return Booking.fromJson(_asMap(data));
@@ -273,6 +309,9 @@ class ApiClient {
     String action, {
     String barber = '',
   }) async {
+    if (!const {'next', 'skip', 'no-show'}.contains(action)) {
+      throw ApiException('Unknown queue action: $action');
+    }
     await _post('/api/salons/${Uri.encodeComponent(salonId)}/$action', {
       if (barber.isNotEmpty) 'barber': barber,
     });
@@ -294,20 +333,23 @@ class ApiClient {
     if (data is! Map) return const RegisterResult();
     final map = _asMap(data);
     final recovery = (map['recovery_code'] ?? '').toString();
+    final token = (map['token'] ?? '').toString();
     final nested = map['salon'];
     if (nested is Map) {
       return RegisterResult(
         salon: Salon.fromJson(_asMap(nested)),
         recoveryCode: recovery,
+        token: token,
       );
     }
     if ((map['id'] ?? '').toString().isNotEmpty) {
       return RegisterResult(
         salon: Salon.fromJson(map),
         recoveryCode: recovery,
+        token: token,
       );
     }
-    return RegisterResult(recoveryCode: recovery);
+    return RegisterResult(recoveryCode: recovery, token: token);
   }
 
   /// Owner-only: mint a fresh recovery code (old one stops working).
@@ -360,21 +402,25 @@ class ApiClient {
     String salonId, {
     required int stars,
     required String text,
-    required String name,
     String bookingId = '',
     String phone = '',
-    String barber = '',
     int barberStars = 0,
   }) async {
+    // The backend requires booking_id as a JSON number; sending the
+    // app's string id made every online review fail with 400.
+    // 'name' and 'barber' are not sent: the backend takes the name
+    // from the booking and stores only barber_rating.
+    final bookingIdNumber = int.tryParse(bookingId);
+    if (bookingIdNumber == null) {
+      throw ApiException('Review needs a server booking id.');
+    }
     final data = await _post(
       '/api/salons/${Uri.encodeComponent(salonId)}/reviews',
       {
-        'booking_id': bookingId,
+        'booking_id': bookingIdNumber,
         'phone': phone,
         'stars': stars,
         'text': text,
-        'name': name,
-        if (barber.isNotEmpty) 'barber': barber,
         if (barberStars >= 1 && barberStars <= 5)
           'barber_rating': barberStars,
       },

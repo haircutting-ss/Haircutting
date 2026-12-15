@@ -272,6 +272,16 @@ class HaircuttingStore extends ChangeNotifier {
   /// false in offline demo mode.
   bool serverUnreachable = false;
 
+  /// Last server rejection the UI should show verbatim-ish (duplicate
+  /// booking, queue action refused, login rate-limited...). Set when
+  /// the backend answered with an error; null otherwise.
+  String? lastActionError;
+
+  /// Salon id the last successful registration created (the backend
+  /// slugifies the chosen username, so this can differ from what was
+  /// typed). The login form prefills this, not the raw typing.
+  String lastRegisteredSalonId = '';
+
   /// Today's bookings per salon, shown in the owner panel. In demo mode
   /// these are seeded from the sample queue and grow as customers book.
   List<Booking> todayBookings = [];
@@ -417,7 +427,9 @@ class HaircuttingStore extends ChangeNotifier {
   void _syncPolling() {
     final needed =
         api.isOnline &&
-        ((booking != null && booking!.status == 'waiting') ||
+        ((booking != null &&
+                (booking!.status == 'waiting' ||
+                    booking!.status == 'serving')) ||
             (_ownerPanelOpen && isOwnerLoggedIn));
     if (needed && _pollTimer == null) {
       _pollTimer = Timer.periodic(
@@ -490,19 +502,24 @@ class HaircuttingStore extends ChangeNotifier {
     try {
       final fresh = await api.fetchSalons();
       serverUnreachable = false;
-      if (fresh.isEmpty) {
-        notifyListeners();
-        return;
-      }
-      // Merge into the existing objects so open screens (which hold a
-      // Salon reference) see the new queue numbers too.
+      // Replace the list with the server's, reusing the existing
+      // objects for salons that are still there so open screens
+      // (which hold a Salon reference) see the new queue numbers.
+      // The old merge-only version never removed anything, so the
+      // six sample salons stayed on screen forever next to the real
+      // ones once a backend was configured.
+      final merged = <Salon>[];
       for (final incoming in fresh) {
         final index = salons.indexWhere((s) => s.id == incoming.id);
         if (index < 0) {
-          salons.add(incoming);
+          merged.add(incoming);
         } else {
           final local = salons[index];
           local
+            ..name = incoming.name
+            ..phone = incoming.phone
+            ..openTime = incoming.openTime
+            ..closeTime = incoming.closeTime
             ..isOpen = incoming.isOpen
             ..currentNumber = incoming.currentNumber
             ..lastToken = incoming.lastToken
@@ -528,8 +545,12 @@ class HaircuttingStore extends ChangeNotifier {
           if (incoming.longitude != null) {
             local.longitude = incoming.longitude;
           }
+          merged.add(local);
         }
       }
+      salons
+        ..clear()
+        ..addAll(merged);
       notifyListeners();
     } catch (_) {
       // Offline or server down: keep the last known salons and let the
@@ -750,7 +771,7 @@ class HaircuttingStore extends ChangeNotifier {
           (b) =>
               b.salonId == salon.id &&
               b.barber == barber &&
-              b.status == 'waiting' &&
+              (b.status == 'waiting' || b.status == 'serving') &&
               b.token > salon.currentNumber,
         )
         .length;
@@ -861,6 +882,9 @@ class HaircuttingStore extends ChangeNotifier {
     _notifiedFor = null;
     _persistence.saveBooking(created);
     _upsertHistory(created);
+    // Ask for notification permission now that there is a booking
+    // worth alerting about (not on cold start).
+    unawaited(_notifications.ensurePermission());
     _checkTurnNotification();
     _syncPolling();
     notifyListeners();
@@ -901,8 +925,6 @@ class HaircuttingStore extends ChangeNotifier {
           customerPhone: customerPhone,
           note: note,
           styleLink: styleLink,
-          totalPrice: total,
-          estMinutes: est,
         );
         // Fill anything an older backend did not echo back, so the token
         // screen still shows services / total / time. Proof code is NOT
@@ -927,6 +949,7 @@ class HaircuttingStore extends ChangeNotifier {
           }
         }
         booking = created;
+        lastActionError = null;
         this.customerPhone = customerPhone.trim();
         todayBookings.add(created);
         ratingGiven = false;
@@ -942,10 +965,21 @@ class HaircuttingStore extends ChangeNotifier {
         } catch (_) {
           // Queue numbers stay as they were; the booking itself is saved.
         }
+        unawaited(_notifications.ensurePermission());
         _checkTurnNotification();
         _syncPolling();
         notifyListeners();
         return created;
+      } on ApiException catch (e) {
+        if (e.isServerReply) {
+          // The server said no (duplicate active booking, salon
+          // closed/paused, bad service...). Making a local token
+          // here would show a number the salon never issued.
+          lastActionError = e.message;
+          notifyListeners();
+          return null;
+        }
+        // Server unreachable: fall through to the local booking below.
       } catch (_) {
         // Server unreachable: fall through to the local booking below.
       }
@@ -995,7 +1029,6 @@ class HaircuttingStore extends ChangeNotifier {
     }
     if (api.isOnline) {
       try {
-        final subtotal = services.fold<int>(0, (sum, s) => sum + s.price);
         var created = await api.addWalkIn(
           salon.id,
           customerName: customerName,
@@ -1003,8 +1036,6 @@ class HaircuttingStore extends ChangeNotifier {
           services: services.map((s) => s.name).toList(),
           barber: barber,
           note: note,
-          totalPrice: salon.priceAfterOffer(subtotal),
-          estMinutes: services.fold<int>(0, (sum, s) => sum + s.minutes),
         );
         if (created.services.isEmpty) {
           created = created.copyWith(
@@ -1022,6 +1053,11 @@ class HaircuttingStore extends ChangeNotifier {
         }
         notifyListeners();
         return (created, null);
+      } on ApiException catch (e) {
+        if (e.isServerReply) {
+          return (null, e.message);
+        }
+        // Server unreachable: fall through to the local walk-in below.
       } catch (_) {
         // Server unreachable: fall through to the local walk-in below.
       }
@@ -1071,7 +1107,7 @@ class HaircuttingStore extends ChangeNotifier {
         final same = current.id.isNotEmpty
             ? b.id == current.id
             : b.salonId == current.salonId && b.token == current.token;
-        if (same && b.status == 'waiting') {
+        if (same && (b.status == 'waiting' || b.status == 'serving')) {
           todayBookings[i] = b.copyWith(
             status: finalStatus,
             cancelReason: wasDone ? b.cancelReason : reason.trim(),
@@ -1103,7 +1139,7 @@ class HaircuttingStore extends ChangeNotifier {
       if (b.salonId == salon.id &&
           b.token == current &&
           (barber.isEmpty || b.barber == barber) &&
-          b.status == 'waiting') {
+          (b.status == 'waiting' || b.status == 'serving')) {
         todayBookings[i] = b.copyWith(status: status);
         // My own booking just finished/skipped in demo mode: history
         // should say so even before I clear the token screen.
@@ -1126,7 +1162,21 @@ class HaircuttingStore extends ChangeNotifier {
     if (!salon.isOpen) return false;
     final queue = barber.isEmpty ? null : salon.queueForBarber(barber);
     if (queue != null) {
-      if (queue.nowServing == 0) return false;
+      if (queue.nowServing == 0 && queue.waiting == 0) return false;
+      if (queue.nowServing == 0) {
+        // Nobody serving yet: NEXT starts the first waiting customer
+        // instead of finishing one. nextToken is that head token on
+        // backend data; demo data keeps lastToken + 1 there, so fall
+        // back to the salon number when it looks like that.
+        queue.nowServing =
+            (queue.nextToken > 0 && queue.nextToken <= salon.lastToken)
+            ? queue.nextToken
+            : salon.currentNumber;
+        if (queue.waiting > 0) queue.waiting -= 1;
+        _checkTurnNotification();
+        notifyListeners();
+        return true;
+      }
       _markCurrent(salon, status, barber: barber);
       queue.nowServing += 1;
       if (queue.waiting > 0) queue.waiting -= 1;
@@ -1157,7 +1207,7 @@ class HaircuttingStore extends ChangeNotifier {
       final b = todayBookings[i];
       if (b.salonId == salon.id &&
           b.token < salon.currentNumber &&
-          b.status == 'waiting') {
+          (b.status == 'waiting' || b.status == 'serving')) {
         todayBookings[i] = b.copyWith(status: 'done');
       }
     }
@@ -1191,9 +1241,20 @@ class HaircuttingStore extends ChangeNotifier {
         salon.barberQueues = fresh.barberQueues;
         _syncBookingsWithQueue(salon);
         await refreshOwnerBookings();
+        lastActionError = null;
         _checkTurnNotification();
         notifyListeners();
         return;
+      } on ApiException catch (e) {
+        if (e.isServerReply) {
+          // Refused by the server (not owner, unknown barber...):
+          // do not also advance the local queue, or this phone and
+          // the server disagree about who is serving.
+          lastActionError = e.message;
+          notifyListeners();
+          return;
+        }
+        // Server unreachable: fall through to the local action below.
       } catch (_) {
         // Server unreachable: fall through to the local action below.
       }
@@ -1258,7 +1319,7 @@ class HaircuttingStore extends ChangeNotifier {
     final b = booking;
     return b != null &&
         bookedSalon != null &&
-        b.status == 'waiting' &&
+        (b.status == 'waiting' || b.status == 'serving') &&
         myCurrentNumber == b.token;
   }
 
@@ -1342,17 +1403,18 @@ class HaircuttingStore extends ChangeNotifier {
         ),
       );
     }
-    if (api.isOnline) {
+    // Only a server booking can be reviewed online (the backend
+    // verifies booking_id + phone). A local fallback booking has no
+    // numeric id; posting it always failed silently.
+    if (api.isOnline && int.tryParse(current.id) != null) {
       unawaited(
         api
             .postReview(
               salon.id,
               stars: stars,
               text: trimmed,
-              name: displayName,
               bookingId: current.id,
               phone: current.customerPhone,
-              barber: current.barber,
               barberStars: barberStars,
             )
             .then((_) {}, onError: (_) {}),
@@ -1466,6 +1528,14 @@ class HaircuttingStore extends ChangeNotifier {
     );
   }
 
+  /// Same slug rule as the backend: lowercase, non-alphanumeric runs
+  /// become single dashes, no leading/trailing dash.
+  static String _slugify(String value) => value
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+      .replaceAll(RegExp(r'^-+|-+$'), '');
+
   // --------------------------------------------------------- salon register
 
   /// Registers a new salon. Online: POST /api/salons/register. Demo:
@@ -1495,6 +1565,16 @@ class HaircuttingStore extends ChangeNotifier {
           ? 'यूज़रनेम और पासवर्ड चुनो।'
           : 'Please choose a username and password.';
     }
+    if (password.length < 6) {
+      return hindi
+          ? 'पासवर्ड कम से कम 6 अक्षर का रखो।'
+          : 'Password must be at least 6 characters.';
+    }
+    if (_slugify(username).isEmpty) {
+      return hindi
+          ? 'यूज़रनेम में अक्षर या अंक रखो।'
+          : 'Username must have letters or digits.';
+    }
     lastRecoveryCode = '';
     if (api.isOnline) {
       try {
@@ -1512,6 +1592,9 @@ class HaircuttingStore extends ChangeNotifier {
         });
         lastRecoveryCode = result.recoveryCode;
         final created = result.salon;
+        // Backend slugifies the username into the salon id; that id
+        // (not the raw typing) is the login username.
+        lastRegisteredSalonId = created?.id ?? _slugify(username);
         if (created != null &&
             !salons.any((s) => s.id == created.id)) {
           salons.add(created);
@@ -1525,7 +1608,8 @@ class HaircuttingStore extends ChangeNotifier {
             : 'Could not register. Please try again.';
       }
     }
-    final id = username.trim().toLowerCase();
+    final id = _slugify(username);
+    lastRegisteredSalonId = id;
     if (salons.any((s) => s.id == id)) {
       return hindi
           ? 'ये यूज़रनेम पहले से लिया हुआ है।'
@@ -1580,9 +1664,19 @@ class HaircuttingStore extends ChangeNotifier {
         ownerSalonId = session.salonId;
         await refreshOwnerBookings();
         await loadOwnerReport();
+        lastActionError = null;
         _syncPolling();
         notifyListeners();
         return true;
+      } on ApiException catch (e) {
+        // 429 rate-limit reads differently from a wrong password;
+        // the login screen shows this when present.
+        lastActionError = e.statusCode == 429
+            ? (hindi
+                  ? 'बहुत बार ग़लत कोशिश हुई। कुछ मिनट बाद फिर कोशिश करो।'
+                  : 'Too many failed tries. Wait a few minutes and try again.')
+            : null;
+        return false;
       } catch (_) {
         return false;
       }
@@ -1793,6 +1887,11 @@ class HaircuttingStore extends ChangeNotifier {
     String renamedFrom = '',
     String renamedTo = '',
   }) {
+    if (barbers.length > 50) {
+      return hindi
+          ? 'ज़्यादा से ज़्यादा 50 बार्बर रख सकते हो।'
+          : 'At most 50 barbers.';
+    }
     salon.barbers = List.of(barbers);
     final queues = <BarberQueue>[];
     for (final barber in barbers) {
@@ -1830,6 +1929,23 @@ class HaircuttingStore extends ChangeNotifier {
   }
 
   Future<String?> saveServices(Salon salon, List<SalonService> services) {
+    // Server rules: 1-50 services, price >= 0, duration 5-480 min.
+    // Checking here keeps a rejected save from changing only the
+    // local copy.
+    if (services.isEmpty || services.length > 50) {
+      return hindi
+          ? '1 से 50 सर्विस रखो।'
+          : 'Keep between 1 and 50 services.';
+    }
+    for (final service in services) {
+      if (service.price < 0 ||
+          service.minutes < 5 ||
+          service.minutes > 480) {
+        return hindi
+            ? 'कीमत 0 या ज़्यादा और समय 5 से 480 मिनट रखो।'
+            : 'Price must be 0 or more and duration 5 to 480 minutes.';
+      }
+    }
     salon.services = List.of(services);
     return _pushSalonUpdate(salon, {
       'services': salon.services.map((s) => s.toJson()).toList(),
@@ -1845,6 +1961,18 @@ class HaircuttingStore extends ChangeNotifier {
     Salon salon,
     Map<String, DayHours> hours,
   ) {
+    // Validate before applying: an unparseable time or close <= open
+    // is a server 400, and the local copy must not drift from it.
+    for (final entry in hours.entries) {
+      if (entry.value.closed) continue;
+      final open = timeToMinutes(entry.value.open);
+      final close = timeToMinutes(entry.value.close);
+      if (open == null || close == null || close <= open) {
+        return hindi
+            ? 'समय सही लिखो, जैसे 9:00 AM से 9:00 PM — बंद होने का समय खुलने के बाद हो।'
+            : 'Write times like 9:00 AM to 9:00 PM, with closing after opening.';
+      }
+    }
     salon.weeklyHours = Map.of(hours);
     return _pushSalonUpdate(salon, {
       'weekly_hours': hours.map((k, v) => MapEntry(k, v.toJson())),
@@ -1852,11 +1980,21 @@ class HaircuttingStore extends ChangeNotifier {
   }
 
   Future<String?> saveHolidays(Salon salon, List<String> holidays) {
+    if (holidays.length > 30) {
+      return hindi
+          ? 'ज़्यादा से ज़्यादा 30 छुट्टी रख सकते हो।'
+          : 'At most 30 holidays.';
+    }
     salon.holidays = List.of(holidays);
     return _pushSalonUpdate(salon, {'holidays': salon.holidays});
   }
 
   Future<String?> saveGallery(Salon salon, List<String> gallery) {
+    if (gallery.length > 5) {
+      return hindi
+          ? 'Gallery में ज़्यादा से ज़्यादा 5 फ़ोटो रख सकते हो।'
+          : 'At most 5 gallery photos.';
+    }
     salon.gallery = List.of(gallery);
     return _pushSalonUpdate(salon, {'gallery': salon.gallery});
   }
@@ -1866,6 +2004,11 @@ class HaircuttingStore extends ChangeNotifier {
     required List<String> amenities,
     required List<String> languages,
   }) {
+    if (amenities.length > 12 || languages.length > 6) {
+      return hindi
+          ? 'ज़्यादा से ज़्यादा 12 सुविधाएँ और 6 भाषाएँ रख सकते हो।'
+          : 'At most 12 amenities and 6 languages.';
+    }
     salon.amenities = List.of(amenities);
     salon.languages = List.of(languages);
     return _pushSalonUpdate(salon, {
@@ -1934,6 +2077,11 @@ class HaircuttingStore extends ChangeNotifier {
     required String city,
     required String area,
   }) async {
+    // Server PUT requires a non-empty area; sending '' was a 400
+    // that left the local copy changed and the server copy stale.
+    if (area.trim().isEmpty) {
+      return hindi ? 'इलाका लिखो।' : 'Please enter the area.';
+    }
     salon.city = city.trim();
     salon.area = area.trim();
     notifyListeners();
@@ -1971,6 +2119,11 @@ class HaircuttingStore extends ChangeNotifier {
         return hindi
             ? 'फ़ोटो का सही लिंक (https://...) डालो।'
             : 'Please paste a valid photo link (https://...).';
+      }
+      if (isHttp && (value.length > 500 || value.contains(' '))) {
+        return hindi
+            ? 'फ़ोटो का link बहुत लंबा है या उसमें space है।'
+            : 'Photo link is too long or contains spaces.';
       }
       // ~200 KB of image is ~267k base64 characters; allow a little slack.
       if (isDataUri && value.length > 300000) {

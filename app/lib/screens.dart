@@ -603,7 +603,11 @@ class DemoChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (store.api.isOnline) return const SizedBox.shrink();
+    // Online but unreachable means the sample list is on screen
+    // again, so the chip must come back with it.
+    if (store.api.isOnline && !store.serverUnreachable) {
+      return const SizedBox.shrink();
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -2497,8 +2501,10 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
     setState(() => _booking = false);
     if (booking == null) {
       final salon = widget.salon;
+      final serverError = widget.store.lastActionError;
       setState(
-        () => _formError = salon.isHolidayToday
+        () => _formError = serverError ??
+            (salon.isHolidayToday
             ? (widget.store.hindi
                   ? 'आज सैलून की छुट्टी है।'
                   : 'The salon is on holiday today.')
@@ -2508,7 +2514,7 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                   : 'New tokens are paused. Please try again in a while.')
             : (widget.store.hindi
                   ? 'ये सैलून अभी बंद है।'
-                  : 'This salon is closed right now.'),
+                  : 'This salon is closed right now.')),
       );
       return;
     }
@@ -2548,19 +2554,26 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final option in reasons)
-                      RadioListTile<String>(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: Text(option),
-                        value: option,
-                        groupValue: reason,
-                        onChanged: (value) {
-                          if (value != null) {
-                            setDialogState(() => reason = value);
-                          }
-                        },
+                    RadioGroup<String>(
+                      groupValue: reason,
+                      onChanged: (value) {
+                        if (value != null) {
+                          setDialogState(() => reason = value);
+                        }
+                      },
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final option in reasons)
+                            RadioListTile<String>(
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              title: Text(option),
+                              value: option,
+                            ),
+                        ],
                       ),
+                    ),
                     const SizedBox(height: 8),
                     TextField(
                       controller: detailsController,
@@ -2991,8 +3004,11 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                     Expanded(
                       child: _QueueStat(
                         label: strings.nextToken,
+                        // Next token to ISSUE is salon-wide; a
+                        // barber queue's next_token is its first
+                        // waiting token, a different number.
                         value: salon.isOpen
-                            ? '${barberQueue?.nextToken ?? salon.lastToken + 1}'
+                            ? '${salon.lastToken + 1}'
                             : '—',
                       ),
                     ),
@@ -3699,19 +3715,26 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                           : 'Tell us why, the salon will know.',
                     ),
                     const SizedBox(height: 8),
-                    for (final option in reasons)
-                      RadioListTile<String>(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: Text(option),
-                        value: option,
-                        groupValue: reason,
-                        onChanged: (value) {
-                          if (value != null) {
-                            setDialogState(() => reason = value);
-                          }
-                        },
+                    RadioGroup<String>(
+                      groupValue: reason,
+                      onChanged: (value) {
+                        if (value != null) {
+                          setDialogState(() => reason = value);
+                        }
+                      },
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final option in reasons)
+                            RadioListTile<String>(
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              title: Text(option),
+                              value: option,
+                            ),
+                        ],
                       ),
+                    ),
                     TextField(
                       controller: otherController,
                       decoration: InputDecoration(
@@ -4832,7 +4855,12 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
               ? 'सैलून जुड़ गया। अब ऊपर लॉगिन करो।'
               : 'Salon added. Now log in above.');
       if (error == null) {
-        _usernameController.text = _regUsernameController.text.trim();
+        // The backend slugifies the username into the salon id;
+        // prefill the real login id, not the raw typing.
+        _usernameController.text =
+            widget.store.lastRegisteredSalonId.isNotEmpty
+            ? widget.store.lastRegisteredSalonId
+            : _regUsernameController.text.trim();
       }
     });
     // Recovery code comes back only this once: show it, let the owner
@@ -4906,9 +4934,11 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
     setState(() => _busy = false);
     if (!ok) {
       setState(
-        () => _error = widget.store.hindi
-            ? 'यूज़रनेम या पासवर्ड ग़लत है। फिर कोशिश करो।'
-            : 'Wrong username or password. Please try again.',
+        () => _error =
+            widget.store.lastActionError ??
+            (widget.store.hindi
+                ? 'यूज़रनेम या पासवर्ड ग़लत है। फिर कोशिश करो।'
+                : 'Wrong username or password. Please try again.'),
       );
     }
     // On success the store notifies and HomeShell swaps in the panel.
@@ -5194,9 +5224,14 @@ class SalonPanelScreen extends StatefulWidget {
     super.key,
     required this.store,
     required this.salon,
+    this.isActive = true,
   });
 
   final HaircuttingStore store;
+
+  /// HomeShell keeps every tab mounted in a Stack; live polling
+  /// should run only while this tab is actually showing.
+  final bool isActive;
 
   /// Only the logged-in owner's salon is ever passed here.
   final Salon salon;
@@ -5223,6 +5258,12 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
         action,
         barber: _barber,
       );
+      final error = widget.store.lastActionError;
+      if (error != null && mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error)));
+      }
     } finally {
       if (mounted) setState(() => _queueBusy = false);
     }
@@ -5330,8 +5371,18 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // If the panel was closed before the first frame, dispose() has
       // already run; opening polling now would leak the 5s timer.
-      if (mounted) widget.store.setOwnerPanelOpen(true);
+      if (mounted && widget.isActive) {
+        widget.store.setOwnerPanelOpen(true);
+      }
     });
+  }
+
+  @override
+  void didUpdateWidget(SalonPanelScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive != widget.isActive) {
+      widget.store.setOwnerPanelOpen(widget.isActive);
+    }
   }
 
   @override
@@ -5422,8 +5473,10 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
             ? null
             : salon.queueForBarber(_barber);
         final currentNumber = barberQueue?.nowServing ?? salon.currentNumber;
+        // Nobody serving yet but people waiting is not empty:
+        // NEXT must stay tappable to call the first customer.
         final queueEmpty = barberQueue != null
-            ? barberQueue.nowServing == 0
+            ? barberQueue.nowServing == 0 && barberQueue.waiting == 0
             : salon.queueEmpty;
         final bookings =
             widget.store.todayBookings
@@ -5433,7 +5486,7 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
         final current = bookings.where(
           (b) =>
               b.token == currentNumber &&
-              b.status == 'waiting' &&
+              (b.status == 'waiting' || b.status == 'serving') &&
               (_barber.isEmpty || b.barber == _barber),
         );
 
@@ -5782,9 +5835,9 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
                   Expanded(
                     child: _QueueStat(
                       label: store.hindi ? 'आखिरी टोकन' : 'Last token',
-                      value: salon.isOpen
-                          ? '${barberQueue != null ? barberQueue.nextToken - 1 : salon.lastToken}'
-                          : '—',
+                      // Last issued token is salon-wide (see the
+                      // next_token note in models.dart).
+                      value: salon.isOpen ? '${salon.lastToken}' : '—',
                     ),
                   ),
                 ],
@@ -5946,6 +5999,56 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
               icon: const Icon(Icons.share_outlined),
               label: Text(strings.shareReport),
             ),
+            if (report.repeatReminders.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(
+                store.hindi
+                    ? 'दोबारा बुलाने की सूची (25+ दिन से नहीं आए)'
+                    : 'Repeat reminders (not visited for 25+ days)',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final reminder in report.repeatReminders)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: _border(context)),
+                  ),
+                  child: ListTile(
+                    title: Text(
+                      reminder.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      store.hindi
+                          ? 'आखिरी बार ${reminder.lastVisit} · ${reminder.daysAgo} दिन पहले'
+                          : 'Last visit ${reminder.lastVisit} · ${reminder.daysAgo} days ago',
+                    ),
+                    trailing: IconButton(
+                      tooltip: 'WhatsApp',
+                      onPressed: () => openWhatsApp(
+                        context,
+                        reminder.phone,
+                        hindi: store.hindi,
+                        message: store.hindi
+                            ? 'नमस्ते ${reminder.name}, ${salon.name} से। बहुत दिन हो गए, हेयरकट के लिए आइए — नंबर घर से बुक कर सकते हैं।'
+                            : 'Hello ${reminder.name}, from ${salon.name}. It has been a while — come for a haircut, you can book your number from home.',
+                      ),
+                      icon: const Icon(
+                        Icons.chat_outlined,
+                        color: Color(0xFF1E7A46),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
             const SizedBox(height: 24),
             Text(
               strings.todaysBookings,
@@ -6838,11 +6941,11 @@ class _OwnerExtrasSectionState extends State<_OwnerExtrasSection> {
                   final minutes =
                       int.tryParse(_durationEdits[service.name] ?? '') ??
                       service.minutes;
-                  if (price < 0 || minutes <= 0) {
+                  if (price < 0 || minutes < 5 || minutes > 480) {
                     _snack(
                       hindi
-                          ? 'कीमत और समय सही संख्या में लिखो।'
-                          : 'Enter price and duration as proper numbers.',
+                          ? 'कीमत 0 या ज़्यादा और समय 5 से 480 मिनट लिखो।'
+                          : 'Price 0 or more, duration 5 to 480 minutes.',
                     );
                     return;
                   }
@@ -6901,6 +7004,14 @@ class _OwnerExtrasSectionState extends State<_OwnerExtrasSection> {
                   hindi
                       ? 'नाम, कीमत और समय तीनों लिखो।'
                       : 'Enter name, price and duration.',
+                );
+                return;
+              }
+              if (price < 0 || minutes < 5 || minutes > 480) {
+                _snack(
+                  hindi
+                      ? 'कीमत 0 या ज़्यादा और समय 5 से 480 मिनट लिखो।'
+                      : 'Price 0 or more, duration 5 to 480 minutes.',
                 );
                 return;
               }
@@ -7108,9 +7219,17 @@ class _OwnerExtrasSectionState extends State<_OwnerExtrasSection> {
             _saveButton(hindi ? 'छुट्टी जोड़ो' : 'Add holiday', () {
               final value = _holidayController.text.trim();
               final parsed = DateTime.tryParse(value);
+              // tryParse alone can roll 2026-02-31 into March;
+              // the components must round-trip exactly.
               final valid =
                   parsed != null &&
-                  RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value);
+                  RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value) &&
+                  parsed.year.toString().padLeft(4, '0') ==
+                      value.substring(0, 4) &&
+                  parsed.month.toString().padLeft(2, '0') ==
+                      value.substring(5, 7) &&
+                  parsed.day.toString().padLeft(2, '0') ==
+                      value.substring(8, 10);
               if (!valid) {
                 _snack(
                   hindi
@@ -7226,6 +7345,14 @@ class _OwnerExtrasSectionState extends State<_OwnerExtrasSection> {
               if (salon.gallery.contains(url)) {
                 _snack(
                   hindi ? 'ये फ़ोटो पहले से है।' : 'This photo is already added.',
+                );
+                return;
+              }
+              if (salon.gallery.length >= 5) {
+                _snack(
+                  hindi
+                      ? 'Gallery में ज़्यादा से ज़्यादा 5 फ़ोटो। पहले एक हटाओ।'
+                      : 'At most 5 gallery photos. Remove one first.',
                 );
                 return;
               }
@@ -7408,6 +7535,7 @@ class _BookingStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = switch (status) {
+      'serving' => hindi ? 'चल रहा है' : 'Serving',
       'done' => hindi ? 'हो गया' : 'Done',
       'skipped' => hindi ? 'छोड़ा' : 'Skipped',
       'no-show' => hindi ? 'आया नहीं' : 'No-show',
@@ -7415,6 +7543,7 @@ class _BookingStatusChip extends StatelessWidget {
       _ => hindi ? 'इंतज़ार में' : 'Waiting',
     };
     final color = switch (status) {
+      'serving' => const Color(0xFF1E7A46),
       'done' => const Color(0xFF1E7A46),
       'skipped' => const Color(0xFF8A6D00),
       'no-show' => const Color(0xFFB3261E),

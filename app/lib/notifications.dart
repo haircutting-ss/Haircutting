@@ -12,6 +12,7 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   bool _ready = false;
+  bool _permissionAsked = false;
 
   /// UI language, kept in sync by the store so the notification text
   /// follows the Hindi/English toggle.
@@ -28,14 +29,29 @@ class NotificationService {
       await _plugin.initialize(
         settings: const InitializationSettings(android: androidSettings),
       );
+      // Permission is NOT requested here: init runs before the first
+      // frame, and a permission dialog on cold start (before the
+      // user has booked anything) is exactly what makes people tap
+      // "Don't allow". ensurePermission() asks after a booking.
+      _ready = true;
+    } catch (_) {
+      _ready = false;
+    }
+  }
+
+  /// Asks for the Android 13+ notification permission, once. Called
+  /// after a booking is made, when the reason is obvious. Never throws.
+  Future<void> ensurePermission() async {
+    if (!_ready || _permissionAsked) return;
+    _permissionAsked = true;
+    try {
       await _plugin
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
           >()
           ?.requestNotificationsPermission();
-      _ready = true;
     } catch (_) {
-      _ready = false;
+      // Permission state unknown; showTurnNext stays best-effort.
     }
   }
 

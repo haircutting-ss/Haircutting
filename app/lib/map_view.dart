@@ -62,7 +62,7 @@ Future<List<PlaceSuggestion>> searchPlaces(String query) async {
         headers: const {
           // Nominatim policy: identify the app with a real User-Agent.
           'User-Agent':
-              'HaircuttingApp/1.0 (com.haircuttingss.haircutting_app)',
+              'HaircuttingApp/1.1 (com.haircuttingss.haircutting_app)',
           'Accept': 'application/json',
         },
       )
@@ -81,7 +81,14 @@ Future<List<PlaceSuggestion>> searchPlaces(String query) async {
     // anything unusable instead of failing the whole search.
     final lat = double.tryParse(item['lat']?.toString() ?? '');
     final lng = double.tryParse(item['lon']?.toString() ?? '');
-    if (lat == null || lng == null) continue;
+    if (lat == null ||
+        lng == null ||
+        !lat.isFinite ||
+        !lng.isFinite ||
+        lat.abs() > 90 ||
+        lng.abs() > 180) {
+      continue;
+    }
     final displayName = item['display_name']?.toString() ?? '';
     var name = item['name']?.toString() ?? '';
     if (name.isEmpty && displayName.isNotEmpty) {
@@ -116,7 +123,12 @@ double distanceKmBetween(
           math.cos(_radians(toLat)) *
           math.sin(dLng / 2) *
           math.sin(dLng / 2);
-  return earthRadiusKm * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+  // Clamp: floating point can push 'a' a hair past 1 for opposite
+  // points, and sqrt(1 - a) would be NaN.
+  final clamped = a.clamp(0.0, 1.0);
+  return earthRadiusKm *
+      2 *
+      math.atan2(math.sqrt(clamped), math.sqrt(1 - clamped));
 }
 
 double _radians(double degrees) => degrees * math.pi / 180;

@@ -490,7 +490,11 @@ class _HomeShellState extends State<HomeShell> {
           // The salon panel is only reachable after owner login, and it
           // shows only that owner's salon.
           if (_store.isOwnerLoggedIn && ownerSalon != null)
-            SalonPanelScreen(store: _store, salon: ownerSalon)
+            SalonPanelScreen(
+              store: _store,
+              salon: ownerSalon,
+              isActive: _tab == 2,
+            )
           else
             OwnerLoginScreen(store: _store),
         ];

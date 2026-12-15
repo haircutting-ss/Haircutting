@@ -43,6 +43,55 @@ List<String> _jsonStringList(Object? value) {
   return value.map((e) => e.toString()).toList();
 }
 
+/// "9:00 AM" / "09:00" / "21:30" -> minutes since midnight, null when
+/// the text is not a time. The backend stores weekly_hours in 24-hour
+/// HH:MM (and rejects AM/PM there), while the app shows AM/PM, so both
+/// directions go through this.
+int? timeToMinutes(String value) {
+  final match = RegExp(
+    r'^\s*(\d{1,2}):(\d{2})\s*([AaPp][Mm])?\s*$',
+  ).firstMatch(value);
+  if (match == null) return null;
+  var hour = int.parse(match.group(1)!);
+  final minute = int.parse(match.group(2)!);
+  final suffix = match.group(3)?.toUpperCase();
+  if (minute > 59) return null;
+  if (suffix != null) {
+    if (hour < 1 || hour > 12) return null;
+    if (suffix == 'PM' && hour != 12) hour += 12;
+    if (suffix == 'AM' && hour == 12) hour = 0;
+  } else if (hour > 24 || (hour == 24 && minute != 0)) {
+    return null;
+  }
+  return hour * 60 + minute;
+}
+
+/// Minutes since midnight -> backend HH:MM ("09:00", "21:30", "24:00").
+String minutesToHhmm(int minutes) =>
+    '${(minutes ~/ 60).toString().padLeft(2, '0')}:'
+    '${(minutes % 60).toString().padLeft(2, '0')}';
+
+/// Any accepted time text -> display form "9:00 AM". Unparseable text
+/// is returned as-is so an odd backend value still shows something.
+String displayTime(String value) {
+  final minutes = timeToMinutes(value);
+  if (minutes == null) return value;
+  final hour24 = (minutes ~/ 60) % 24;
+  final suffix = hour24 < 12 ? 'AM' : 'PM';
+  final hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
+  return '$hour12:${(minutes % 60).toString().padLeft(2, '0')} $suffix';
+}
+
+/// Coordinate guard: a backend value outside the valid range (or NaN)
+/// becomes null instead of crashing the map with a bad LatLng.
+double? _jsonCoordinate(Object? value, double limit) {
+  final number = _jsonDoubleOrNull(value);
+  if (number == null || !number.isFinite || number.abs() > limit) {
+    return null;
+  }
+  return number;
+}
+
 /// Barber choice meaning "any barber — whoever is free first". Sent to
 /// POST /api/bookings as-is; the backend auto-assigns the least busy
 /// barber and returns the assigned name in the booking. Offline, the
@@ -186,11 +235,19 @@ class DayHours {
   final String close;
   final bool closed;
 
+  /// Backend weekly_hours wants 24-hour HH:MM; the fields above hold
+  /// the AM/PM display form. Unparseable text is sent as-is and the
+  /// backend answers 400, which the store surfaces as an error.
   Map<String, dynamic> toJson() => {
-    'open': open,
-    'close': close,
+    'open': _hhmmOrRaw(open),
+    'close': _hhmmOrRaw(close),
     'closed': closed,
   };
+
+  static String _hhmmOrRaw(String value) {
+    final minutes = timeToMinutes(value);
+    return minutes == null ? value : minutesToHhmm(minutes);
+  }
 }
 
 /// Week day keys used in weekly_hours, Monday first.
@@ -211,8 +268,13 @@ DayHours _parseDayHours(Object? value) {
         _jsonBool(map['closed'] ?? map['is_closed']) ||
         (map.containsKey('is_open') && !_jsonBool(map['is_open'], true));
     return DayHours(
-      open: _jsonString(map['open'] ?? map['open_time'], '9:00 AM'),
-      close: _jsonString(map['close'] ?? map['close_time'], '9:00 PM'),
+      // Backend sends HH:MM; show AM/PM like the rest of the app.
+      open: displayTime(
+        _jsonString(map['open'] ?? map['open_time'], '9:00 AM'),
+      ),
+      close: displayTime(
+        _jsonString(map['close'] ?? map['close_time'], '9:00 PM'),
+      ),
       closed: closed,
     );
   }
@@ -274,6 +336,10 @@ List<String> _parseServiceNames(Object? value) {
 
 /// One barber's live queue, from salon.barber_queues in the API.
 /// Empty list on a salon means: use the salon-level queue instead.
+/// Backend semantics: now_serving is the token being served (null ->
+/// 0 here), waiting is the count behind them, and next_token is the
+/// FIRST WAITING token (null -> 0) — not the next token to issue,
+/// which is salon-level (lastToken + 1) because tokens are salon-wide.
 class BarberQueue {
   BarberQueue({
     required this.barber,
@@ -304,8 +370,37 @@ class BarberQueue {
   };
 }
 
-/// Owner report for today, from GET /api/salons/{id}/report. Field names
-/// are read tolerantly because the backend is still being built.
+/// One repeat-customer reminder from the owner report: last done visit
+/// was 25+ days ago. The owner can WhatsApp them from the panel.
+class RepeatReminder {
+  const RepeatReminder({
+    required this.name,
+    required this.phone,
+    required this.lastVisit,
+    required this.daysAgo,
+  });
+
+  final String name;
+  final String phone;
+  final String lastVisit;
+  final int daysAgo;
+
+  factory RepeatReminder.fromJson(Map<String, dynamic> json) {
+    return RepeatReminder(
+      name: _jsonString(json['name']),
+      phone: _jsonString(json['phone']),
+      lastVisit: _jsonString(json['last_visit']),
+      daysAgo: _jsonInt(json['days_ago']),
+    );
+  }
+}
+
+/// Owner report for today, from GET /api/salons/{id}/report. The
+/// backend nests the numbers under 'today' and sends repeat reminders
+/// beside them: {today: {total, done, no_show, cancelled,
+/// estimated_earnings, busiest_hour, repeat_customers},
+/// repeat_reminders: [{name, phone, last_visit, days_ago}]}.
+/// A flat shape is also read, for older backends.
 class SalonReport {
   const SalonReport({
     required this.total,
@@ -315,6 +410,7 @@ class SalonReport {
     required this.estimatedEarnings,
     required this.busiestHour,
     required this.repeatCustomers,
+    this.repeatReminders = const [],
   });
 
   final int total;
@@ -324,17 +420,24 @@ class SalonReport {
   final int estimatedEarnings;
   final String busiestHour;
   final int repeatCustomers;
+  final List<RepeatReminder> repeatReminders;
 
   factory SalonReport.fromJson(Map<String, dynamic> json) {
+    // Numbers live under 'today' on the current backend; reading only
+    // the top level made every online report show zeros.
+    final nested = json['today'];
+    final source = nested is Map
+        ? nested.map((k, v) => MapEntry(k.toString(), v))
+        : json;
     int pick(List<String> keys) {
       for (final key in keys) {
-        final value = json[key];
+        final value = source[key];
         if (value is num) return value.toInt();
       }
       return 0;
     }
 
-    final busy = json['busiest_hour'] ?? json['busy_hour'];
+    final busy = source['busiest_hour'] ?? source['busy_hour'];
     return SalonReport(
       total: pick(['total', 'total_today', 'today_total', 'bookings']),
       done: pick(['done', 'completed']),
@@ -346,8 +449,14 @@ class SalonReport {
         'estimated_income',
         'income',
       ]),
-      busiestHour: busy == null ? '—' : busy.toString(),
+      // Backend sends the hour as a number (17); show "5 PM".
+      busiestHour: busy is num
+          ? displayTime('${busy.toInt()}:00').replaceAll(':00', '')
+          : (busy == null ? '—' : busy.toString()),
       repeatCustomers: pick(['repeat_customers', 'repeat', 'repeats']),
+      repeatReminders: _jsonMapList(
+        json['repeat_reminders'] ?? json['repeatReminders'],
+      ).map(RepeatReminder.fromJson).toList(),
     );
   }
 }
@@ -386,7 +495,9 @@ class Salon {
   });
 
   final String id;
-  final String name;
+  /// Mutable so a server refresh (owner renamed the salon on the
+  /// website) updates open screens too.
+  String name;
 
   /// Neighbourhood / road inside the city. Mutable so the owner panel
   /// can correct it; old backend JSON may not send it ('' then).
@@ -401,7 +512,7 @@ class Salon {
   final double distanceKm;
   double rating;
   int reviewCount;
-  final String phone;
+  String phone;
   bool isOpen;
 
   /// Token number being served right now. 0 means nobody is being served.
@@ -418,8 +529,8 @@ class Salon {
   /// Mutable so the owner panel can change it.
   String photoUrl;
 
-  final String openTime;
-  final String closeTime;
+  String openTime;
+  String closeTime;
 
   /// Barbers working at this salon. A customer picks one when booking.
   List<String> barbers;
@@ -498,15 +609,21 @@ class Salon {
     return null;
   }
 
-  /// People still waiting behind the person being served.
+  /// People still waiting. When somebody is being served
+  /// (currentNumber > 0) that person is not counted; when nobody is
+  /// serving yet (currentNumber == 0, e.g. the day's first bookings
+  /// on a fresh backend salon) every issued token is waiting.
   int get waiting {
-    if (!isOpen || currentNumber == 0) return 0;
+    if (!isOpen) return 0;
     final count = lastToken - currentNumber;
     return count < 0 ? 0 : count;
   }
 
+  /// No token can be called next. A queue whose first customer has
+  /// not been called yet (currentNumber == 0, lastToken > 0) is NOT
+  /// empty — NEXT must stay tappable to start serving.
   bool get queueEmpty =>
-      !isOpen || currentNumber == 0 || currentNumber > lastToken;
+      !isOpen || lastToken == 0 || currentNumber > lastToken;
 
   int get cheapestPrice {
     final pool = activeServices.isNotEmpty ? activeServices : services;
@@ -537,11 +654,18 @@ class Salon {
           .map(SalonService.fromJson)
           .toList(),
       photoUrl: _jsonString(json['photo_url']),
-      openTime: _jsonString(json['open_time'], '9:00 AM'),
-      closeTime: _jsonString(json['close_time'], '9:00 PM'),
+      // Backend key is opening_time/closing_time; open_time is the
+      // older alias. Reading only the alias pinned every online
+      // salon to the 9 AM - 9 PM fallback.
+      openTime: displayTime(
+        _jsonString(json['opening_time'] ?? json['open_time'], '9:00 AM'),
+      ),
+      closeTime: displayTime(
+        _jsonString(json['closing_time'] ?? json['close_time'], '9:00 PM'),
+      ),
       barbers: _jsonStringList(json['barbers']),
-      latitude: _jsonDoubleOrNull(json['latitude']),
-      longitude: _jsonDoubleOrNull(json['longitude']),
+      latitude: _jsonCoordinate(json['latitude'], 90),
+      longitude: _jsonCoordinate(json['longitude'], 180),
       upiId: _jsonString(json['upi_id']),
       whatsapp: _jsonString(
         json['whatsapp'] ?? json['whatsapp_number'],
@@ -576,6 +700,8 @@ class Salon {
     'last_token': lastToken,
     'services': services.map((s) => s.toJson()).toList(),
     'photo_url': photoUrl,
+    'opening_time': openTime,
+    'closing_time': closeTime,
     'open_time': openTime,
     'close_time': closeTime,
     'barbers': barbers,
@@ -686,6 +812,8 @@ class Booking {
     String? proofCode,
     String? cancelReason,
     String? createdAt,
+    String? salonName,
+    bool? isWalkIn,
   }) {
     return Booking(
       id: id,
@@ -706,8 +834,8 @@ class Booking {
       proofCode: proofCode ?? this.proofCode,
       cancelReason: cancelReason ?? this.cancelReason,
       createdAt: createdAt ?? this.createdAt,
-      salonName: salonName,
-      isWalkIn: isWalkIn,
+      salonName: salonName ?? this.salonName,
+      isWalkIn: isWalkIn ?? this.isWalkIn,
     );
   }
 
@@ -732,7 +860,14 @@ class Booking {
       customerPhone: _jsonString(json['customer_phone'] ?? json['phone']),
       barber: barber,
       timeSlot: _jsonString(json['time_slot']),
-      status: _jsonString(json['status'], 'waiting'),
+      // Backend statuses: waiting / serving / done / skipped /
+      // no_show / cancelled. Normalise the underscore form (and the
+      // old 'served') so every UI check uses one spelling.
+      status: switch (_jsonString(json['status'], 'waiting')) {
+        'no_show' => 'no-show',
+        'served' => 'done',
+        final other => other,
+      },
       autoAssigned: _jsonBool(json['auto_assigned']),
       services: services,
       note: _jsonString(json['note']),
@@ -749,8 +884,11 @@ class Booking {
       ),
       createdAt: _jsonString(json['created_at'] ?? json['date']),
       salonName: _jsonString(json['salon_name']),
+      // Backend source is 'walk_in' (underscore); 'walk-in' was the
+      // app's guess, so online walk-ins never showed the label.
       isWalkIn:
           _jsonBool(json['is_walk_in'] ?? json['walk_in']) ||
+          _jsonString(json['source']) == 'walk_in' ||
           _jsonString(json['source']) == 'walk-in',
     );
   }

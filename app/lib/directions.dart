@@ -13,7 +13,6 @@ import 'store.dart';
 
 // Same premium palette as screens.dart (kept local to avoid a circular
 // import: screens.dart imports this file for the card + screen).
-const _ink = Color(0xFF1B1F1E);
 const _copper = Color(0xFF8F5E33);
 const _gold = Color(0xFFC9A227);
 const _userBlue = Color(0xFF1A73E8);
@@ -763,7 +762,7 @@ class _DirectionScreenState extends State<DirectionScreen>
         '?overview=full&geometries=geojson&steps=true',
       );
       final response = await http
-          .get(uri, headers: const {'User-Agent': 'HaircuttingApp/1.0'})
+          .get(uri, headers: const {'User-Agent': 'HaircuttingApp/1.1'})
           .timeout(const Duration(seconds: 12));
       if (!mounted || seq != _fetchSeq) return;
       if (response.statusCode != 200) {
@@ -1024,7 +1023,7 @@ class _DirectionScreenState extends State<DirectionScreen>
     // Bike ETA: road-route driving time when we have it, else a
     // small-town average speed estimate on the straight distance.
     final bikeMin = _roadSeconds != null
-        ? (_roadSeconds! / 60).ceil()
+        ? (_roadSeconds! / 60).ceil().clamp(1, 1 << 30)
         : (distance == null ? null : _etaMinutes(distance, 25));
 
     return Container(
