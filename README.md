@@ -17,7 +17,11 @@ is served, and every waiting customer's number updates within seconds.
 > runs on **sample salon data** because the backend is not deployed yet.
 > The one-command Oracle deploy kit is ready (`deploy/`), and once it runs
 > and `website/config.js` points at it, the same website switches to real
-> salons, real bookings and one shared live queue across all phones.
+> bookings and one shared live queue across all phones. One catch: on
+> first start the backend seeds the same 6 sample salons into its
+> database, so they must be removed/closed before a real launch —
+> otherwise customers can book fake salons (see
+> `deploy/RELEASE-MORNING-Hindi.md`).
 > Details in [Current status](#current-status--known-limits).
 
 ## How it works
@@ -34,8 +38,9 @@ is served, and every waiting customer's number updates within seconds.
    **Free right now**, **Favourites**, or sort by price (low→high /
    high→low), rating, or nearest first. A **map view** shows every
    salon as a pin (green = open, grey = closed) with a Book/Directions
-   card. **Near me** sorts by real GPS distance — your location stays
-   on your device and is never stored on the server.
+   card. **Near me** sorts by real GPS distance — your location is
+   never stored on our server (map tiles / road route / place search
+   coordinates go to OpenStreetMap/OSRM/Nominatim to draw the map).
 3. Open a salon to see services and prices, barbers, timings, the salon
    photo (or a premium gradient cover when there is no photo), written
    reviews, and the **Direction view**. Closed salons cannot be booked.
@@ -63,10 +68,16 @@ is served, and every waiting customer's number updates within seconds.
 
 ### For salon owners
 
-1. **Add your salon**: self-register with name, area, phone, services and
-   prices, barbers, timings, optional UPI ID, and — only while standing at
-   the salon — a consent-based "use my current location" capture so
-   customers can navigate to you (that location becomes public).
+1. **Add your salon**: self-register on the website with name, city,
+   area, phone, WhatsApp number, services and prices, barbers, timings,
+   optional UPI ID, and — only while standing at the salon — a
+   consent-based "use my current location" capture so customers can
+   navigate to you (that location becomes public). The app's register
+   form is shorter (name/city/area/phone/username/password/UPI/
+   location); services, barbers, timings and WhatsApp are then filled
+   from the panel, otherwise defaults (Haircut ₹150, 9 AM–9 PM, no
+   barbers) apply. Registration shows a one-time **recovery code** —
+   save it; it is the only forgot-password route.
 2. Log in to the Salon Panel (username = your salon id; each owner sees
    only their own salon).
 3. Run the queue per barber with **Next / Skip / No-show**, pause new
@@ -75,9 +86,11 @@ is served, and every waiting customer's number updates within seconds.
    updates within seconds.
 4. Edit barbers, services (price, duration, on/off), weekly hours and
    holidays, an offer, gallery photos, amenities/languages, city/area,
-   open/closed, UPI ID, location, and **salon photo upload** from the
-   phone (resized/compressed on-device; server accepts jpeg/png/webp
-   up to 200 KB, or a photo URL). Reply to customer reviews from the
+   open/closed, UPI ID, location, and salon photo — **upload from the
+   phone gallery on the website** (resized/compressed on-device; server
+   accepts jpeg/png/webp up to 200 KB); in the app you paste a photo
+   URL instead (gallery picking is not in the app yet). Reply to
+   customer reviews from the
    panel, and change your password or make a fresh **recovery code**
    (shown once) for forgot-password resets.
 5. See today's report — total, done, no-shows, cancelled, estimated
@@ -140,9 +153,9 @@ Step-by-step guides in simple Hindi/Hinglish:
   and **walk-in** tokens for customers standing at the shop
 - Edit barbers, services (price/duration/on-off), weekly hours,
   holidays, offer, gallery, amenities/languages, city/area,
-  open/closed, UPI ID, location, and **salon photo upload** from the
-  phone (resized/compressed on-device; server accepts jpeg/png/webp
-  up to 200 KB, or a photo URL)
+  open/closed, UPI ID, location, and salon photo (**gallery upload on
+  the website**, resized/compressed on-device, jpeg/png/webp up to
+  200 KB; **photo URL paste in the app**)
 - Review replies, password change, and one-time **recovery code**
   for forgot-password reset
 - Today's report + **WhatsApp report share**; repeat-customer reminders
@@ -156,8 +169,9 @@ Step-by-step guides in simple Hindi/Hinglish:
 - Offline demo mode with sample data when no backend is configured;
   with the backend, salons/bookings/queue/reviews/owner logins are
   server-side and shared across phones
-- Customer location is used only to compute distance — never stored,
-  and redacted from server logs
+- Customer location is never stored on our server and is redacted
+  from server logs; coordinates go to OpenStreetMap/OSRM/Nominatim
+  only to draw maps, road routes and place suggestions
 - **Oracle deploy kit**: one command on an Oracle Cloud Ubuntu VM brings
   the backend live over HTTPS (systemd service with auto-restart, Caddy
   HTTPS, daily DB backup kept 14 days, secrets generated on the server —
@@ -174,7 +188,8 @@ Local load test against the backend (not the live website):
 | 50 parallel salon-list requests | all succeeded |
 | Owner "Next" (queue advance) | **~4.8 ms average** |
 
-Backend smoke test: **129/129 checks pass** (`server/smoke_test.py` —
+Backend smoke test: **all checks pass** (`server/smoke_test.py` — exact
+count is printed by the run and grows as checks are added;
 registration, login, booking rules, cancel, barber-wise next/skip/no-show,
 barber auto-assign, photo upload limits, reviews, report numbers, rate
 limits, nearby sort, location privacy, DB migration, parallel
@@ -192,8 +207,8 @@ cd server && python smoke_test.py
 | Website (`website/`) | Static HTML, CSS, JavaScript + PWA (manifest + service worker) | `index.html`, `styles.css`, `app.js`, `config.js` (API URL — one line); deployed to GitHub Pages by `.github/workflows/pages.yml` |
 | Mobile app (`app/`) | Flutter (Dart), Android, version 1.1.0+2 | Same flow as the website, incl. map view, Direction view (`flutter_map`/OpenStreetMap) and local notifications |
 | Backend (`server/`) | FastAPI (Python) + SQLite | Only `fastapi` + `uvicorn`; IST-aware "today"; PBKDF2 password hashes, HMAC owner tokens; WAL + transactions so parallel bookings never duplicate a token |
-| Deploy (`deploy/`) | Oracle one-command script, Hindi guides, A4 poster | `oracle-deploy.sh`, `README-Hindi.md`, `OWNER-GUIDE-Hindi.md`, `CUSTOMER-GUIDE-Hindi.md`, `salon-poster.html`, `RELEASE-v1.0.md` |
-| Tests | `server/smoke_test.py` (129 checks) | Run before deploying |
+| Deploy (`deploy/`) | Oracle one-command script, Hindi guides, A4 poster | `oracle-deploy.sh`, `README-Hindi.md`, `OWNER-GUIDE-Hindi.md`, `CUSTOMER-GUIDE-Hindi.md`, `salon-poster.html`, `RELEASE-v1.0.md`, `RELEASE-MORNING-Hindi.md` (release-day checklist) |
+| Tests | `server/smoke_test.py` (full backend smoke suite) | Run before deploying |
 
 ## Project structure
 
@@ -207,7 +222,7 @@ Haircutting/
 ├── server/     # FastAPI + SQLite backend: main.py, README.md,
 │               # requirements.txt, render.yaml, Procfile, smoke_test.py
 ├── deploy/     # Oracle deploy script + Hindi guides + salon poster
-├── .github/    # GitHub Pages deploy workflow for website/
+├── .github/    # Workflows: GitHub Pages (website/) + APK build (app/)
 └── README.md
 ```
 
@@ -255,15 +270,23 @@ Honest list — what is real today and what is not:
 - **Backend deploy is pending.** The code is deploy-ready and the Oracle
   one-command kit is prepared (`deploy/oracle-deploy.sh` +
   `deploy/README-Hindi.md`); until it runs and `website/config.js` points
-  at the live API, the queue is not shared across phones and salon
-  registration cannot complete.
+  at the live API, the queue is not shared across phones and a salon
+  registered in demo mode exists only on that one device. On first
+  start the backend also seeds the 6 sample salons — remove/close them
+  before onboarding real customers, or fake salons stay bookable.
 - **Flutter app**: version **1.1.0+2** in source. The v1.0 APK was
   built by GitHub Actions and is attached to the GitHub Release v1.0;
   a v1.1 APK still needs a fresh Actions build, and `flutter analyze`
   / widget tests still need a machine with Flutter + Android SDK
   (not available in the development environment). The app runs in
   offline demo mode with sample salons until it is built with
-  `--dart-define API_BASE_URL=...` pointing at the live backend.
+  `--dart-define API_BASE_URL=...` pointing at the live backend. The
+  current GitHub Actions APK workflow does **not** pass that define,
+  so its APK is demo-only until the workflow is updated. Also,
+  `app/pubspec.lock` does not yet contain `flutter_map`/`latlong2`;
+  CI's `flutter pub get` resolves them fresh within the pubspec
+  constraints, and its `flutter analyze` step is report-only
+  (continue-on-error), so check that step's output by eye.
 - **No automatic WhatsApp or push notifications** — WhatsApp is a
   deep-link with a ready message (you press send), and turn alerts are
   browser/local notifications. Automatic messaging needs a paid provider.
