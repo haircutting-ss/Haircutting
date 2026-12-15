@@ -92,28 +92,6 @@ MAX_OWNER_REPLY = 500
 
 app = FastAPI(title="Haircutting API")
 
-
-@app.middleware("http")
-async def limit_body_size(request, call_next):
-    # Bahut bada JSON body server ko phansa sakta hai — pehle hi 413.
-    # Sirf salon PUT (photo data URI) ko badi limit milti hai, upar dekho.
-    limit = MAX_BODY_BYTES
-    # Gallery (max 5 photo) register/PUT dono me aa sakti hai.
-    if (request.method == "PUT"
-            and re.fullmatch(r"/api/salons/[^/]+", request.url.path)) \
-            or (request.method == "POST"
-                and request.url.path == "/api/salons/register"):
-        limit = MAX_PHOTO_BODY_BYTES
-    length = request.headers.get("content-length")
-    try:
-        too_big = length is not None and int(length) > limit
-    except ValueError:
-        too_big = False
-    if too_big:
-        return JSONResponse(status_code=413,
-                            content={"detail": "request body too large"})
-    return await call_next(request)
-
 # The website/app are served from other origins, so allow all for now.
 app.add_middleware(
     CORSMiddleware,
@@ -121,6 +99,63 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+class BodyLimitMiddleware:
+    """Bahut bada JSON body server ko phansa sakta hai — pehle hi 413.
+    Sirf salon PUT/register (photo/gallery data URI) ko badi limit
+    milti hai, upar dekho.
+
+    Sirf Content-Length header par bharosa nahi: chunked encoding me
+    header hota hi nahi aur purana check bypass ho jata tha (300 KB
+    chunked body accept ho gayi thi). Isliye asal body gin ke rokte
+    hain — limit se zyada aate hi 413, baaki body waisi ki waisi
+    aage replay ho jati hai."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http" \
+                or scope.get("method") not in ("POST", "PUT", "PATCH"):
+            await self.app(scope, receive, send)
+            return
+        limit = MAX_BODY_BYTES
+        # Gallery (max 5 photo) register/PUT dono me aa sakti hai.
+        if (scope["method"] == "PUT"
+                and re.fullmatch(r"/api/salons/[^/]+", scope["path"])) \
+                or (scope["method"] == "POST"
+                    and scope["path"] == "/api/salons/register"):
+            limit = MAX_PHOTO_BODY_BYTES
+        messages = []
+        total = 0
+        while True:
+            message = await receive()
+            messages.append(message)
+            if message["type"] == "http.request":
+                total += len(message.get("body") or b"")
+                if total > limit:
+                    response = JSONResponse(
+                        status_code=413,
+                        content={"detail": "request body too large"})
+                    await response(scope, receive, send)
+                    return
+                if not message.get("more_body"):
+                    break
+            elif message["type"] == "http.disconnect":
+                break
+        replay = iter(messages)
+
+        async def replay_receive():
+            try:
+                return next(replay)
+            except StopIteration:
+                return await receive()
+
+        await self.app(scope, replay_receive, send)
+
+
+app.add_middleware(BodyLimitMiddleware)
 
 # --- sample data (same 6 salons as app/lib/data.dart) -----------------------
 # Marked sample data: replace with real salons when the app goes live.
@@ -223,7 +258,14 @@ def normalize_phone(raw):
         return None
     if len(str(raw)) > MAX_PHONE_RAW:
         return None
-    digits = re.sub(r"\D", "", str(raw))
+    # Sirf ASCII digit aur +/space/dash/bracket chalega. Pehle \D se
+    # sab non-digit hat jata tha, isliye "call9813333333now" aur
+    # Arabic-Indic/fullwidth digit wala number bhi valid ban jata tha
+    # (Python ka \d unicode digit bhi pakadta hai) — woh asal Indian
+    # mobile nahi hai, history/cancel me bhi ajeeb behave karega.
+    if not re.fullmatch(r"[0-9+\s\-()]+", str(raw).strip()):
+        return None
+    digits = re.sub(r"[^0-9]", "", str(raw))
     if len(digits) == 12 and digits.startswith("91"):
         digits = digits[2:]
     elif len(digits) == 11 and digits.startswith("0"):
@@ -233,11 +275,32 @@ def normalize_phone(raw):
     return None
 
 
+# X-Forwarded-For par bharosa sirf tab, jab server ek trusted proxy
+# (Render / Oracle par Caddy-nginx) ke peeche ho aur operator ne ye
+# env set kiya ho. Bina iske header koi bhi bhej sakta hai — pehle
+# har request me naya XFF bhej kar login/booking rate limit poori
+# tarah bypass ho jata tha. Proxy ke peeche ho toh HAIRCUTTING_
+# TRUST_PROXY=1 set karo (README dekho); tab XFF ki AAKHRI entry
+# asal client hai (proxy use append/set karta hai, client apni
+# entry usse pehle jod sakta hai, baad me nahi).
+TRUST_PROXY = os.environ.get("HAIRCUTTING_TRUST_PROXY", "").strip().lower() \
+    in ("1", "true", "yes")
+
+
 def client_ip(request):
-    # Behind a proxy (Render/Oracle + Caddy) the real IP is in X-Forwarded-For.
     forwarded = request.headers.get("x-forwarded-for") if request else None
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        if TRUST_PROXY:
+            return forwarded.split(",")[-1].strip()
+        # Bharosa nahi hai toh header ko pehchan mat bano — sab
+        # XFF-wali request ek hi bucket me ginno. Sirf header ignore
+        # karna kaafi nahi tha: uvicorn loopback peer (Caddy usi VM
+        # par) ka XFF maan kar scope client hi badal deta hai, isliye
+        # ghumaya hua XFF phir bhi nayi pehchan ban jata tha. Asli
+        # browser XFF bhejta hi nahi; proxy ke peeche ho toh
+        # HAIRCUTTING_TRUST_PROXY=1 set karo, warna rate limit
+        # sabke liye saajha rahega (surakshit, bas sakht).
+        return "untrusted-forwarded-for"
     return request.client.host if request and request.client else "unknown"
 
 
@@ -245,10 +308,50 @@ def client_ip(request):
 # Fine for a single-process server; resets on restart.
 _booking_attempts = {}
 _login_failures = {}
+_change_failures = {}
 _history_attempts = {}
 _report_attempts = {}
 _reset_attempts = {}
+_recovery_attempts = {}
 _rate_lock = threading.Lock()
+_auth_seq = 0
+
+
+def _auth_attempt_reserve(store, key, limit, window_seconds):
+    """Password-check se PEHLE ek slot gin lo, taaki parallel brute
+    force me limit sach me lage. Pehle check-then-append tha: 20
+    parallel galat login me 17 ko 401 mila, limit 10 ki thi.
+    Returns seq (attempt ka number) ya None agar limit paar hai.
+    Sahi password par _auth_attempt_clear, galat par
+    _auth_attempt_failed bulao."""
+    global _auth_seq
+    now = time.time()
+    with _rate_lock:
+        entries = [e for e in store.get(key, [])
+                   if now - e[0] < window_seconds]
+        if len(entries) >= limit:
+            store[key] = entries
+            return None
+        _auth_seq += 1
+        entries.append((now, _auth_seq))
+        store[key] = entries
+        return _auth_seq
+
+
+def _auth_attempt_clear(store, key):
+    """Sahi password: is key ki purani failures saaf."""
+    with _rate_lock:
+        store.pop(key, None)
+
+
+def _auth_attempt_failed(store, key, seq):
+    """Galat password: slot gina hua rahe. Beech me kisi sahi login
+    ne key saaf kar di ho toh apna slot wapas jod do, warna parallel
+    galat attempts sahi login ki aad me maaf ho jayenge."""
+    with _rate_lock:
+        entries = store.setdefault(key, [])
+        if seq not in [e[1] for e in entries]:
+            entries.append((time.time(), seq))
 
 
 def _rate_limited(store, key, limit, window_seconds):
@@ -275,6 +378,12 @@ def clean_str(value, field, max_len, required=False):
         return ""
     if not isinstance(value, str):
         raise HTTPException(400, f"{field} must be text")
+    # Null byte / control character naam-note me save ho jata tha;
+    # woh data kharab karta hai (DB/JSON/UI sab jagah ajeeb). Newline
+    # aur tab chalega (review/note me ho sakta hai).
+    if any(ord(ch) < 32 and ch not in "\n\t" or ord(ch) == 127
+           for ch in value):
+        raise HTTPException(400, f"{field} has invalid characters")
     value = value.strip()
     if len(value) > max_len:
         raise HTTPException(400, f"{field} is too long (max {max_len} characters)")
@@ -289,11 +398,20 @@ def validate_services(raw):
     if len(raw) > MAX_SERVICES:
         raise HTTPException(400, f"too many services (max {MAX_SERVICES})")
     services = []
+    seen_names = set()
     for item in raw:
         if not isinstance(item, dict):
             raise HTTPException(400, "each service needs a name")
         name = clean_str(item.get("name"), "service name",
                          MAX_SERVICE_NAME, required=True)
+        # Ek hi naam ki do service (Haircut 100 + Haircut 200) pehle
+        # accept ho jati thi aur booking chup-chaap aakhri wali price
+        # charge karti thi — customer ko dikhne wala daam alag, kata
+        # alag. Naam case-insensitive unique rakho.
+        if name.lower() in seen_names:
+            raise HTTPException(
+                400, f"duplicate service name '{name}'")
+        seen_names.add(name.lower())
         price_raw = item.get("price", 0)
         # duration_min naya naam hai; purana minutes bhi chalta hai.
         # Dono na hon toh default 30.
@@ -452,6 +570,16 @@ def validate_offer(raw):
         return None
     if not isinstance(raw, dict):
         raise HTTPException(400, "offer must be an object or null")
+    # Offer sirf {title, percent} hai — flat/min_bill/expiry jaisa
+    # field backend me hai hi nahi. Pehle woh chup-chaap ignore ho
+    # jata tha: owner ko lagta discount cap/expiry lagi hai, asal me
+    # percent har booking par lagta rehta tha. Ajnabi field par saaf
+    # 400 do taaki galat ummeed hi na bane.
+    unknown = set(raw) - {"title", "percent"}
+    if unknown:
+        raise HTTPException(
+            400, "offer me sirf title aur percent hota hai; "
+                 f"ye field nahi chalte: {', '.join(sorted(unknown))}")
     title = clean_str(raw.get("title"), "offer title",
                       MAX_OFFER_TITLE, required=True)
     percent_raw = raw.get("percent")
@@ -796,8 +924,11 @@ def _init_db_once():
                                      "queue_paused": "INTEGER DEFAULT 0",
                                      "verified": "INTEGER DEFAULT 0"})
     # Recovery code DB me sirf salt+hash; asal code ek baar dikhta hai.
+    # token_version: recovery-code reset par badhta hai, taaki reset
+    # se pehle ke owner token (chori hue bhi) turant invalid ho jayein.
     _ensure_columns(conn, "owners", {"recovery_salt": "TEXT",
-                                     "recovery_hash": "TEXT"})
+                                     "recovery_hash": "TEXT",
+                                     "token_version": "INTEGER DEFAULT 0"})
     # price = booking ke time ka service price (report ki kamai sahi rahe
     # agar owner baad me price badal de). Purani rows me NULL -> report
     # current price use karega.
@@ -979,6 +1110,16 @@ def get_salon_or_404(salon_id):
 
 WALK_IN_PHONE_PREFIX = "walkin-"
 
+# SQLite INTEGER 64-bit hai; isse bada id query me bind karte hi
+# OverflowError -> 500 aata tha (GET/cancel/review/reply sab par).
+# Aisa id exist hi nahi kar sakta, seedha 404 do.
+MAX_SQLITE_ID = 9223372036854775807
+
+
+def _id_exists_possible(value):
+    return isinstance(value, int) and not isinstance(value, bool) \
+        and 1 <= value <= MAX_SQLITE_ID
+
 
 def booking_to_dict(row):
     """Bookings carry 'token' + 'service' (what the app/website read) and
@@ -1062,9 +1203,13 @@ def make_proof_code(conn):
     return "".join(secrets.choice(_RECOVERY_ALPHABET) for _ in range(6))
 
 
-def make_token(salon_id):
+def make_token(salon_id, token_version=0):
     # Simple signed token: base64(payload) + "." + hmac signature.
-    payload = json.dumps({"salon_id": salon_id, "exp": int(time.time()) + 86400})
+    # tv = owners.token_version us samay ka; reset ke baad purane
+    # token ka tv peeche reh jata hai aur woh invalid ho jata hai.
+    payload = json.dumps({"salon_id": salon_id,
+                          "exp": int(time.time()) + 86400,
+                          "tv": token_version or 0})
     body = base64.urlsafe_b64encode(payload.encode()).decode()
     sig = hmac.new(JWT_SECRET.encode(), body.encode(), hashlib.sha256).hexdigest()
     return body + "." + sig
@@ -1089,14 +1234,27 @@ def check_token(authorization):
         raise HTTPException(401, "bad token")
     if payload["exp"] < time.time():
         raise HTTPException(401, "token expired")
-    return payload["salon_id"]
+    # Purane token me tv nahi hai -> 0 (deploy se pehle ke token reset
+    # hone tak chalte rahenge, phir invalid).
+    tv = payload.get("tv", 0)
+    if isinstance(tv, bool) or not isinstance(tv, int):
+        raise HTTPException(401, "bad token")
+    return payload["salon_id"], tv
 
 
 def require_owner(salon_id, authorization):
     # Owner of THIS salon only — one salon cannot touch another's queue.
-    owner_salon = check_token(authorization)
+    owner_salon, tv = check_token(authorization)
     if owner_salon != salon_id:
         raise HTTPException(403, "not the owner of this salon")
+    # Recovery-code reset ke baad ke purane token yahan rukte hain.
+    conn = connect()
+    row = conn.execute(
+        "SELECT token_version FROM owners WHERE salon_id=?",
+        (salon_id,)).fetchone()
+    conn.close()
+    if row is None or (row["token_version"] or 0) != tv:
+        raise HTTPException(401, "login again")
 
 
 # --- app --------------------------------------------------------------------
@@ -1146,6 +1304,12 @@ def list_salons(lat: str = None, lng: str = None,
         raise HTTPException(400, f"search is too long (max {MAX_SEARCH} characters)")
     raw_lat = lat if lat is not None else latitude
     raw_lng = lng if lng is not None else longitude
+    # Khaali ?lat=&lng= (frontend location na mile toh bhej sakta hai)
+    # matlab location nahi hai — 400 ki jagah normal list do.
+    if raw_lat is not None and not raw_lat.strip():
+        raw_lat = None
+    if raw_lng is not None and not raw_lng.strip():
+        raw_lng = None
     if (raw_lat is None) != (raw_lng is None):
         raise HTTPException(400, "lat and lng must be given together")
     user_lat = user_lng = None
@@ -1393,9 +1557,13 @@ def _closed_reason(row):
 def _parse_service_names(body):
     """services list (names ya {name} objects) ya purana service string.
     Returns list of names, ya None agar kuch bheja hi nahi."""
-    if body.get("services") is not None:
-        raw = body["services"]
-        if not isinstance(raw, list) or not raw:
+    raw = body.get("services")
+    if isinstance(raw, list) and not raw:
+        # Khaali list ke saath service string bhi aaya ho toh use lo;
+        # akeli khaali list matlab service bheja hi nahi.
+        raw = None
+    if raw is not None:
+        if not isinstance(raw, list):
             raise HTTPException(400, "services must be a non-empty list")
         if len(raw) > MAX_BOOKING_SERVICES:
             raise HTTPException(
@@ -1444,7 +1612,10 @@ def _apply_offer(total, offer):
     except (TypeError, ValueError):
         percent = 0
     if percent <= 0:
-        return int(total) if float(total) == int(total) else total
+        # Paisa 2 decimal tak saaf rakho: 10.1 + 20.2 float me
+        # 30.299999999999997 banta tha, woh total/customer ko dikhta tha.
+        total = round(float(total), 2)
+        return int(total) if total == int(total) else total
     discounted = total * (100 - percent) / 100
     return int(math.floor(discounted + 0.5))  # round half up
 
@@ -1687,6 +1858,8 @@ def walk_in_booking(salon_id: str, body: dict,
 @app.get("/api/bookings/{booking_id}")
 def get_booking(booking_id: int):
     init_db()
+    if not _id_exists_possible(booking_id):
+        raise HTTPException(404, "booking not found")
     conn = connect()
     row = conn.execute("SELECT * FROM bookings WHERE id=?", (booking_id,)).fetchone()
     conn.close()
@@ -1704,6 +1877,8 @@ def cancel_booking(booking_id: int, body: dict):
     reason_raw = body.get("reason") if body.get("reason") is not None \
         else body.get("cancel_reason")
     cancel_reason = clean_str(reason_raw, "reason", MAX_CANCEL_REASON)
+    if not _id_exists_possible(booking_id):
+        raise HTTPException(404, "booking not found")
     conn = connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -1763,18 +1938,28 @@ def _advance(salon_id, new_status, barber=None):
         # done/serving nahi kar sakte.
         conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT * FROM salons WHERE id=?", (salon_id,)).fetchone()
+        # Yahan conn.close() karke raise MAT karo: except wala
+        # conn.rollback() band connection par ProgrammingError deta
+        # tha aur saaf 400/404 ki jagah 500 aata tha. Rollback+close
+        # except/finally ka kaam hai.
         if row is None:
-            conn.rollback()
-            conn.close()
             raise HTTPException(404, "salon not found")
         # Booking ki tarah yahan bhi write lock ke andar salon_to_dict
         # (extra queue query) nahi — sirf barbers/current/last chahiye.
         barbers = json.loads(row["barbers"] or "[]")
-        if barber and barber not in barbers:
-            conn.rollback()
-            conn.close()
-            raise HTTPException(400, "no such barber at this salon")
         today = today_local().isoformat()
+        if barber and barber not in barbers:
+            # Barber list se hataya gaya ho par uske customer abhi
+            # queue me hon (barber_queues me woh dikhta bhi hai) toh
+            # owner uski queue aage badha sake — warna woh customer
+            # hamesha ke liye atke rahenge. Bina active booking wala
+            # ajnabi barber -> 400.
+            busy = conn.execute(
+                "SELECT 1 FROM bookings WHERE salon_id=? AND created_date=? "
+                "AND barber=? AND status IN ('waiting','serving') LIMIT 1",
+                (salon_id, today, barber)).fetchone()
+            if not busy:
+                raise HTTPException(400, "no such barber at this salon")
         previous = row["current_number"]
         # Salon-wise branch me `row` booking row se overwrite ho jata hai,
         # isliye last_token pehle alag rakh lo.
@@ -1792,7 +1977,22 @@ def _advance(salon_id, new_status, barber=None):
         serving = pick("serving", barber)
         finished = None
         promoted = None
-        if barber or serving or previous == 0:
+        # Salon-wise, koi serving nahi, par waiting hai: queue asal
+        # bookings se chal rahi hai ya sample salon ke phantom number
+        # (bina booking row wale token) beech me hain? Phantom gap na
+        # ho toh booking-driven chalao — warna serving cancel ke baad
+        # "skip" dabane par head skip hone ki jagah serving ban jata
+        # tha, aur agle din subah current_number kal ke number se
+        # phantom gin-gin kar aage badhta tha. Phantom gap ho (sample
+        # salon) toh purana number-wala behaviour hi sahi hai.
+        booking_driven = bool(barber or serving or previous == 0)
+        if not booking_driven and pick("waiting", None):
+            known = conn.execute(
+                "SELECT COUNT(DISTINCT token_number) FROM bookings "
+                "WHERE salon_id=? AND token_number>? AND token_number<=?",
+                (salon_id, previous, last_token)).fetchone()[0]
+            booking_driven = known >= last_token - previous
+        if booking_driven:
             # Booking-driven flow (barber-wise, or a fresh salon whose queue
             # has not started / is already serving someone).
             if serving:
@@ -1924,7 +2124,9 @@ def salon_report(salon_id: str, authorization: str = Header(None)):
         snapshot = r["price"] if "price" in r.keys() else None
         return snapshot if snapshot is not None \
             else prices.get(r["service_name"], 0)
-    earnings = sum(booking_price(r) for r in todays if r["status"] == "done")
+    # Float jod ka kachra (30.299999...) report me na dikhe.
+    earnings = round(sum(booking_price(r) for r in todays
+                         if r["status"] == "done"), 2)
     hours = []
     for r in todays:
         try:
@@ -1991,6 +2193,8 @@ def add_review(salon_id: str, body: dict):
         raise HTTPException(400, "booking_id is required to post a review")
     if not isinstance(booking_id, int) or isinstance(booking_id, bool):
         raise HTTPException(400, "booking_id must be a number")
+    if not _id_exists_possible(booking_id):
+        raise HTTPException(404, "booking not found at this salon")
     stars = body.get("stars")
     if not isinstance(stars, int) or isinstance(stars, bool) or stars < 1 or stars > 5:
         raise HTTPException(400, "stars must be 1 to 5")
@@ -2050,6 +2254,8 @@ def reply_review(salon_id: str, review_id: int, body: dict,
     init_db()
     require_owner(salon_id, authorization)
     reply = clean_str(body.get("reply"), "reply", MAX_OWNER_REPLY)
+    if not _id_exists_possible(review_id):
+        raise HTTPException(404, "review not found at this salon")
     conn = connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -2108,25 +2314,28 @@ def login(body: dict, request: Request):
     password = body.get("password")
     if not isinstance(password, str) or len(password) > MAX_PASSWORD:
         raise HTTPException(400, "password must be text")
+    # Username salon id hai, jo hamesha slug (chhote akshar) banta
+    # hai. Register par "CycleProbe" chunne wala owner login par wahi
+    # case likhe toh pehle 401 milta tha — slug karke dekho.
+    if re.search(r"[a-z0-9]", username.lower()):
+        username = slugify(username)
     # Rate limit: 10 failed logins per IP+username in 10 minutes -> 429.
+    # Slot password-check se pehle gina jata hai (parallel brute force
+    # me bhi limit lage), sahi password par saaf ho jata hai.
     key = (client_ip(request), username)
-    now = time.time()
-    with _rate_lock:
-        failures = [t for t in _login_failures.get(key, []) if now - t < 600]
-        _login_failures[key] = failures
-    if len(failures) >= 10:
+    seq = _auth_attempt_reserve(_login_failures, key, 10, 600)
+    if seq is None:
         raise HTTPException(429, "too many failed logins, try again later")
     conn = connect()
     row = conn.execute("SELECT * FROM owners WHERE username=?", (username,)).fetchone()
     conn.close()
     if row is None or not hmac.compare_digest(
             hash_password(password, row["salt"]), row["pw_hash"]):
-        with _rate_lock:
-            _login_failures.setdefault(key, []).append(now)
+        _auth_attempt_failed(_login_failures, key, seq)
         raise HTTPException(401, "wrong username or password")
-    with _rate_lock:
-        _login_failures.pop(key, None)
-    return {"token": make_token(row["salon_id"]), "salon_id": row["salon_id"]}
+    _auth_attempt_clear(_login_failures, key)
+    return {"token": make_token(row["salon_id"], row["token_version"]),
+            "salon_id": row["salon_id"]}
 
 
 def _validate_new_password(password):
@@ -2138,20 +2347,37 @@ def _validate_new_password(password):
     return password
 
 
-def _set_owner_password(conn, salon_id, new_password):
+def _set_owner_password(conn, salon_id, new_password, kill_tokens=False):
     salt = secrets.token_hex(16)
-    conn.execute("UPDATE owners SET salt=?, pw_hash=? WHERE salon_id=?",
-                 (salt, hash_password(new_password, salt), salon_id))
+    if kill_tokens:
+        # Recovery reset: purane saare owner token invalid (chori hua
+        # token reset ke baad bhi 24 ghante chalta tha pehle).
+        conn.execute(
+            "UPDATE owners SET salt=?, pw_hash=?, "
+            "token_version=COALESCE(token_version, 0) + 1 "
+            "WHERE salon_id=?",
+            (salt, hash_password(new_password, salt), salon_id))
+    else:
+        # Login hote hue change-password: session chalta rahe
+        # (website/app token nahi badalte), isliye version wahi.
+        conn.execute("UPDATE owners SET salt=?, pw_hash=? WHERE salon_id=?",
+                     (salt, hash_password(new_password, salt), salon_id))
 
 
 @app.post("/api/auth/recovery-code")
-def new_recovery_code(body: dict, authorization: str = Header(None)):
+def new_recovery_code(body: dict, request: Request,
+                      authorization: str = Header(None)):
     """Owner naya recovery code banaye — purana turant invalid.
-    Code sirf is response me dikhta hai, DB me hash hai."""
+    Code sirf is response me dikhta hai, DB me hash hai.
+    Rate limit: 10/hour per IP+salon (token chori ho toh bhi code
+    baar-baar ghuma kar owner ko pareshan na kare)."""
     init_db()
     salon_id = clean_str(body.get("salon_id"), "salon_id",
                          MAX_USERNAME + 20, required=True)
     require_owner(salon_id, authorization)
+    if _rate_limited(_recovery_attempts, (client_ip(request), salon_id),
+                     10, 3600):
+        raise HTTPException(429, "too many recovery codes, try again later")
     conn = connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -2193,7 +2419,7 @@ def reset_password(body: dict, request: Request):
                     hash_password(code, row["recovery_salt"]),
                     row["recovery_hash"]):
             raise HTTPException(401, "invalid recovery code")
-        _set_owner_password(conn, salon_id, new_password)
+        _set_owner_password(conn, salon_id, new_password, kill_tokens=True)
         conn.execute(
             "UPDATE owners SET recovery_salt=NULL, recovery_hash=NULL "
             "WHERE salon_id=?", (salon_id,))
@@ -2207,8 +2433,12 @@ def reset_password(body: dict, request: Request):
 
 
 @app.post("/api/auth/change-password")
-def change_password(body: dict, authorization: str = Header(None)):
-    """Owner login hote hue password badle (current password chahiye)."""
+def change_password(body: dict, request: Request,
+                    authorization: str = Header(None)):
+    """Owner login hote hue password badle (current password chahiye).
+    Galat current password par login jaisa rate limit (10 fails /
+    10 min per IP+salon) — pehle token haath lag jaye toh current
+    password unlimited guess ho sakta tha."""
     init_db()
     salon_id = clean_str(body.get("salon_id"), "salon_id",
                          MAX_USERNAME + 20, required=True)
@@ -2217,6 +2447,12 @@ def change_password(body: dict, authorization: str = Header(None)):
     if not isinstance(current, str) or len(current) > MAX_PASSWORD:
         raise HTTPException(400, "current_password must be text")
     new_password = _validate_new_password(body.get("new_password"))
+    key = (client_ip(request), salon_id)
+    seq = _auth_attempt_reserve(_change_failures, key, 10, 600)
+    if seq is None:
+        raise HTTPException(
+            429, "too many wrong current-password attempts, "
+                 "try again later")
     conn = connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -2226,9 +2462,11 @@ def change_password(body: dict, authorization: str = Header(None)):
             raise HTTPException(404, "salon not found")
         if not hmac.compare_digest(hash_password(current, row["salt"]),
                                    row["pw_hash"]):
+            _auth_attempt_failed(_change_failures, key, seq)
             raise HTTPException(401, "current password is wrong")
         _set_owner_password(conn, salon_id, new_password)
         conn.commit()
+        _auth_attempt_clear(_change_failures, key)
         return {"ok": True, "salon_id": salon_id}
     except BaseException:
         conn.rollback()

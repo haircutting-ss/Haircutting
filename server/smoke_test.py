@@ -24,12 +24,19 @@ cycle-1 (gallery/amenities/languages/offer/weekly_hours/holidays/
 queue_paused/verified-ignore, duration_min/active, services-list
 booking + note/style_link/total/est/proof, closed/paused 409, walk-in,
 history, cancel reason, barber_rating/owner reply, salon report,
-recovery code/reset/change password).
+recovery code/reset/change password) aur cycle-3 edge cases (offer
+round/flat-min-expiry reject/report snapshot, paused/holiday token
+gap, parallel same-phone/walk-in+online/cancel/reset, deleted
+barber, salon-wise skip, history privacy, bada id/chunked body/
+unicode phone/duplicate service/float paisa, login/change/recovery
+brute force, XFF spoof + trust-proxy mode, reset ke baad purana
+token invalid).
 Prints PASS/FAIL for each step and a final verdict.
 
 Run from the server/ folder:  python smoke_test.py
 """
 import base64
+import http.client
 import json
 import os
 import re
@@ -1688,6 +1695,487 @@ def main():
             reset_statuses.append(st)
         check("reset-password rate limit (10 attempts, phir 429)",
               reset_statuses == [401] * 5 + [429], f"{reset_statuses}")
+
+        # 28. Cycle-3 edge cases: offer hisaab, paused/holiday token
+        # gap, parallel same-phone/walk-in+online/cancel/reset,
+        # deleted barber, salon-wise skip, history privacy, badi/
+        # galat input (bada id, chunked body, unicode phone, duplicate
+        # service, float paisa), login/change/recovery brute force,
+        # XFF spoof, reset ke baad purana token invalid.
+        def edge_register(username, phone, barbers=None, services=None):
+            st, reg, _ = call("POST", "/api/salons/register", {
+                "name": username + " Salon", "phone": phone,
+                "password": "edge-pass-1", "username": username,
+                "barbers": barbers if barbers is not None else ["E1", "E2"],
+                "services": services or [
+                    {"name": "Haircut", "price": 199, "minutes": 20},
+                    {"name": "Beard", "price": 80, "minutes": 10},
+                    {"name": "FloatA", "price": 10.1, "minutes": 10},
+                    {"name": "FloatB", "price": 20.2, "minutes": 10}]})
+            return st, reg
+
+        _, edge_reg = edge_register("EdgeCaseSalon", "9831000099")
+        edge_id = edge_reg["salon"]["id"]
+        edge_token = edge_reg["token"]
+        st_case, _, _ = call("POST", "/api/auth/login", {
+            "username": "EdgeCaseSalon", "password": "edge-pass-1"})
+        st_slug, _, _ = call("POST", "/api/auth/login", {
+            "username": "edgecasesalon", "password": "edge-pass-1"})
+        check("edge login: register wala username case bhi chale",
+              edge_id == "edgecasesalon" and st_case == 200
+              and st_slug == 200, f"id={edge_id} case={st_case}")
+
+        # Offer: 50% par 199 -> 100 (round half up); flat/min_bill/
+        # expiry field backend me hai hi nahi -> saaf 400, purana offer
+        # bacha; 0% = pura daam; 90% walk-in par bhi lage.
+        call("PUT", f"/api/salons/{edge_id}",
+             {"offer": {"title": "Half", "percent": 50}}, token=edge_token)
+        _, ob1, _ = book(edge_id, "9831000001", "E1")
+        bad_offer = []
+        for extra in ({"flat": 50}, {"min_bill": 500},
+                      {"expiry": "2099-01-01"}):
+            st, _, _ = call("PUT", f"/api/salons/{edge_id}", {
+                "offer": {"title": "X", "percent": 10, **extra}},
+                token=edge_token)
+            bad_offer.append(st)
+        _, edge_now, _ = call("GET", f"/api/salons/{edge_id}")
+        call("PUT", f"/api/salons/{edge_id}",
+             {"offer": {"title": "Zero", "percent": 0}}, token=edge_token)
+        _, ob2, _ = book(edge_id, "9831000002", "E1", service="Beard")
+        call("PUT", f"/api/salons/{edge_id}",
+             {"offer": {"title": "Big", "percent": 90}}, token=edge_token)
+        _, ob3, _ = call("POST", f"/api/salons/{edge_id}/walk-in",
+                         {"customer_name": "Walk Offer",
+                          "service": "Haircut"}, token=edge_token)
+        call("PUT", f"/api/salons/{edge_id}", {"offer": None},
+             token=edge_token)
+        check("edge offer: 50% round-half-up, 0%, 90% walk-in, "
+              "flat/min/expiry 400",
+              ob1.get("total_price") == 100 and bad_offer == [400] * 3
+              and edge_now.get("offer", {}).get("percent") == 50
+              and ob2.get("total_price") == 80
+              and ob3.get("total_price") == 20,
+              f"ob1={ob1.get('total_price')} bad={bad_offer} "
+              f"ob2={ob2.get('total_price')} ob3={ob3.get('total_price')}")
+
+        # Report kamai offer-discount snapshot se; baad me offer hatao
+        # + price badhao, kamai wahi rahe. Walk-in done bhi gine.
+        _, rep_reg = edge_register(
+            "edge-report", "9831000098", barbers=["R1"],
+            services=[{"name": "Cut", "price": 200, "minutes": 20}])
+        rep_id, rep_token = rep_reg["salon"]["id"], rep_reg["token"]
+        call("PUT", f"/api/salons/{rep_id}",
+             {"offer": {"title": "Quarter", "percent": 25}},
+             token=rep_token)
+        book(rep_id, "9831000003", "R1", service="Cut")
+        call("POST", f"/api/salons/{rep_id}/walk-in",
+             {"customer_name": "Walk Report", "service": "Cut"},
+             token=rep_token)
+        for _ in range(3):  # token1 serving, token1 done+2 serving, 2 done
+            call("POST", f"/api/salons/{rep_id}/next", {"barber": "R1"},
+                 token=rep_token)
+        call("PUT", f"/api/salons/{rep_id}", {
+            "offer": None,
+            "services": [{"name": "Cut", "price": 999, "minutes": 20}]},
+            token=rep_token)
+        _, rep_report, _ = call("GET", f"/api/salons/{rep_id}/report",
+                                token=rep_token)
+        check("edge report kamai: discount snapshot 150+150, "
+              "price badalne par bhi wahi",
+              rep_report.get("today", {}).get("done") == 2
+              and rep_report.get("today", {}).get("estimated_earnings")
+              == 300, f"{rep_report.get('today')}")
+
+        # Paused / holiday / band din: booking 409 aur token gap nahi
+        # (last_token 3 hai, agli safal booking token 4 hi mile).
+        call("PUT", f"/api/salons/{edge_id}", {"queue_paused": True},
+             token=edge_token)
+        st_paused, _, _ = book(edge_id, "9831000004", "E1")
+        call("PUT", f"/api/salons/{edge_id}",
+             {"queue_paused": False, "holidays": [today_iso]},
+             token=edge_token)
+        st_holiday, _, _ = book(edge_id, "9831000005", "E1")
+        closed_today = dict(all_open_hours)
+        closed_today[today_key] = {"open": "09:00", "close": "21:00",
+                                   "closed": True}
+        call("PUT", f"/api/salons/{edge_id}",
+             {"holidays": [], "weekly_hours": closed_today},
+             token=edge_token)
+        st_closed, _, _ = book(edge_id, "9831000006", "E1")
+        call("PUT", f"/api/salons/{edge_id}", {"weekly_hours": None},
+             token=edge_token)
+        st_ok, ob4, _ = book(edge_id, "9831000007", "E1")
+        check("edge paused/holiday/band-din 409, token gap nahi (4)",
+              (st_paused, st_holiday, st_closed) == (409, 409, 409)
+              and st_ok == 200 and ob4.get("token") == 4,
+              f"{(st_paused, st_holiday, st_closed, st_ok)} "
+              f"token={ob4.get('token')}")
+
+        # Parallel: ek hi phone 20 ek saath -> sirf 1 booking.
+        _, par_reg = edge_register("edge-par-same", "9831000097")
+        par_id = par_reg["salon"]["id"]
+        with ThreadPoolExecutor(max_workers=20) as pool:
+            same_results = list(pool.map(
+                lambda _: book(par_id, "9831000010", "E1"), range(20)))
+        same_codes = [r[0] for r in same_results]
+        check("edge 20 parallel same phone -> 1 ok, baaki 409/429, "
+              "500 nahi",
+              same_codes.count(200) == 1
+              and all(c in (200, 409, 429) for c in same_codes),
+              f"{sorted(same_codes)}")
+
+        # Parallel walk-in + online 24 ek saath -> token 1-24 alag.
+        _, mix_reg = edge_register("edge-par-mix", "9831000096")
+        mix_id, mix_token = mix_reg["salon"]["id"], mix_reg["token"]
+
+        def mix_booking(i):
+            if i % 2:
+                return call("POST", f"/api/salons/{mix_id}/walk-in",
+                            {"customer_name": f"Mix Walk {i}",
+                             "service": "Haircut"}, token=mix_token)
+            return book(mix_id, f"98310001{i:02d}", "any")
+        with ThreadPoolExecutor(max_workers=24) as pool:
+            mix_results = list(pool.map(mix_booking, range(24)))
+        mix_tokens = sorted(r[1].get("token") for r in mix_results)
+        check("edge 24 parallel walk-in+online -> token 1-24, "
+              "duplicate nahi",
+              all(r[0] == 200 for r in mix_results)
+              and mix_tokens == list(range(1, 25)), f"{mix_tokens}")
+
+        # Parallel cancel ek hi booking -> 1 ok, baaki 409.
+        _, cancel_booking, _ = book(par_id, "9831000011", "E1")
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            cancel_codes = [r[0] for r in pool.map(
+                lambda _: call(
+                    "POST", f"/api/bookings/{cancel_booking['id']}/cancel",
+                    {"phone": "9831000011"}), range(10))]
+        check("edge 10 parallel cancel -> 1 ok, 9x409",
+              sorted(cancel_codes) == [200] + [409] * 9,
+              f"{sorted(cancel_codes)}")
+
+        # Parallel reset ek hi recovery code -> 1 ok, baaki 401.
+        _, reset_reg = edge_register("edge-par-reset", "9831000095")
+        reset_id = reset_reg["salon"]["id"]
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            reset_codes = [r[0] for r in pool.map(
+                lambda _: call("POST", "/api/auth/reset-password", {
+                    "salon_id": reset_id,
+                    "recovery_code": reset_reg["recovery_code"],
+                    "new_password": "edge-pass-2"}), range(10))]
+        check("edge 10 parallel reset same code -> 1 ok, 9x401",
+              sorted(reset_codes) == [200] + [401] * 9,
+              f"{sorted(reset_codes)}")
+
+        # Barber delete: uske serving/waiting customer atke nahi,
+        # barber-wise next chale; bina-booking ajnabi barber 400.
+        _, del_reg = edge_register("edge-del-barber", "9831000094",
+                                   barbers=["D1", "D2"])
+        del_id, del_token = del_reg["salon"]["id"], del_reg["token"]
+        book(del_id, "9831000012", "D1")
+        book(del_id, "9831000013", "D1")
+        call("POST", f"/api/salons/{del_id}/next", {"barber": "D1"},
+             token=del_token)
+        call("PUT", f"/api/salons/{del_id}", {"barbers": ["D2"]},
+             token=del_token)
+        st_del1, adv1, _ = call("POST", f"/api/salons/{del_id}/next",
+                                {"barber": "D1"}, token=del_token)
+        st_del2, adv2, _ = call("POST", f"/api/salons/{del_id}/next",
+                                {"barber": "D1"}, token=del_token)
+        st_del3, _, _ = call("POST", f"/api/salons/{del_id}/next",
+                             {"barber": "D1"}, token=del_token)
+        st_ghost, _, _ = call("POST", f"/api/salons/{del_id}/next",
+                              {"barber": "Ghost"}, token=del_token)
+        check("edge deleted barber queue aage badhe, ajnabi barber 400",
+              st_del1 == 200 and adv1.get("finished_token") == 1
+              and adv1.get("now_serving") == 2
+              and st_del2 == 200 and adv2.get("finished_token") == 2
+              and (st_del3, st_ghost) == (400, 400),
+              f"{(st_del1, st_del2, st_del3, st_ghost)} {adv1}")
+
+        # Salon-wise skip: serving cancel ke baad head skip ho,
+        # serving na ban jaye.
+        _, skip_reg = edge_register("edge-skip", "9831000093",
+                                    barbers=["S1"])
+        skip_id, skip_token = skip_reg["salon"]["id"], skip_reg["token"]
+        _, sk1, _ = book(skip_id, "9831000014", "S1")
+        book(skip_id, "9831000015", "S1")
+        book(skip_id, "9831000016", "S1")
+        call("POST", f"/api/salons/{skip_id}/next", {}, token=skip_token)
+        call("POST", f"/api/bookings/{sk1['id']}/cancel",
+             {"phone": "9831000014"})
+        st_skip, skip_adv, _ = call("POST", f"/api/salons/{skip_id}/skip",
+                                    {}, token=skip_token)
+        check("edge salon-wise skip: head token2 skipped, token3 serving",
+              st_skip == 200 and skip_adv.get("finished_token") == 2
+              and skip_adv.get("now_serving") == 3, f"{skip_adv}")
+
+        # History privacy: dusre phone ki history/note na dikhe,
+        # walk-in (bina phone) kisi ki history me na aaye.
+        _, hist_reg = edge_register(
+            "edge-history", "9831000092", barbers=["H1"],
+            services=[{"name": "Cut", "price": 150, "minutes": 20}])
+        hist_id, hist_token = hist_reg["salon"]["id"], hist_reg["token"]
+        call("POST", "/api/bookings", {
+            "salon_id": hist_id, "service": "Cut", "barber": "H1",
+            "customer_name": "Private A", "customer_phone": "9831000017",
+            "note": "secret note A"})
+        book(hist_id, "9831000018", "H1", service="Cut", name="Private B")
+        call("POST", f"/api/salons/{hist_id}/walk-in",
+             {"customer_name": "Walk Private", "service": "Cut"},
+             token=hist_token)
+        _, hist_a, _ = call("GET",
+                            "/api/bookings/history?phone=9831000017")
+        _, hist_b, _ = call("GET",
+                            "/api/bookings/history?phone=9831000018")
+        check("edge history privacy: sirf apni booking, dusre ka "
+              "naam/note nahi",
+              len(hist_a) == 1 and hist_a[0].get("note") == "secret note A"
+              and len(hist_b) == 1
+              and hist_b[0].get("customer_name") == "Private B"
+              and "secret" not in json.dumps(hist_b),
+              f"a={len(hist_a)} b={len(hist_b)}")
+
+        # Customer ke bheje price/status/token/proof ignore hon;
+        # services=[] ke saath service string chale.
+        st_cust, cust_b, _ = call("POST", "/api/bookings", {
+            "salon_id": hist_id, "services": [], "service": "Cut",
+            "barber": "H1", "customer_name": "Cheater",
+            "customer_phone": "9831000019", "price": 1, "total_price": 1,
+            "status": "done", "token_number": 999,
+            "proof_code": "HACKED", "source": "walk_in"})
+        check("edge customer price/status/token/proof ignore, "
+              "services=[] + service chale",
+              st_cust == 200 and cust_b.get("total_price") == 150
+              and cust_b.get("status") == "waiting"
+              and cust_b.get("proof_code") != "HACKED"
+              and cust_b.get("source") == "online"
+              and cust_b.get("token") != 999, f"{cust_b}")
+
+        # Bada id (SQLite 64-bit se bada) -> 404, 500 kabhi nahi.
+        huge = 99999999999999999999999
+        huge_codes = [
+            call("GET", f"/api/bookings/{huge}")[0],
+            call("POST", f"/api/bookings/{huge}/cancel",
+                 {"phone": "9831000020"})[0],
+            call("POST", f"/api/salons/{edge_id}/reviews", {
+                "booking_id": huge, "stars": 5,
+                "phone": "9831000020"})[0],
+            call("PUT", f"/api/salons/{edge_id}/reviews/{huge}/reply",
+                 {"reply": "hi"}, token=edge_token)[0],
+        ]
+        check("edge bahut bada booking/review id -> 404, 500 nahi",
+              huge_codes == [404] * 4, f"{huge_codes}")
+
+        # Galat phone type/format + duplicate service naam.
+        st_uni, _, _ = book(edge_id, "٩٨٧٦٥٤٣٢١٠", "E1")
+        st_letters, _, _ = book(edge_id, "call9831000021now", "E1")
+        st_dup_reg, _ = edge_register(
+            "edge-dup-service", "9831000091", services=[
+                {"name": "Haircut", "price": 100, "minutes": 20},
+                {"name": "haircut", "price": 200, "minutes": 20}])
+        st_dup_put, _, _ = call("PUT", f"/api/salons/{edge_id}", {
+            "services": [{"name": "Cut", "price": 100, "minutes": 20},
+                         {"name": "Cut", "price": 200, "minutes": 20}]},
+            token=edge_token)
+        _, edge_after_dup, _ = call("GET", f"/api/salons/{edge_id}")
+        check("edge unicode/letters phone 400, duplicate service 400",
+              (st_uni, st_letters, st_dup_reg, st_dup_put)
+              == (400, 400, 400, 400)
+              and len(edge_after_dup.get("services", [])) == 4,
+              f"{(st_uni, st_letters, st_dup_reg, st_dup_put)}")
+
+        # Float paisa saaf (10.1+20.2=30.3), control-char naam 400,
+        # booking me 11 services 400.
+        st_float, float_b, _ = call("POST", "/api/bookings", {
+            "salon_id": edge_id, "services": ["FloatA", "FloatB"],
+            "barber": "E1", "customer_name": "Float Cust",
+            "customer_phone": "9831000022"})
+        st_ctrl, _, _ = call("POST", "/api/bookings", {
+            "salon_id": edge_id, "service": "Haircut", "barber": "E1",
+            "customer_name": "A\x00B", "customer_phone": "9831000023"})
+        st_many, _, _ = call("POST", "/api/bookings", {
+            "salon_id": edge_id, "services": ["Haircut"] * 11,
+            "barber": "E1", "customer_name": "Many",
+            "customer_phone": "9831000024"})
+        check("edge float total 30.3 saaf, control-char/11-service 400",
+              st_float == 200 and float_b.get("total_price") == 30.3
+              and (st_ctrl, st_many) == (400, 400),
+              f"float={float_b.get('total_price')} "
+              f"{(st_ctrl, st_many)}")
+
+        # Chunked body: Content-Length nahi hai toh bhi bada body
+        # 413; chhota chunked booking normal chale.
+        def chunked_booking(payload):
+            conn = http.client.HTTPConnection("127.0.0.1", PORT,
+                                              timeout=15)
+            conn.putrequest("POST", "/api/bookings")
+            conn.putheader("Content-Type", "application/json")
+            conn.putheader("Transfer-Encoding", "chunked")
+            conn.endheaders()
+            for i in range(0, len(payload), 65536):
+                chunk = payload[i:i + 65536]
+                conn.send(b"%x\r\n" % len(chunk) + chunk + b"\r\n")
+            conn.send(b"0\r\n\r\n")
+            resp = conn.getresponse()
+            resp.read()
+            conn.close()
+            return resp.status
+        big_chunked = chunked_booking(json.dumps({
+            "salon_id": edge_id, "service": "Haircut", "barber": "E1",
+            "customer_name": "Chunk Big",
+            "customer_phone": "9831000025",
+            "pad": "x" * 300000}).encode())
+        small_chunked = chunked_booking(json.dumps({
+            "salon_id": edge_id, "service": "Haircut", "barber": "E1",
+            "customer_name": "Chunk Small",
+            "customer_phone": "9831000026"}).encode())
+        check("edge chunked bada body 413, chhota chunked booking 200",
+              (big_chunked, small_chunked) == (413, 200),
+              f"{(big_chunked, small_chunked)}")
+
+        # Login brute force parallel: limit 10 sach me lage.
+        edge_register("edge-brute", "9831000090")
+        with ThreadPoolExecutor(max_workers=20) as pool:
+            brute_codes = sorted(r[0] for r in pool.map(
+                lambda _: call("POST", "/api/auth/login", {
+                    "username": "edge-brute", "password": "galat-pass"}),
+                range(20)))
+        check("edge 20 parallel galat login -> 10x401 + 10x429",
+              brute_codes == [401] * 10 + [429] * 10, f"{brute_codes}")
+
+        # XFF ghuma kar rate limit bypass nahi (proxy trust off hai).
+        edge_register("edge-xff", "9831000089")
+        xff_codes = [call("POST", "/api/auth/login", {
+            "username": "edge-xff", "password": "galat-pass"},
+            headers={"X-Forwarded-For": f"10.9.8.{i}"})[0]
+            for i in range(12)]
+        check("edge X-Forwarded-For ghumane par bhi login limit lage",
+              xff_codes == [401] * 10 + [429] * 2, f"{xff_codes}")
+
+        # Change-password brute force: 10 galat current, phir 429.
+        _, chg_reg = edge_register("edge-change", "9831000088")
+        chg_id, chg_token = chg_reg["salon"]["id"], chg_reg["token"]
+        chg_codes = [call("POST", "/api/auth/change-password", {
+            "salon_id": chg_id, "current_password": "galat-pass",
+            "new_password": "edge-pass-2"}, token=chg_token)[0]
+            for _ in range(11)]
+        check("edge change-password brute -> 10x401 + 429",
+              chg_codes == [401] * 10 + [429], f"{chg_codes}")
+
+        # Recovery code baar-baar banana bhi rate-limited.
+        _, rec_reg2 = edge_register("edge-rec-limit", "9831000087")
+        rec2_id = rec_reg2["salon"]["id"]
+        rec_codes = [call("POST", "/api/auth/recovery-code",
+                          {"salon_id": rec2_id},
+                          token=rec_reg2["token"])[0]
+                     for _ in range(11)]
+        check("edge recovery-code banana -> 10 ok + 429",
+              rec_codes == [200] * 10 + [429], f"{rec_codes}")
+
+        # Reset ke baad purana token invalid; change-password ke baad
+        # wahi session chale (website/app token nahi badalte).
+        _, tok_reg = edge_register("edge-token", "9831000086")
+        tok_id, old_token = tok_reg["salon"]["id"], tok_reg["token"]
+        call("POST", "/api/auth/reset-password", {
+            "salon_id": tok_id,
+            "recovery_code": tok_reg["recovery_code"],
+            "new_password": "edge-pass-2"})
+        st_old_tok, _, _ = call("PUT", f"/api/salons/{tok_id}",
+                                {"area": "Purana Token"},
+                                token=old_token)
+        _, tok_auth, _ = call("POST", "/api/auth/login", {
+            "username": tok_id, "password": "edge-pass-2"})
+        new_token = tok_auth.get("token")
+        st_new_tok, _, _ = call("PUT", f"/api/salons/{tok_id}",
+                                {"area": "Naya Token"}, token=new_token)
+        call("POST", "/api/auth/change-password", {
+            "salon_id": tok_id, "current_password": "edge-pass-2",
+            "new_password": "edge-pass-3"}, token=new_token)
+        st_after_change, _, _ = call("PUT", f"/api/salons/{tok_id}",
+                                     {"area": "Change Ke Baad"},
+                                     token=new_token)
+        check("edge reset ke baad purana token 401, change ke baad "
+              "session chale",
+              (st_old_tok, st_new_tok, st_after_change) == (401, 200, 200),
+              f"{(st_old_tok, st_new_tok, st_after_change)}")
+
+        # Dusre salon ka recovery code na chale; apna code lowercase
+        # bina-dash chale.
+        _, rec_a = edge_register("edge-rec-a", "9831000085")
+        _, rec_b = edge_register("edge-rec-b", "9831000084")
+        st_other_code, _, _ = call("POST", "/api/auth/reset-password", {
+            "salon_id": rec_b["salon"]["id"],
+            "recovery_code": rec_a["recovery_code"],
+            "new_password": "edge-pass-9"})
+        st_own_code, _, _ = call("POST", "/api/auth/reset-password", {
+            "salon_id": rec_a["salon"]["id"],
+            "recovery_code": rec_a["recovery_code"].replace(
+                "-", "").lower(),
+            "new_password": "edge-pass-9"})
+        check("edge dusre salon ka recovery code 401, apna "
+              "lowercase-bina-dash 200",
+              (st_other_code, st_own_code) == (401, 200),
+              f"{(st_other_code, st_own_code)}")
+
+        # Khaali lat/lng = location nahi, normal list; adhoora 400.
+        st_empty_loc, empty_loc, _ = call("GET", "/api/salons?lat=&lng=")
+        st_half_loc, _, _ = call("GET", "/api/salons?lat=24.75&lng=")
+        check("edge khaali lat/lng par list, adhoora lat/lng 400",
+              st_empty_loc == 200 and isinstance(empty_loc, list)
+              and len(empty_loc) >= 6 and st_half_loc == 400,
+              f"{(st_empty_loc, st_half_loc)}")
+
+        # Trusted proxy mode (HAIRCUTTING_TRUST_PROXY=1): XFF ki
+        # aakhri entry asal client; usi IP par limit, dusri IP alag,
+        # aage jodi hui spoof entry se bypass nahi.
+        proxy_tmp = tempfile.NamedTemporaryFile(suffix=".db",
+                                                delete=False)
+        proxy_tmp.close()
+        os.unlink(proxy_tmp.name)
+        proxy_base = "http://127.0.0.1:8003"
+        proxy_env = dict(env, HAIRCUTTING_DB=proxy_tmp.name,
+                         HAIRCUTTING_TRUST_PROXY="1")
+        proxy_proc = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "main:app",
+             "--port", "8003"],
+            cwd=os.path.dirname(os.path.abspath(__file__)),
+            env=proxy_env, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL)
+        try:
+            started = wait_for_server(proxy_proc, base=proxy_base)
+            proxy_codes = []
+            if started:
+                for _ in range(11):
+                    proxy_codes.append(call(
+                        "POST", "/api/auth/login",
+                        {"username": "style-point",
+                         "password": "galat-pass"},
+                        headers={"X-Forwarded-For": "1.2.3.4"},
+                        base=proxy_base)[0])
+                proxy_codes.append(call(
+                    "POST", "/api/auth/login",
+                    {"username": "style-point", "password": "galat-pass"},
+                    headers={"X-Forwarded-For": "5.6.7.8"},
+                    base=proxy_base)[0])
+                proxy_codes.append(call(
+                    "POST", "/api/auth/login",
+                    {"username": "style-point", "password": "galat-pass"},
+                    headers={"X-Forwarded-For": "9.9.9.9, 1.2.3.4"},
+                    base=proxy_base)[0])
+            check("edge trust-proxy: XFF aakhri entry par limit, "
+                  "spoof prefix bypass nahi",
+                  started
+                  and proxy_codes == [401] * 10 + [429, 401, 429],
+                  f"started={started} codes={proxy_codes}")
+        finally:
+            proxy_proc.terminate()
+            try:
+                proxy_proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proxy_proc.kill()
+            for suffix in ("", "-wal", "-shm"):
+                if os.path.exists(proxy_tmp.name + suffix):
+                    os.unlink(proxy_tmp.name + suffix)
     finally:
         proc.terminate()
         try:

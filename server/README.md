@@ -42,6 +42,7 @@ columns existed get their sample coordinates backfilled).
 | `HAIRCUTTING_OWNER_PASSWORD` | demo seed (local try-out only) | Password given to the seeded sample-salon owners on first run. Set it before the first production start; changing it later does not update an existing DB. |
 | `HAIRCUTTING_DB` | `server/haircutting.db` | SQLite file path. |
 | `HAIRCUTTING_THREADPOOL` | `8` | Sync-endpoint worker threads. SQLite has one writer, so on a small VM fewer threads beat the FastAPI default of 40 (load test: 200 parallel bookings + 50 parallel salon-list both faster at 8). Raise it on a bigger machine. |
+| `HAIRCUTTING_TRUST_PROXY` | off | Set to `1` **only** when the server sits behind one trusted reverse proxy (Render, or Caddy/nginx on the Oracle VM) that sets/appends `X-Forwarded-For`. Then rate limits key on the **last** XFF entry (the real client as the proxy saw it; a client-supplied prefix cannot spoof it). Without it, XFF is never trusted for identity — rotating the header cannot bypass login/booking rate limits, but behind a proxy all customers share one rate-limit bucket, so set it in production behind a proxy. |
 
 ## Owner accounts
 
@@ -52,12 +53,18 @@ Passwords are stored as PBKDF2 hashes, tokens are HMAC-signed and last
 24 hours. Send the token as `Authorization: Bearer <token>`.
 An owner can only manage **their own** salon — another salon's token
 gets 403. Login is rate-limited: 10 failed attempts per IP+username in
-10 minutes → 429. Register par ek **recovery code** (`XXXX-XXXX`)
-milta hai — password bhool jao toh usi se reset hota hai
+10 minutes → 429 (the slot is counted before the password check, so
+parallel guessing hits the limit too; username case does not matter —
+it is slugified like at register). Register par ek **recovery code**
+(`XXXX-XXXX`) milta hai — password bhool jao toh usi se reset hota hai
 (`/api/auth/reset-password`); DB me code ka sirf salt+hash hai, asal
-code kabhi log/save nahi hota. Owner login hote hue naya code bana
-sakta hai (`/api/auth/recovery-code`, purana invalid) ya password
-badal sakta hai (`/api/auth/change-password`).
+code kabhi log/save nahi hota, code ki koi expiry nahi hai (use ya
+replace hone tak valid), aur **reset ke baad purane saare owner token
+invalid ho jate hain** — phir se login karna padega. Owner login hote
+hue naya code bana sakta hai (`/api/auth/recovery-code`, purana
+invalid, 10/hour per IP+salon) ya password badal sakta hai
+(`/api/auth/change-password`; galat current password par login jaisa
+rate limit, aur session chalta rehta hai).
 
 ## API endpoints (all under `/api`)
 
@@ -71,7 +78,9 @@ strings, max 5, same validation as `photo_url`), `amenities` (max 12),
 (`{mon..sun: {open: "09:00", close: "21:00", closed: bool}}` or `null`;
 close may be `"24:00"`), `holidays` (list of `YYYY-MM-DD`, max 30),
 `queue_paused` (bool), `verified` (bool — the owner cannot set it;
-sending it in register/PUT is ignored, never rejected) and
+sending it in register/PUT is ignored, never rejected; offer me
+`title`/`percent` ke alawa koi field — flat/min_bill/expiry — bhejo
+toh 400, woh feature hai hi nahi aur chup-chaap ignore nahi hota) and
 `barber_queues`: `[{barber, now_serving, waiting, next_token}]` —
 barber-wise queue for today (tokens stay salon-wise).
 Each service is `{name, price, minutes, duration_min, active}`:
@@ -153,7 +162,8 @@ the API from any origin.
 
 Input limits: request body max 256 KB (→ 413; salon register/PUT ko
 gallery photo data URI ke liye 2 MB tak ki chhoot hai, har photo khud
-decoded 200 KB max);
+decoded 200 KB max; limit asal body gin kar lagti hai, chunked
+encoding se bypass nahi hoti);
 naam/area/phone/service
 par length limits aur type checks hain — galat/badi input par hamesha
 4xx, 500 nahi. Parallel booking/register/next SQLite transaction
@@ -182,8 +192,14 @@ phone/username, badi/galat input par 4xx, barber auto-assign
 verified-ignore, service duration_min/active, services-list booking +
 note/style_link/total_price/est_minutes/proof_code, closed/paused 409,
 walk-in, booking history, cancel reason, barber_rating + owner reply,
-salon report, recovery code/reset/change password) — then prints
-PASS/FAIL per check (129 checks).
+salon report, recovery code/reset/change password) aur cycle-3 edge
+cases (offer round/flat-min-expiry reject/report snapshot,
+paused/holiday token gap, parallel same-phone/walk-in+online/
+cancel/reset, deleted barber, salon-wise skip, history privacy, bada
+id/chunked body/unicode phone/duplicate service/float paisa,
+login/change/recovery brute force, XFF spoof + trust-proxy mode,
+reset ke baad purana token invalid) — then prints PASS/FAIL per
+check (153 checks).
 
 ## Deploy on Render (free)
 
@@ -198,7 +214,9 @@ PASS/FAIL per check (129 checks).
    `uvicorn main:app --host 0.0.0.0 --port $PORT`.
 3. Set env vars: `HAIRCUTTING_JWT_SECRET` (long random string; the
    blueprint auto-generates it), `HAIRCUTTING_OWNER_PASSWORD` (your
-   choice), `HAIRCUTTING_DB=/tmp/haircutting.db`.
+   choice), `HAIRCUTTING_DB=/tmp/haircutting.db`,
+   `HAIRCUTTING_TRUST_PROXY=1` (Render is the trusted proxy in front,
+   so rate limits key on the real client IP).
 4. Deploy, then open `https://<your-service>.onrender.com/api/health`.
 
 Free-plan notes: the service sleeps when idle (first request is slow)
@@ -222,5 +240,8 @@ HAIRCUTTING_DB="$HOME/haircutting.db" \
 For always-on: run that command from a `systemd` service
 (`Restart=always`, env vars in an `EnvironmentFile` outside the repo),
 and put Caddy or nginx in front for HTTPS (reverse-proxy to
-`127.0.0.1:8000`). Open only ports 80/443 in the Oracle security list.
+`127.0.0.1:8000`). With that proxy in front also set
+`HAIRCUTTING_TRUST_PROXY=1` so rate limits key on the real client IP
+instead of one shared bucket. Open only ports 80/443 in the Oracle
+security list.
 The DB file on the VM disk survives restarts — back it up regularly.
