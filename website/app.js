@@ -33,6 +33,7 @@ const STRINGS = {
     liveNow: 'Live now',
     nowServing: 'Now serving', waiting: 'Waiting', nextToken: 'Next token',
     heroQueueNote: 'Book from home — reach the salon just before your number.',
+    heroArtLabel: 'Live chair · Live number',
     nearbySalons: 'Nearby salons',
     nearbySub: 'Live queue, honest prices — pay at the salon.',
     emptyTitle: 'No salon found',
@@ -151,7 +152,7 @@ const STRINGS = {
     barberQueueLine: '{barber}: now serving {now} · {waiting} waiting · about {mins} min wait',
     bookBar: 'Book',
     back: '← Back',
-    nearMe: '📍 Near me — use my location',
+    nearMe: 'Near me — use my location',
     nearMeLocating: 'Finding your location…',
     nearMeOn: 'Sorted by real distance from you. Location stays in your browser.',
     nearMeDenied: 'Location permission was denied, so sample distances are shown.',
@@ -159,8 +160,8 @@ const STRINGS = {
     nearMeUnsupported: 'This browser does not support location, so sample distances are shown.',
     fromYou: 'from you',
     directionTitle: 'Directions',
-    directionBtn: '🧭 Directions — see the way',
-    liveLocationBtn: '📍 Show my live location',
+    directionBtn: 'Directions — see the way',
+    liveLocationBtn: 'Show my live location',
     liveLocationOn: 'Live location on — the blue dot moves with you.',
     locating: 'Finding your location… please allow permission.',
     geoDenied: 'Location permission was denied. The salon pin is still on the map, and Google Maps directions will still work. You can allow location in your browser settings and try again.',
@@ -203,7 +204,7 @@ const STRINGS = {
     stepOnRoad: 'on {road}',
     minutesShort: '{n} min',
     hoursMinutes: '{h} h {m} min',
-    useMyLocation: '📍 Use my current location',
+    useMyLocation: 'Use my current location',
     locationPublicNote: 'Only when you press this button will your current location be captured. It will be shown publicly on your salon page so customers can find you — press it only when you are at the salon.',
     locationCaptured: 'Location captured: {lat}, {lng}. This will be public on your salon page.',
     locationSavedAlready: 'Saved salon location: {lat}, {lng} (public on your salon page). Press the button at the salon to update it.',
@@ -340,6 +341,7 @@ const STRINGS = {
     liveNow: 'अभी लाइव',
     nowServing: 'अभी चल रहा', waiting: 'इंतज़ार में', nextToken: 'अगला टोकन',
     heroQueueNote: 'घर से बुक करो — अपने नंबर से ठीक पहले सैलून पहुँचो।',
+    heroArtLabel: 'लाइव कुर्सी · लाइव नंबर',
     nearbySalons: 'पास के सैलून',
     nearbySub: 'लाइव कतार, सही दाम — पैसा सैलून पर दो।',
     emptyTitle: 'कोई सैलून नहीं मिला',
@@ -458,7 +460,7 @@ const STRINGS = {
     barberQueueLine: '{barber}: अभी {now} चल रहा · {waiting} इंतज़ार में · लगभग {mins} मिनट लगेंगे',
     bookBar: 'बुक करो',
     back: '← वापस',
-    nearMe: '📍 मेरी location से पास वाले',
+    nearMe: 'मेरी location से पास वाले',
     nearMeLocating: 'आपकी location ढूँढ रहे हैं…',
     nearMeOn: 'आपसे असली दूरी के हिसाब से क्रम लगा है। Location सिर्फ़ आपके browser में रहती है।',
     nearMeDenied: 'Location की अनुमति नहीं मिली, इसलिए सैंपल दूरी दिखाई जा रही है।',
@@ -466,8 +468,8 @@ const STRINGS = {
     nearMeUnsupported: 'इस browser में location नहीं चलती, इसलिए सैंपल दूरी दिखाई जा रही है।',
     fromYou: 'आपसे',
     directionTitle: 'रास्ता',
-    directionBtn: '🧭 रास्ता देखो — Direction',
-    liveLocationBtn: '📍 मेरी live location दिखाओ',
+    directionBtn: 'रास्ता देखो — Direction',
+    liveLocationBtn: 'मेरी live location दिखाओ',
     liveLocationOn: 'Live location चालू है — नीला बिंदु आपके साथ चलता है।',
     locating: 'आपकी location ढूँढ रहे हैं… कृपया अनुमति दो।',
     geoDenied: 'Location की अनुमति नहीं मिली। सैलून का pin फिर भी map पर है, और Google Maps से रास्ता फिर भी खुलेगा। Browser settings में location चालू करके फिर कोशिश करो।',
@@ -510,7 +512,7 @@ const STRINGS = {
     stepOnRoad: '{road} पर',
     minutesShort: '{n} मिनट',
     hoursMinutes: '{h} घंटा {m} मिनट',
-    useMyLocation: '📍 मेरी current location use करो',
+    useMyLocation: 'मेरी current location use करो',
     locationPublicNote: 'सिर्फ़ यह button दबाने पर आपकी current location ली जाएगी। यह आपके salon page पर सबको दिखेगी ताकि ग्राहक आपको ढूँढ सकें — button तभी दबाओ जब आप सैलून पर हो।',
     locationCaptured: 'Location मिल गई: {lat}, {lng}। यह आपके salon page पर public होगी।',
     locationSavedAlready: 'सेव की हुई salon location: {lat}, {lng} (salon page पर public है)। बदलने के लिए सैलून पर जाकर button दबाओ।',
@@ -684,7 +686,7 @@ function applyStaticStrings() {
   if (placeChip) {
     placeChip.hidden = !placeSearch;
     const chipLabel = $('place-selected-label');
-    if (chipLabel && placeSearch) chipLabel.textContent = '📍 ' + placeSearch.label;
+    if (chipLabel && placeSearch) chipLabel.textContent = placeSearch.label;
   }
   document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
     const text = t(el.dataset.i18nPlaceholder);
@@ -824,11 +826,17 @@ function demoGallerySvg(label, c1, c2) {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420">' +
     '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
     '<stop offset="0" stop-color="' + c1 + '"/><stop offset="1" stop-color="' + c2 + '"/>' +
-    '</linearGradient></defs><rect width="640" height="420" fill="url(#g)"/>' +
-    '<circle cx="320" cy="180" r="86" fill="none" stroke="#e8c37a" stroke-width="5"/>' +
-    '<text x="320" y="205" font-family="Georgia,serif" font-size="72" fill="#f4e3bb" ' +
+    '</linearGradient><radialGradient id="r" cx="0.82" cy="0.08" r="0.75">' +
+    '<stop offset="0" stop-color="#f0d9a8" stop-opacity="0.5"/>' +
+    '<stop offset="1" stop-color="#f0d9a8" stop-opacity="0"/></radialGradient></defs>' +
+    '<rect width="640" height="420" fill="url(#g)"/><rect width="640" height="420" fill="url(#r)"/>' +
+    '<rect x="18" y="18" width="604" height="384" rx="22" fill="none" ' +
+    'stroke="#d9a84e" stroke-opacity="0.45" stroke-width="2"/>' +
+    '<circle cx="320" cy="178" r="96" fill="none" stroke="#e8c37a" stroke-opacity="0.35" stroke-width="2"/>' +
+    '<circle cx="320" cy="178" r="78" fill="rgba(250,246,238,0.07)" stroke="#e8c37a" stroke-width="4"/>' +
+    '<text x="320" y="206" font-family="Georgia,serif" font-size="72" fill="#f4e3bb" ' +
     'text-anchor="middle">&#9986;</text>' +
-    '<text x="320" y="345" font-family="Georgia,serif" font-size="34" fill="#f4e3bb" ' +
+    '<text x="320" y="338" font-family="Georgia,serif" font-size="34" fill="#f4e3bb" ' +
     'text-anchor="middle">' + label + '</text></svg>';
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }
@@ -1327,9 +1335,70 @@ function coverGradient(salon) {
   return COVER_GRADIENTS[hash % COVER_GRADIENTS.length];
 }
 
+
+// Cycle 2 visual helpers (pure presentation; no data or flow changes).
+function scissorsSvg(size) {
+  return '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size +
+    '" fill="none" stroke="currentColor" stroke-width="1.6" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle>' +
+    '<line x1="20" y1="4" x2="8.12" y2="15.88"></line>' +
+    '<line x1="14.47" y1="14.48" x2="20" y2="20"></line>' +
+    '<line x1="8.12" y1="8.12" x2="12" y2="12"></line></svg>';
+}
+function emptyArtHtml() {
+  return '<div class="empty-art" aria-hidden="true"><span class="empty-ring"></span>' +
+    scissorsSvg(38) +
+    '<span class="empty-dots"><i></i><i></i><i></i></span></div>';
+}
+// Count stat numbers up once when a screen renders (skips non-numeric cells).
+function countUpAll(root) {
+  if (!root || reducedMotion()) return;
+  root.querySelectorAll('[data-count]').forEach((el) => {
+    const to = Number(el.dataset.count);
+    if (!Number.isFinite(to) || to <= 0 || el.dataset.counted) return;
+    el.dataset.counted = '1';
+    animateCount(el, 0, to);
+  });
+}
+// Gentle 3D tilt + parallax on the hero art and the token ticket.
+// Pointer only, rAF-throttled, fully off under prefers-reduced-motion.
+function initTiltParallax() {
+  if (reducedMotion() || !window.PointerEvent) return;
+  let frame = 0;
+  const apply = (zone, event) => {
+    const rect = zone.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1));
+    const y = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1));
+    zone.style.setProperty('--tilt-x', (x * 7).toFixed(2) + 'deg');
+    zone.style.setProperty('--tilt-y', (y * -6).toFixed(2) + 'deg');
+    zone.style.setProperty('--par-x', (x * 10).toFixed(1) + 'px');
+    zone.style.setProperty('--par-y', (y * 8).toFixed(1) + 'px');
+  };
+  document.addEventListener('pointermove', (event) => {
+    const hero = event.target.closest ? event.target.closest('.hero') : null;
+    const ticket = event.target.closest ? event.target.closest('.token-card') : null;
+    const zone = ticket || hero;
+    if (!zone || frame) return;
+    frame = requestAnimationFrame(() => { frame = 0; apply(zone, event); });
+  }, { passive: true });
+  document.addEventListener('pointerleave', (event) => {
+    const zone = event.target && event.target.closest
+      ? event.target.closest('.hero, .token-card') : null;
+    if (!zone) return;
+    zone.style.setProperty('--tilt-x', '0deg');
+    zone.style.setProperty('--tilt-y', '0deg');
+    zone.style.setProperty('--par-x', '0px');
+    zone.style.setProperty('--par-y', '0px');
+  }, true);
+}
+
 // Cover area: real photo when the salon has one, else gradient + big initial.
 function coverHtml(salon, extraClass) {
-  const inner = '<span class="initial" aria-hidden="true">' +
+  const inner = '<span class="cover-ring" aria-hidden="true"></span>' +
+    '<span class="cover-scissors" aria-hidden="true">' + scissorsSvg(30) + '</span>' +
+    '<span class="initial" aria-hidden="true">' +
       esc(salon.name.charAt(0)) + '</span>' +
     (salon.photoUrl
       ? '<img src="' + esc(salon.photoUrl) + '" alt="' + esc(salon.name) +
@@ -1420,8 +1489,12 @@ function userIsTyping() {
 // persistence (salon edits + booking history on this device), proof codes.
 // ---------------------------------------------------------------------------
 function isFavourite(id) { return favourites.has(String(id)); }
+let lastFavPopId = '';
+let lastFavPopAt = 0;
 function toggleFavourite(id) {
   const key = String(id);
+  lastFavPopId = key;
+  lastFavPopAt = Date.now();
   if (favourites.has(key)) favourites.delete(key); else favourites.add(key);
   try {
     localStorage.setItem('hc-favourites', JSON.stringify([...favourites]));
@@ -1433,12 +1506,16 @@ function toggleFavourite(id) {
 }
 function heartBtnHtml(salon, extraClass) {
   const fav = isFavourite(salon.id);
+  const pop = String(salon.id) === lastFavPopId && Date.now() - lastFavPopAt < 900;
   return '<button type="button" class="fav-btn' + (fav ? ' active' : '') +
+    (pop ? ' pop' : '') +
     (extraClass ? ' ' + extraClass : '') + '" data-fav="' + esc(salon.id) +
     '" aria-pressed="' + (fav ? 'true' : 'false') + '" aria-label="' +
     t(fav ? 'removeFavourite' : 'addFavourite') + '" title="' +
     t(fav ? 'removeFavourite' : 'addFavourite') + '">' +
-    (fav ? '&#10084;' : '&#9825;') + '</button>';
+    "<svg viewBox='0 0 24 24' width='20' height='20' fill='" +
+    (fav ? 'currentColor' : 'none') +
+    "' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6.2a5 5 0 1 1 7.5 6.4Z'/></svg></button>";
 }
 function verifiedBadgeHtml(salon) {
   return salon.verified
@@ -1730,7 +1807,8 @@ function skeletonHtml() {
       '<div class="skeleton skeleton-cover"></div>' +
       '<div class="skeleton skeleton-line mid"></div>' +
       '<div class="skeleton skeleton-line short"></div>' +
-      '<div class="skeleton skeleton-line"></div></div>';
+      '<div class="skeleton skeleton-line"></div>' +
+      '<div class="skeleton skeleton-queue"></div></div>';
   }
   return cards;
 }
@@ -1966,7 +2044,7 @@ async function searchPlaces(query) {
       btn.type = 'button';
       btn.className = 'place-suggestion';
       btn.setAttribute('role', 'option');
-      btn.textContent = '📍 ' + item.full;
+      btn.textContent = item.full;
       btn.addEventListener('click', () => selectPlace(item));
       box.appendChild(btn);
     });
@@ -2153,11 +2231,11 @@ function setListViewMode(mode) {
 
 function statsHtml(nowServing, waitingCount, nextToken, thirdLabel) {
   return '<div class="stats">' +
-    '<div><div class="value gold">' + nowServing + '</div>' +
+    '<div><div class="value gold" data-count="' + nowServing + '">' + nowServing + '</div>' +
       '<div class="label">' + t('nowServing') + '</div></div>' +
-    '<div><div class="value">' + waitingCount + '</div>' +
+    '<div><div class="value" data-count="' + waitingCount + '">' + waitingCount + '</div>' +
       '<div class="label">' + t('waiting') + '</div></div>' +
-    '<div><div class="value">' + nextToken + '</div>' +
+    '<div><div class="value" data-count="' + nextToken + '">' + nextToken + '</div>' +
       '<div class="label">' + t(thirdLabel || 'nextToken') + '</div></div>' +
     '</div>';
 }
@@ -2345,6 +2423,8 @@ function renderDetail(force) {
 
   $('detail').innerHTML =
     '<div class="detail-cover" style="background:' + coverGradient(salon) + '">' +
+      '<span class="cover-ring detail-ring" aria-hidden="true"></span>' +
+      '<span class="cover-scissors detail-scissors" aria-hidden="true">' + scissorsSvg(44) + '</span>' +
       '<span class="initial" aria-hidden="true">' + esc(salon.name.charAt(0)) + '</span>' +
       (salon.photoUrl
         ? '<img src="' + esc(salon.photoUrl) + '" alt="' + esc(salon.name) +
@@ -2495,6 +2575,7 @@ function renderDetail(force) {
     reportSubmit.addEventListener('click', () => submitReport(salon));
   }
   animateProgressBars($('detail'));
+  countUpAll($('detail'));
   const bookBtn = $('book');
   if (bookBtn) bookBtn.addEventListener('click', book);
   const stickyBtn = $('sticky-book');
@@ -2839,7 +2920,7 @@ function historyHtml() {
       (historyMsgKey ? t(historyMsgKey) : '') + '</p>' +
     (list.length
       ? list.map(historyItemHtml).join('')
-      : '<div class="empty"><p class="empty-sub">' + t('noHistory') + '</p></div>') +
+      : '<div class="empty empty-small">' + emptyArtHtml() + '<p class="empty-sub">' + t('noHistory') + '</p></div>') +
     '</div>';
 }
 async function loadBackendHistory() {
@@ -2918,7 +2999,7 @@ function renderBooking(force) {
     if (!force && sig === bookingSignature) return;
     bookingSignature = sig;
     const keepNone = captureFormValues(el);
-    el.innerHTML = '<div class="empty"><p class="empty-title">' + t('noBookingYet') +
+    el.innerHTML = '<div class="empty">' + emptyArtHtml() + '<p class="empty-title">' + t('noBookingYet') +
       '</p><p class="empty-sub">' + t('noBookingSub') + '</p></div>' + historyHtml();
     restoreFormValues(keepNone);
     bindHistory(el);
@@ -3005,7 +3086,16 @@ function renderBooking(force) {
         '</div></div>'
       : '') +
     '<div class="token-card' + (justBooked ? ' pop' : '') + '">' +
-      (justBooked ? '<span class="token-shine" aria-hidden="true"></span>' : '') +
+      '<span class="ticket-notch notch-left" aria-hidden="true"></span>' +
+      '<span class="ticket-notch notch-right" aria-hidden="true"></span>' +
+      '<span class="ticket-perforation" aria-hidden="true"></span>' +
+      (justBooked
+        ? '<span class="token-shine" aria-hidden="true"></span>' +
+          '<span class="booking-success" aria-hidden="true"><svg viewBox="0 0 24 24" ' +
+          'width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" ' +
+          'stroke-linecap="round" stroke-linejoin="round"><path class="success-tick" ' +
+          'd="M4 12.5 9.5 18 20 6.5"/></svg></span>'
+        : '') +
       '<div class="salon">' + esc(salon.name) + '</div>' +
       '<div class="service-name">' + esc(booking.serviceName) + '</div>' +
       (booking.barber
@@ -3017,7 +3107,7 @@ function renderBooking(force) {
         : '') +
       '<div class="service-name">' + esc(booking.customerName) + '</div>' +
       '<div class="your">' + t('yourNumber') + '</div>' +
-      '<div class="token">' + booking.token + '</div>' +
+      "<div class='token' data-count='" + booking.token + "'>" + booking.token + '</div>' +
       '<div class="status">' + status + '</div>' +
       (booking.proofCode
         ? '<div class="proof-box"><div class="proof-label">' + t('proofCode') +
@@ -3111,6 +3201,7 @@ function renderBooking(force) {
       () => openDirection(salon.id, 'booking'));
   }
   animateProgressBars(el);
+  if (justBooked) countUpAll(el);
   const beepToggle = $('beep-toggle');
   if (beepToggle) {
     beepToggle.addEventListener('change', () => {
@@ -3892,6 +3983,7 @@ function renderPanel() {
   restoreFormValues(keep);
   restoreStickyNotes();
 
+  countUpAll(el);
   $('logout').addEventListener('click', () => {
     owner = null;
     editLocation = null;
@@ -4862,10 +4954,10 @@ function renderDirection() {
       '<div class="dir-mode-row" role="group" aria-label="' + t('directionTitle') + '">' +
         '<button type="button" class="dir-mode' + (dirState.mode === 'foot' ? ' active' : '') +
           '" aria-pressed="' + (dirState.mode === 'foot' ? 'true' : 'false') +
-          '" data-dir-mode="foot">🚶 ' + t('walking') + '</button>' +
+          '" data-dir-mode="foot">' + t('walking') + '</button>' +
         '<button type="button" class="dir-mode' + (dirState.mode === 'driving' ? ' active' : '') +
           '" aria-pressed="' + (dirState.mode === 'driving' ? 'true' : 'false') +
-          '" data-dir-mode="driving">🚗 ' + t('driving') + '</button>' +
+          '" data-dir-mode="driving">' + t('driving') + '</button>' +
       '</div>' +
       (coords
         ? '<div id="dir-map-wrap" class="dir-map-wrap' +
@@ -4898,7 +4990,7 @@ function renderDirection() {
           : '') +
       '</div>' +
       '<div id="dir-steps"></div>' +
-      '<p class="dir-privacy">🔒 ' + t('privacyNote') + '</p>' +
+      '<p class="dir-privacy">' + t('privacyNote') + '</p>' +
       (backendConnected ? '' : '<p class="dir-sample-note">' + t('sampleLocationNote') + '</p>') +
     '</div>';
 
@@ -5052,7 +5144,7 @@ function updateDirectionTexts() {
   if (away) {
     if (userLocation && coords) {
       away.hidden = false;
-      away.textContent = '📍 ' + t('awayLive', {
+      away.textContent = t('awayLive', {
         dist: formatDistanceKm(haversineKm(userLocation, coords)) });
     } else away.hidden = true;
   }
@@ -5380,6 +5472,8 @@ document.querySelectorAll('.lang-btn').forEach((btn) => {
   });
 });
 
+initTiltParallax();
+
 // Skeleton first, then real (or sample) data.
 loadPersistedHistory();
 applyDemoOverrides();
@@ -5425,6 +5519,6 @@ if ('serviceWorker' in navigator &&
      location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
     // Relative path: scope follows the /Haircutting/ sub-path automatically.
-    navigator.serviceWorker.register('sw.js?v=7').catch(() => { /* offline is a bonus, never a blocker */ });
+    navigator.serviceWorker.register('sw.js?v=8').catch(() => { /* offline is a bonus, never a blocker */ });
   });
 }

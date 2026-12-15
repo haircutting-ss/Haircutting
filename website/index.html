@@ -6,7 +6,7 @@
   <title>Haircutting — Nearby salons, live number | पास के सैलून, लाइव नंबर</title>
   <meta name="description" content="See nearby salons, book your number, and watch the live queue from home. पास के सैलून देखो, घर से अपना नंबर बुक करो, और लाइव कतार देखो।">
   <meta name="theme-color" content="#17140f">
-  <link rel="manifest" href="manifest.json?v=7">
+  <link rel="manifest" href="manifest.json?v=8">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
@@ -33,10 +33,10 @@
   <link rel="dns-prefetch" href="https://tile.openstreetmap.org">
   <link rel="dns-prefetch" href="https://nominatim.openstreetmap.org">
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <!-- Asset version ?v=7: bump on every deploy so a cached old
+  <!-- Asset version ?v=8: bump on every deploy so a cached old
        app.js/styles.css can never mix with a fresh index.html
        (that mix once showed raw i18n keys + a dead dark toggle). -->
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
   <script>
     // Theme before first paint: saved choice, else system preference.
     try {
@@ -134,6 +134,24 @@
             <span id="near-me-msg" class="near-me-msg" role="status"></span>
           </div>
         </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="tilt-scene">
+            <div class="tilt-card tilt-back"><span class="tilt-back-lines"><i></i><i></i><i></i></span></div>
+            <div class="tilt-card tilt-main">
+              <span class="tilt-ring"></span>
+              <svg class="tilt-scissors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle>
+                <line x1="20" y1="4" x2="8.12" y2="15.88"></line>
+                <line x1="14.47" y1="14.48" x2="20" y2="20"></line>
+                <line x1="8.12" y1="8.12" x2="12" y2="12"></line>
+              </svg>
+              <span class="tilt-card-label" data-i18n="heroArtLabel">Live chair · Live number</span>
+              <span class="tilt-barcode"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            </div>
+            <div class="tilt-chip tilt-chip-live"><span class="live-dot"></span><span data-i18n="liveNow">Live now</span></div>
+            <div class="tilt-chip tilt-chip-queue"><span data-i18n="nowServing">Now serving</span><strong>&#8594;</strong></div>
+          </div>
+        </div>
         <div id="hero-queue" class="hero-queue" aria-live="polite"></div>
       </div>
 
@@ -158,6 +176,16 @@
       </div>
       <div id="salon-list" class="grid"></div>
       <div id="empty-list" class="empty" hidden>
+        <div class="empty-art" aria-hidden="true">
+          <span class="empty-ring"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle>
+            <line x1="20" y1="4" x2="8.12" y2="15.88"></line>
+            <line x1="14.47" y1="14.48" x2="20" y2="20"></line>
+            <line x1="8.12" y1="8.12" x2="12" y2="12"></line>
+          </svg>
+          <span class="empty-dots"><i></i><i></i><i></i></span>
+        </div>
         <p class="empty-title" data-i18n="emptyTitle">No salon found</p>
         <p class="empty-sub" data-i18n="emptySub">Try another name, area or service — or clear the search.</p>
         <button id="clear-filters" class="ghost small clear-filters" type="button" data-i18n="clearFilters">Clear search &amp; filters</button>
@@ -197,7 +225,7 @@
     <button id="add-salon-footer" class="footer-link" type="button" data-i18n="addSalon">Add your salon</button>
   </footer>
 
-  <script src="config.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="config.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
