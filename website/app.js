@@ -248,6 +248,83 @@ const STRINGS = {
     shareMsgNoBarber: 'My token number is {token} at {salon}. Estimated wait: about {mins} minutes. Live queue: {url}',
     reportMsg: '{salon} — today\u2019s report: total {total} bookings, {done} done, estimated earnings \u20b9{earnings}.',
     beepLabel: 'Beep when my turn is close (sound reminder)',
+    favOnly: 'Favourites', favourite: 'Favourite', addFavourite: 'Add to favourites',
+    removeFavourite: 'Remove from favourites', verified: 'Verified',
+    offerOff: '{percent}% OFF', queuePaused: 'Queue paused — short break',
+    queuePausedBtn: 'Queue paused', closedToday: 'Closed today',
+    holidayToday: 'Holiday today — salon is closed',
+    gallery: 'Salon photos', amenities: 'Facilities', languages: 'Languages',
+    chooseServices: 'Choose services (you can pick more than one)',
+    total: 'Total', subtotal: 'Subtotal', offerDiscount: 'Offer discount',
+    estTime: 'Approx. time', bookingNote: 'Note for the salon (optional)',
+    bookingNotePh: 'e.g. side short, top long please',
+    styleLink: 'Style photo link (optional)', styleLinkPh: 'Paste a photo link of the style you want',
+    errStyleLink: 'Style link should start with http:// or https://',
+    proofCode: 'Show this code at the salon', yourProof: 'Your proof code',
+    history: 'My booking history', historySub: 'Bookings saved on this phone. Enter your mobile number to also load history from the salon system.',
+    historyPhonePh: 'Mobile number for history', loadHistory: 'Load history',
+    historyLoading: 'Loading history…', historyLoaded: 'History loaded.',
+    historyFailed: 'Could not load from the system — showing bookings saved on this phone.',
+    historyDemoNote: 'Demo mode: history is saved on this phone only.',
+    noHistory: 'No past bookings yet.', rebook: 'Book again',
+    cancelReasonTitle: 'Why are you cancelling?', cancelReasonPh: 'Write the reason (optional)',
+    cancelConfirm: 'Yes, cancel booking', cancelKeep: 'Keep my booking',
+    reasonPlan: 'Plan changed', reasonLate: 'Running late', reasonPrice: 'Price is high',
+    reasonOther: 'Other reason', cancelledBecause: 'Cancel reason',
+    reportSalon: 'Report this salon', reportReason: 'What is the problem?',
+    reportWrongInfo: 'Wrong information', reportClosed: 'Salon was closed',
+    reportBehaviour: 'Bad behaviour', reportPrice: 'Price was different',
+    reportOther: 'Something else', reportTextPh: 'Tell us what happened (optional)',
+    reportPhone: 'Your mobile (optional)', reportSubmit: 'Send report',
+    reportThanks: 'Thanks — your report was sent.', reportSavedDemo: 'Thanks — report saved on this phone (demo mode).',
+    reportFailed: 'Report could not be sent. Please try again.',
+    barberRating: 'Rate your barber', ownerReply: 'Salon owner reply',
+    weeklyHours: 'Weekly hours', holidays: 'Holidays', holidayOn: 'Holiday: {date}',
+    dayMon: 'Monday', dayTue: 'Tuesday', dayWed: 'Wednesday', dayThu: 'Thursday',
+    dayFri: 'Friday', daySat: 'Saturday', daySun: 'Sunday', dayClosed: 'Closed',
+    sourceWalkIn: 'Walk-in', sourceOnline: 'Online',
+    walkInTitle: 'Walk-in customer — give a number',
+    walkInSub: 'Customer is at the salon. Give them the next token right here.',
+    walkInName: 'Customer name', walkInPhone: 'Mobile (optional)',
+    walkInGive: 'Give token number', walkInDone: 'Token {token} given to {name}. Proof code: {code}',
+    errWalkInName: 'Please enter the customer name.',
+    pauseQueue: 'Pause queue (break)', resumeQueue: 'Queue is paused — tap to resume',
+    queuePausedNote: 'New online bookings are stopped while the queue is paused.',
+    todayBookings: "Today's bookings",
+    barbersTitle: 'Barbers', barberNamePh: 'Barber name', addBarber: '+ Add barber',
+    removeBarber: 'Remove', saveBarbers: 'Save barber names', barbersSaved: 'Barbers saved.',
+    errBarberName: 'Barber name cannot be empty.', errBarberLast: 'Keep at least one barber.',
+    serviceOn: 'On', serviceOff: 'Off',
+    offerTitle: 'Offer', offerName: 'Offer name', offerNamePh: 'e.g. Weekday offer',
+    offerPercent: 'Discount %', offerRemove: 'Remove offer',
+    offerNote: 'Discount applies automatically to the booking total.',
+    amenitiesEdit: 'Facilities (comma separated)', amenitiesPh: 'e.g. AC, Parking, UPI, Wi-Fi',
+    languagesEdit: 'Languages (comma separated)', languagesPh: 'e.g. Hindi, English, Bhojpuri',
+    holidaysEdit: 'Holiday dates (comma separated)', holidaysPh: 'e.g. 2026-12-25, 2027-01-01',
+    weeklyEditNote: 'Set open/close time for every day. Tick Closed for the weekly off day.',
+    galleryEdit: 'Salon gallery photos (max 5)', galleryAdd: 'Add gallery photo',
+    galleryFull: 'Gallery is full (5 photos). Remove one to add another.',
+    galleryRemove: 'Remove photo', galleryNote: 'Photos are shrunk on your phone before saving.',
+    accountTitle: 'Account security', changePassword: 'Change password',
+    currentPassword: 'Current password', newPassword: 'New password',
+    passwordChanged: 'Password changed.', errPasswordFields: 'Please fill current and new password.',
+    errPasswordWrong: 'Current password is wrong.', errPasswordShort: 'New password should be at least 6 characters.',
+    recoveryTitle: 'Recovery code', recoverySub: 'If you forget your password, this code lets you set a new one. Keep it safe — anyone with this code can change your password.',
+    recoveryMake: 'Make a new recovery code', recoveryOnce: 'Save this code now — it is shown only once. Making a new code cancels the old one.',
+    copyCode: 'Copy code', copied: 'Copied!', copyFailed: 'Copy failed — write the code down.',
+    forgotPassword: 'Forgot password?', forgotTitle: 'Reset password with recovery code',
+    salonIdLabel: 'Salon ID / username', salonIdPh: 'e.g. royal-look',
+    recoveryCodeLabel: 'Recovery code', resetPasswordBtn: 'Set new password',
+    resetDone: 'Password reset done. Now log in with the new password.',
+    resetFailed: 'Reset failed — check salon ID and recovery code.',
+    resetDemoNote: 'Demo mode: reset works on this phone if a recovery code was made here. On the live backend it works from any phone.',
+    errResetFields: 'Please fill salon ID, recovery code and new password.',
+    reviewReplyPh: 'Write a reply to this review…', replyBtn: 'Reply',
+    replySaved: 'Reply saved.', ownerReviews: 'Reviews — reply to customers',
+    registerRecoveryTitle: 'Your recovery code — save it now',
+    registerRecoveryNote: 'Shown only once. If you forget your password, this code is the only way back in.',
+    goToPanel: 'Go to my salon panel',
+    tokenLabel: 'Token', statusLabel: 'Status',
     themeDark: 'Switch to dark mode',
     themeLight: 'Switch to light mode',
   },
@@ -478,6 +555,83 @@ const STRINGS = {
     shareMsgNoBarber: 'मेरा टोकन नंबर {token} है, {salon} में। अंदाज़न इंतज़ार: लगभग {mins} मिनट। लाइव कतार: {url}',
     reportMsg: '{salon} — आज की रिपोर्ट: कुल {total} बुकिंग, {done} हो गए, अंदाज़न कमाई ₹{earnings}।',
     beepLabel: 'बारी पास आए तो आवाज़ (beep) बजाओ',
+    favOnly: 'पसंदीदा', favourite: 'पसंदीदा', addFavourite: 'पसंदीदा में जोड़ो',
+    removeFavourite: 'पसंदीदा से हटाओ', verified: 'Verified',
+    offerOff: '{percent}% छूट', queuePaused: 'कतार रुकी है — छोटा break',
+    queuePausedBtn: 'कतार रुकी है', closedToday: 'आज बंद है',
+    holidayToday: 'आज छुट्टी है — सैलून बंद है',
+    gallery: 'सैलून की फोटो', amenities: 'सुविधाएँ', languages: 'भाषाएँ',
+    chooseServices: 'सर्विस चुनो (एक से ज़्यादा भी चुन सकते हो)',
+    total: 'कुल', subtotal: 'कुल दाम', offerDiscount: 'ऑफ़र छूट',
+    estTime: 'अंदाज़न समय', bookingNote: 'सैलून के लिए नोट (वैकल्पिक)',
+    bookingNotePh: 'जैसे side छोटा, ऊपर लंबा रखना',
+    styleLink: 'Style फोटो का link (वैकल्पिक)', styleLinkPh: 'जो style चाहिए उसकी फोटो का link डालो',
+    errStyleLink: 'Style link http:// या https:// से शुरू होना चाहिए',
+    proofCode: 'सैलून पर यह code दिखाओ', yourProof: 'आपका proof code',
+    history: 'मेरी बुकिंग history', historySub: 'इस फ़ोन पर सेव बुकिंग। मोबाइल नंबर डालो तो सैलून system से भी history आ जाएगी।',
+    historyPhonePh: 'History के लिए मोबाइल नंबर', loadHistory: 'History लाओ',
+    historyLoading: 'History आ रही है…', historyLoaded: 'History आ गई।',
+    historyFailed: 'System से history नहीं आई — इस फ़ोन पर सेव बुकिंग दिखा रहे हैं।',
+    historyDemoNote: 'डेमो मोड: history सिर्फ़ इस फ़ोन पर सेव है।',
+    noHistory: 'अभी कोई पुरानी बुकिंग नहीं है।', rebook: 'फिर बुक करो',
+    cancelReasonTitle: 'रद्द क्यों कर रहे हो?', cancelReasonPh: 'वजह लिखो (वैकल्पिक)',
+    cancelConfirm: 'हाँ, बुकिंग रद्द करो', cancelKeep: 'बुकिंग रहने दो',
+    reasonPlan: 'Plan बदल गया', reasonLate: 'देर हो रही है', reasonPrice: 'दाम ज़्यादा है',
+    reasonOther: 'दूसरी वजह', cancelledBecause: 'रद्द करने की वजह',
+    reportSalon: 'इस सैलून की शिकायत करो', reportReason: 'दिक्कत क्या है?',
+    reportWrongInfo: 'गलत जानकारी', reportClosed: 'सैलून बंद था',
+    reportBehaviour: 'बुरा व्यवहार', reportPrice: 'दाम अलग बताया गया',
+    reportOther: 'कुछ और', reportTextPh: 'क्या हुआ, बताओ (वैकल्पिक)',
+    reportPhone: 'आपका मोबाइल (वैकल्पिक)', reportSubmit: 'शिकायत भेजो',
+    reportThanks: 'धन्यवाद — शिकायत भेज दी गई।', reportSavedDemo: 'धन्यवाद — शिकायत इस फ़ोन पर सेव हो गई (डेमो मोड)।',
+    reportFailed: 'शिकायत नहीं गई। फिर कोशिश करो।',
+    barberRating: 'अपने नाई को rating दो', ownerReply: 'सैलून मालिक का जवाब',
+    weeklyHours: 'हफ़्ते का समय', holidays: 'छुट्टियाँ', holidayOn: 'छुट्टी: {date}',
+    dayMon: 'सोमवार', dayTue: 'मंगलवार', dayWed: 'बुधवार', dayThu: 'गुरुवार',
+    dayFri: 'शुक्रवार', daySat: 'शनिवार', daySun: 'रविवार', dayClosed: 'बंद',
+    sourceWalkIn: 'Walk-in', sourceOnline: 'Online',
+    walkInTitle: 'Walk-in ग्राहक — नंबर दो',
+    walkInSub: 'ग्राहक सैलून पर है। यहीं से अगला token दे दो।',
+    walkInName: 'ग्राहक का नाम', walkInPhone: 'मोबाइल (वैकल्पिक)',
+    walkInGive: 'Token नंबर दो', walkInDone: '{name} को token {token} मिला। Proof code: {code}',
+    errWalkInName: 'कृपया ग्राहक का नाम लिखो।',
+    pauseQueue: 'कतार रोको (break)', resumeQueue: 'कतार रुकी है — फिर शुरू करने को दबाओ',
+    queuePausedNote: 'कतार रुकी रहने पर नई online बुकिंग बंद रहती है।',
+    todayBookings: 'आज की बुकिंग',
+    barbersTitle: 'नाई', barberNamePh: 'नाई का नाम', addBarber: '+ नाई जोड़ो',
+    removeBarber: 'हटाओ', saveBarbers: 'नाई के नाम सेव करो', barbersSaved: 'नाई सेव हो गए।',
+    errBarberName: 'नाई का नाम खाली नहीं हो सकता।', errBarberLast: 'कम से कम एक नाई रखो।',
+    serviceOn: 'चालू', serviceOff: 'बंद',
+    offerTitle: 'ऑफ़र', offerName: 'ऑफ़र का नाम', offerNamePh: 'जैसे Weekday offer',
+    offerPercent: 'छूट %', offerRemove: 'ऑफ़र हटाओ',
+    offerNote: 'छूट बुकिंग के कुल दाम पर अपने आप लग जाती है।',
+    amenitiesEdit: 'सुविधाएँ (कॉमा से अलग करो)', amenitiesPh: 'जैसे AC, Parking, UPI, Wi-Fi',
+    languagesEdit: 'भाषाएँ (कॉमा से अलग करो)', languagesPh: 'जैसे Hindi, English, Bhojpuri',
+    holidaysEdit: 'छुट्टी की तारीख़ें (कॉमा से अलग करो)', holidaysPh: 'जैसे 2026-12-25, 2027-01-01',
+    weeklyEditNote: 'हर दिन का खुलने/बंद होने का समय रखो। हफ़्ते की छुट्टी वाले दिन बंद टिक करो।',
+    galleryEdit: 'सैलून gallery फोटो (ज़्यादा से ज़्यादा 5)', galleryAdd: 'Gallery फोटो जोड़ो',
+    galleryFull: 'Gallery भर गई है (5 फोटो)। नई जोड़ने के लिए एक हटाओ।',
+    galleryRemove: 'फोटो हटाओ', galleryNote: 'फोटो सेव होने से पहले आपके फ़ोन पर छोटी कर दी जाती हैं।',
+    accountTitle: 'Account सुरक्षा', changePassword: 'पासवर्ड बदलो',
+    currentPassword: 'मौजूदा पासवर्ड', newPassword: 'नया पासवर्ड',
+    passwordChanged: 'पासवर्ड बदल गया।', errPasswordFields: 'कृपया मौजूदा और नया पासवर्ड भरो।',
+    errPasswordWrong: 'मौजूदा पासवर्ड गलत है।', errPasswordShort: 'नया पासवर्ड कम से कम 6 अक्षर का रखो।',
+    recoveryTitle: 'Recovery code', recoverySub: 'पासवर्ड भूल जाओ तो इस code से नया पासवर्ड बन जाएगा। इसे संभालकर रखो — जिसके पास यह code है, वह पासवर्ड बदल सकता है।',
+    recoveryMake: 'नया recovery code बनाओ', recoveryOnce: 'यह code अभी सेव कर लो — सिर्फ़ एक बार दिखता है। नया code बनाने से पुराना बंद हो जाता है।',
+    copyCode: 'Code copy करो', copied: 'Copy हो गया!', copyFailed: 'Copy नहीं हुआ — code लिख लो।',
+    forgotPassword: 'पासवर्ड भूल गए?', forgotTitle: 'Recovery code से पासवर्ड reset करो',
+    salonIdLabel: 'Salon ID / यूज़रनेम', salonIdPh: 'जैसे royal-look',
+    recoveryCodeLabel: 'Recovery code', resetPasswordBtn: 'नया पासवर्ड रखो',
+    resetDone: 'पासवर्ड reset हो गया। अब नए पासवर्ड से लॉगिन करो।',
+    resetFailed: 'Reset नहीं हुआ — salon ID और recovery code जाँचो।',
+    resetDemoNote: 'डेमो मोड: अगर recovery code इसी फ़ोन पर बना था तो reset यहीं काम करेगा। Live backend पर किसी भी फ़ोन से काम करेगा।',
+    errResetFields: 'कृपया salon ID, recovery code और नया पासवर्ड भरो।',
+    reviewReplyPh: 'इस रिव्यू का जवाब लिखो…', replyBtn: 'जवाब दो',
+    replySaved: 'जवाब सेव हो गया।', ownerReviews: 'रिव्यू — ग्राहकों को जवाब दो',
+    registerRecoveryTitle: 'आपका recovery code — अभी सेव कर लो',
+    registerRecoveryNote: 'सिर्फ़ एक बार दिखता है। पासवर्ड भूल गए तो यही code वापस अंदर ले जाएगा।',
+    goToPanel: 'मेरे सैलून पैनल पर जाओ',
+    tokenLabel: 'Token', statusLabel: 'Status',
     themeDark: 'Dark mode चालू करो',
     themeLight: 'Light mode चालू करो',
   },
@@ -661,11 +815,108 @@ const sampleSalons = [
   },
 ];
 
+
+// Cycle 1 demo enrichment: gallery / amenities / languages / offer /
+// weekly hours / holidays / verified / queue pause on the sample salons,
+// so every new screen works in demo mode too. Gallery pictures are small
+// generated SVG tiles (no external photo URLs, works offline).
+function demoGallerySvg(label, c1, c2) {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420">' +
+    '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+    '<stop offset="0" stop-color="' + c1 + '"/><stop offset="1" stop-color="' + c2 + '"/>' +
+    '</linearGradient></defs><rect width="640" height="420" fill="url(#g)"/>' +
+    '<circle cx="320" cy="180" r="86" fill="none" stroke="#e8c37a" stroke-width="5"/>' +
+    '<text x="320" y="205" font-family="Georgia,serif" font-size="72" fill="#f4e3bb" ' +
+    'text-anchor="middle">&#9986;</text>' +
+    '<text x="320" y="345" font-family="Georgia,serif" font-size="34" fill="#f4e3bb" ' +
+    'text-anchor="middle">' + label + '</text></svg>';
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+}
+const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+function defaultWeekly(open, close, closedDays) {
+  const weekly = {};
+  DAY_KEYS.forEach((day) => {
+    weekly[day] = { open, close, closed: (closedDays || []).includes(day) };
+  });
+  return weekly;
+}
+(function enrichSampleSalons() {
+  const byId = {};
+  sampleSalons.forEach((salon) => {
+    byId[salon.id] = salon;
+    salon.gallery = [];
+    salon.amenities = [];
+    salon.languages = ['Hindi'];
+    salon.offer = null;
+    salon.weeklyHours = defaultWeekly(salon.openTime, salon.closeTime, []);
+    salon.holidays = [];
+    salon.queuePaused = false;
+    salon.verified = false;
+    salon.services.forEach((svc) => { svc.active = true; });
+    salon.reviews.forEach((review, i) => {
+      review.id = salon.id + '-r' + (i + 1);
+      review.barber = salon.barbers[0] || '';
+      review.barberStars = review.stars;
+      review.ownerReply = '';
+    });
+  });
+  const royal = byId['royal-look'];
+  royal.verified = false;
+  royal.offer = { title: 'Weekday offer', percent: 20 };
+  royal.amenities = ['AC', 'Parking', 'UPI accepted', 'Waiting chairs'];
+  royal.languages = ['Hindi', 'English', 'Bhojpuri'];
+  royal.gallery = [
+    demoGallerySvg('Royal Look', '#4a3418', '#17140f'),
+    demoGallerySvg('Haircut chair', '#3a2c1c', '#241a0e'),
+    demoGallerySvg('Beard trim', '#513a1e', '#1c150d'),
+  ];
+  royal.reviews[0].ownerReply = 'Dhanyavaad Amit ji! Sunday ko bhi aaiye, number pehle se book kar dijiyega.';
+  const style = byId['style-point'];
+  style.amenities = ['AC', 'UPI accepted'];
+  style.languages = ['Hindi', 'English'];
+  style.gallery = [demoGallerySvg('Style Point', '#33302a', '#141210')];
+  style.weeklyHours = defaultWeekly(style.openTime, style.closeTime, ['tue']);
+  const fashion = byId['new-fashion'];
+  fashion.offer = { title: 'Morning offer', percent: 10 };
+  fashion.amenities = ['UPI accepted'];
+  fashion.languages = ['Hindi', 'Magahi'];
+  const classic = byId['classic-cuts'];
+  classic.verified = false;
+  classic.amenities = ['AC', 'Parking', 'Card accepted'];
+  classic.languages = ['Hindi', 'English'];
+  classic.gallery = [
+    demoGallerySvg('Classic Cuts', '#2e2a24', '#141210'),
+    demoGallerySvg('Hair spa', '#43301c', '#17140f'),
+  ];
+  const smart = byId['smart-look'];
+  smart.amenities = ['AC'];
+  smart.languages = ['Hindi'];
+})();
+
 let salons = sampleSalons;
 let booking = null; // { id, salonId, serviceName, token, customerName, customerPhone, barber, status, createdAt }
 let ratingGiven = false;
 let selectedSalonId = null;
 let selectedServiceName = null;
+let selectedServices = []; // multi-service pick (names), detail page
+let barberReviewStars = 0;
+let favourites = new Set();
+try {
+  favourites = new Set(JSON.parse(localStorage.getItem('hc-favourites') || '[]')
+    .map(String));
+} catch (err) { /* private mode: favourites stay in memory */ }
+let historyBookings = []; // local saved + backend history, newest first
+let historyMsgKey = '';
+let cancelReasonPick = '';
+let showCancelForm = false;
+let showReportForm = false;
+let showForgotForm = false;
+let recoveryCodeShown = ''; // shown once, then cleared on logout/navigation
+let registerRecoveryCode = '';
+let walkInMsg = '';
+let rebookPrefill = null; // { name, phone } applied once on detail render
+let editGallery = null; // pending gallery list in owner edit form
+let editGallerySalonId = null;
 let selectedBarber = null;
 let reviewStars = 0;
 let owner = null; // { salonId, token } after login
@@ -747,6 +998,40 @@ function toTime24(value, fallback) {
   if (hour > 23) return fallback;
   return String(hour).padStart(2, '0') + ':' + match[2];
 }
+function normaliseOffer(offer) {
+  if (!offer || typeof offer !== 'object') return null;
+  const percent = Number(offer.percent);
+  if (!percent || percent <= 0) return null;
+  return { title: offer.title || '', percent: Math.min(90, percent) };
+}
+function normaliseWeekly(weekly, open, close) {
+  const out = defaultWeekly(open, close, []);
+  if (weekly && typeof weekly === 'object') {
+    DAY_KEYS.forEach((day) => {
+      const d = weekly[day];
+      if (d && typeof d === 'object') {
+        out[day] = {
+          open: toTime24(d.open, open),
+          close: toTime24(d.close, close),
+          closed: Boolean(d.closed),
+        };
+      }
+    });
+  }
+  return out;
+}
+function normaliseReview(r) {
+  return {
+    id: r.id != null ? r.id : '',
+    name: r.name || r.customer_name || 'Guest',
+    stars: r.stars || 0,
+    text: r.text || '',
+    barber: r.barber || '',
+    barberStars: r.barber_stars != null ? r.barber_stars
+      : (r.barberStars != null ? r.barberStars : 0),
+    ownerReply: r.owner_reply || r.ownerReply || r.reply || '',
+  };
+}
 function normaliseSalon(s) {
   return {
     id: s.id,
@@ -776,25 +1061,53 @@ function normaliseSalon(s) {
       nextToken: q.next_token != null ? q.next_token : (q.nextToken || 0),
     })),
     services: (s.services || []).map((svc) => ({
-      name: svc.name, price: svc.price, minutes: svc.minutes,
+      name: svc.name, price: svc.price,
+      minutes: svc.duration_min != null ? svc.duration_min
+        : (svc.minutes != null ? svc.minutes : 20),
+      active: svc.active !== false,
     })),
-    reviews: (s.reviews || []).map((r) => ({
-      name: r.name || 'Guest', stars: r.stars, text: r.text || '',
-    })),
+    reviews: (s.reviews || []).map((r) => normaliseReview(r)),
+    gallery: Array.isArray(s.gallery) ? s.gallery.filter(Boolean).slice(0, 5) : [],
+    amenities: Array.isArray(s.amenities) ? s.amenities.filter(Boolean) : [],
+    languages: Array.isArray(s.languages) ? s.languages.filter(Boolean) : [],
+    offer: normaliseOffer(s.offer),
+    weeklyHours: normaliseWeekly(s.weekly_hours || s.weeklyHours,
+      toTime24(s.opening_time || s.open_time || s.openTime, '10:00'),
+      toTime24(s.closing_time || s.close_time || s.closeTime, '21:00')),
+    holidays: Array.isArray(s.holidays) ? s.holidays.filter(Boolean) : [],
+    queuePaused: Boolean(s.queue_paused != null ? s.queue_paused : s.queuePaused),
+    verified: s.verified === true,
   };
 }
 
 function normaliseBooking(b, salonId) {
+  const services = Array.isArray(b.services)
+    ? b.services.map((svc) => (typeof svc === 'string' ? svc : svc.name))
+        .filter(Boolean)
+    : [];
+  const serviceName = b.service_name || b.serviceName || b.service ||
+    services.join(' + ');
   return {
     id: b.id,
-    salonId: b.salon_id || salonId,
-    serviceName: b.service_name || b.serviceName || '',
-    token: b.token,
+    salonId: b.salon_id || b.salonId || salonId,
+    salonName: b.salon_name || b.salonName || '',
+    serviceName,
+    services: services.length ? services : (serviceName ? [serviceName] : []),
+    token: b.token != null ? b.token : (b.token_number || 0),
     customerName: b.customer_name || b.customerName || 'Guest',
-    customerPhone: b.customer_phone || b.customerPhone || '',
+    customerPhone: b.customer_phone || b.customerPhone || b.phone || '',
     barber: b.barber || '',
     autoAssigned: Boolean(b.auto_assigned != null ? b.auto_assigned : b.autoAssigned),
     status: b.status || 'waiting',
+    note: b.note || '',
+    styleLink: b.style_link || b.styleLink || '',
+    totalPrice: b.total_price != null ? b.total_price
+      : (b.totalPrice != null ? b.totalPrice : null),
+    estMinutes: b.est_minutes != null ? b.est_minutes
+      : (b.estMinutes != null ? b.estMinutes : null),
+    proofCode: b.proof_code || b.proofCode || '',
+    cancelReason: b.cancel_reason || b.cancelReason || '',
+    source: b.source || 'online',
     createdAt: b.created_at || b.createdAt || null,
   };
 }
@@ -802,7 +1115,7 @@ function normaliseBooking(b, salonId) {
 // Load salons from the backend when configured. On any failure, keep the
 // local sample data and show the demo chip.
 async function loadSalons() {
-  if (!API_BASE_URL) { applyDemoPhotos(); updateBackendNote(); return; }
+  if (!API_BASE_URL) { applyDemoOverrides(); updateBackendNote(); return; }
   try {
     const data = await apiGet('/api/salons');
     const list = Array.isArray(data) ? data : (data.salons || []);
@@ -814,7 +1127,7 @@ async function loadSalons() {
     backendConnected = false;
     backendFailed = true;
     salons = sampleSalons;
-    applyDemoPhotos();
+    applyDemoOverrides();
   }
   updateBackendNote();
 }
@@ -892,6 +1205,12 @@ function formatTime(time24) {
 }
 
 function hoursText(salon) {
+  if (salon.weeklyHours) {
+    if (isHolidayToday(salon)) return t('holidayToday');
+    const day = salonDay(salon);
+    if (day.closed) return t('closedToday');
+    return formatTime(day.open) + ' – ' + formatTime(day.close);
+  }
   return formatTime(salon.openTime) + ' – ' + formatTime(salon.closeTime);
 }
 
@@ -1095,6 +1414,241 @@ function userIsTyping() {
     el.tagName === 'SELECT');
 }
 
+
+// ---------------------------------------------------------------------------
+// Cycle 1 helpers: favourites, offer maths, weekly hours/holidays, demo
+// persistence (salon edits + booking history on this device), proof codes.
+// ---------------------------------------------------------------------------
+function isFavourite(id) { return favourites.has(String(id)); }
+function toggleFavourite(id) {
+  const key = String(id);
+  if (favourites.has(key)) favourites.delete(key); else favourites.add(key);
+  try {
+    localStorage.setItem('hc-favourites', JSON.stringify([...favourites]));
+  } catch (err) { /* private mode */ }
+  listSignature = '';
+  detailSignature = '';
+  renderList();
+  if (selectedSalonId) renderDetail();
+}
+function heartBtnHtml(salon, extraClass) {
+  const fav = isFavourite(salon.id);
+  return '<button type="button" class="fav-btn' + (fav ? ' active' : '') +
+    (extraClass ? ' ' + extraClass : '') + '" data-fav="' + esc(salon.id) +
+    '" aria-pressed="' + (fav ? 'true' : 'false') + '" aria-label="' +
+    t(fav ? 'removeFavourite' : 'addFavourite') + '" title="' +
+    t(fav ? 'removeFavourite' : 'addFavourite') + '">' +
+    (fav ? '&#10084;' : '&#9825;') + '</button>';
+}
+function verifiedBadgeHtml(salon) {
+  return salon.verified
+    ? '<span class="badge verified-badge">&#10003; ' + t('verified') + '</span>' : '';
+}
+function offerBannerHtml(salon) {
+  if (!salon.offer) return '';
+  return '<div class="offer-banner"><span class="offer-pct">' +
+    t('offerOff', { percent: salon.offer.percent }) + '</span>' +
+    (salon.offer.title
+      ? '<span class="offer-title">' + esc(salon.offer.title) + '</span>' : '') +
+    '</div>';
+}
+function chipsRowHtml(items, extraClass) {
+  if (!items || !items.length) return '';
+  return '<div class="info-chips ' + (extraClass || '') + '">' +
+    items.map((item) => '<span class="info-chip">' + esc(item) + '</span>').join('') +
+    '</div>';
+}
+function activeServices(salon) {
+  return (salon.services || []).filter((svc) => svc.active !== false);
+}
+// Live totals for the picked services, offer discount applied.
+function selectionTotals(salon, names) {
+  const picked = activeServices(salon)
+    .filter((svc) => (names || []).includes(svc.name));
+  const subtotal = picked.reduce((sum, svc) => sum + (Number(svc.price) || 0), 0);
+  const minutes = picked.reduce((sum, svc) => sum + (Number(svc.minutes) || 0), 0);
+  const percent = salon.offer ? salon.offer.percent : 0;
+  const discount = Math.round(subtotal * percent / 100);
+  return { picked, subtotal, discount, total: subtotal - discount, minutes, percent };
+}
+function totalsHtml(salon, names) {
+  const totals = selectionTotals(salon, names);
+  if (!totals.picked.length) return '';
+  return '<div class="totals-box" id="selection-totals">' +
+    '<div class="row"><span>' + t('subtotal') + '</span><span>&#8377;' +
+      totals.subtotal + '</span></div>' +
+    (totals.discount
+      ? '<div class="row discount"><span>' + t('offerDiscount') + ' (' +
+        totals.percent + '%)</span><span>−&#8377;' + totals.discount + '</span></div>'
+      : '') +
+    '<div class="row total-row"><span>' + t('total') + '</span><span>&#8377;' +
+      totals.total + '</span></div>' +
+    '<div class="row"><span>' + t('estTime') + '</span><span>' +
+      t('aboutMinutes', { n: totals.minutes }) + '</span></div></div>';
+}
+function makeProofCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 5; i++) {
+    code += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return 'HC-' + code;
+}
+// Weekly hours: which day is today, is the salon shut today (weekly off
+// or a holiday date)? The owner's open/close switch stays the master.
+function todayKey() {
+  return DAY_KEYS[(new Date().getDay() + 6) % 7];
+}
+function todayIso() {
+  const now = new Date();
+  return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') +
+    '-' + String(now.getDate()).padStart(2, '0');
+}
+function salonDay(salon) {
+  return (salon.weeklyHours && salon.weeklyHours[todayKey()]) ||
+    { open: salon.openTime, close: salon.closeTime, closed: false };
+}
+function isHolidayToday(salon) {
+  return (salon.holidays || []).includes(todayIso());
+}
+function closedToday(salon) {
+  return isHolidayToday(salon) || Boolean(salonDay(salon).closed);
+}
+function weeklyHoursHtml(salon) {
+  const labels = { mon: 'dayMon', tue: 'dayTue', wed: 'dayWed', thu: 'dayThu',
+    fri: 'dayFri', sat: 'daySat', sun: 'daySun' };
+  const rows = DAY_KEYS.map((day) => {
+    const d = (salon.weeklyHours || {})[day] ||
+      { open: salon.openTime, close: salon.closeTime, closed: false };
+    return '<div class="weekly-row' + (day === todayKey() ? ' today' : '') + '">' +
+      '<span>' + t(labels[day]) + '</span><span>' +
+      (d.closed ? t('dayClosed')
+        : formatTime(d.open) + ' – ' + formatTime(d.close)) + '</span></div>';
+  }).join('');
+  const holidays = (salon.holidays || []).length
+    ? '<p class="holiday-note">' + salon.holidays.map((date) =>
+        t('holidayOn', { date: esc(date) })).join(' · ') + '</p>' : '';
+  return '<h2>' + t('weeklyHours') + '</h2><div class="card weekly-card">' +
+    rows + holidays + '</div>';
+}
+// Demo persistence: owner edits to a sample salon survive reload on this
+// device (gallery photos included; quota errors just keep the session).
+const DEMO_SALON_FIELDS = ['city', 'area', 'openTime', 'closeTime', 'isOpen',
+  'upiId', 'photoUrl', 'services', 'barbers', 'gallery', 'amenities',
+  'languages', 'offer', 'weeklyHours', 'holidays', 'queuePaused', 'verified',
+  'reviews', 'currentNumber', 'lastToken', 'barberQueues'];
+function persistDemoSalon(salon) {
+  if (liveBackend() || !sampleSalons.includes(salon)) return;
+  const data = {};
+  DEMO_SALON_FIELDS.forEach((field) => { data[field] = salon[field]; });
+  try {
+    localStorage.setItem('hc-demo-salon-' + salon.id, JSON.stringify(data));
+  } catch (err) { /* quota (big gallery): session-only */ }
+}
+function applyDemoOverrides() {
+  applyDemoPhotos();
+  sampleSalons.forEach((salon) => {
+    try {
+      const raw = localStorage.getItem('hc-demo-salon-' + salon.id);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      DEMO_SALON_FIELDS.forEach((field) => {
+        if (data[field] !== undefined) salon[field] = data[field];
+      });
+    } catch (err) { /* corrupted override: sample data stays */ }
+  });
+}
+// Booking history on this device (demo + a local copy when live).
+function saveHistory() {
+  try {
+    localStorage.setItem('hc-booking-history',
+      JSON.stringify(localBookings.slice(0, 50)));
+  } catch (err) { /* private mode / quota */ }
+}
+function loadPersistedHistory() {
+  try {
+    const raw = localStorage.getItem('hc-booking-history');
+    if (!raw) return;
+    const list = JSON.parse(raw);
+    if (Array.isArray(list)) {
+      localBookings = list.map((b) => normaliseBooking(b, b.salonId));
+      historyBookings = localBookings.slice();
+    }
+  } catch (err) { /* corrupted history: start fresh */ }
+}
+function rememberBooking(entry) {
+  localBookings = [entry, ...localBookings
+    .filter((b) => String(b.id) !== String(entry.id))].slice(0, 50);
+  historyBookings = mergeHistory(historyBookings, [entry]);
+  saveHistory();
+}
+function mergeHistory(base, extra) {
+  const seen = new Set();
+  return [...extra, ...base].filter((b) => {
+    const key = String(b.id);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+}
+// One save path for owner salon changes: live backend PUT, else demo local.
+async function saveSalonPatch(salon, patch, applyLocal) {
+  if (liveBackend()) {
+    await apiPut('/api/salons/' + salon.id, patch, owner ? owner.token : '');
+    await loadSalons();
+    return true;
+  }
+  if (applyLocal) applyLocal();
+  persistDemoSalon(salon);
+  return false;
+}
+// Demo owner credentials on this device: password + recovery code are kept
+// as a small hash (demo only — the live backend stores them properly).
+function demoHash(text) {
+  let hash = 5381;
+  const value = 'hc-demo:' + String(text || '');
+  for (let i = 0; i < value.length; i++) {
+    hash = ((hash << 5) + hash + value.charCodeAt(i)) >>> 0;
+  }
+  return 'h' + hash.toString(36);
+}
+function demoAuth(salonId) {
+  try {
+    return JSON.parse(localStorage.getItem('hc-demo-auth-' + salonId) || '{}');
+  } catch (err) { return {}; }
+}
+function saveDemoAuth(salonId, auth) {
+  try {
+    localStorage.setItem('hc-demo-auth-' + salonId, JSON.stringify(auth));
+  } catch (err) { /* private mode */ }
+}
+function demoPasswordOk(salonId, password) {
+  const auth = demoAuth(salonId);
+  return auth.passwordHash
+    ? auth.passwordHash === demoHash(password)
+    : password === DEMO_PASSWORD;
+}
+// Gallery lightbox (simple overlay, tap/Esc to close).
+function openLightbox(src, alt) {
+  closeLightbox();
+  const box = document.createElement('div');
+  box.className = 'lightbox';
+  box.id = 'lightbox';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', alt || t('gallery'));
+  box.innerHTML = '<button type="button" class="lightbox-close" aria-label="Close">&times;</button>' +
+    '<img src="' + esc(src) + '" alt="' + esc(alt || '') + '">';
+  box.addEventListener('click', closeLightbox);
+  document.body.appendChild(box);
+}
+function closeLightbox() {
+  const box = $('lightbox');
+  if (box) box.remove();
+}
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeLightbox();
+});
+
 // ---------------------------------------------------------------------------
 // Hero live-queue glass card + salon list
 // ---------------------------------------------------------------------------
@@ -1147,6 +1701,12 @@ function renderHeroQueue() {
 }
 
 function queueLineHtml(salon) {
+  if (salon.isOpen && salon.queuePaused) {
+    return '<div class="queue-line quiet paused"><div class="q-num">&#10073;&#10073;</div>' +
+      '<div class="q-text"><strong>' + t('queuePaused') + '</strong>' +
+      '<span>' + t('nowServing') + ' ' +
+      (queueEmpty(salon) ? '—' : salon.currentNumber) + '</span></div></div>';
+  }
   if (!salon.isOpen) {
     return '<div class="queue-line quiet"><div class="q-num">—</div>' +
       '<div class="q-text"><strong>' + t('closedNow') + '</strong>' +
@@ -1199,14 +1759,16 @@ function revealCards(root) {
 // isliye filter badalte hi map ke pin bhi badal jate hain.
 let lastFilteredSalons = [];
 function cheapestPrice(salon) {
-  return salon.services.length
-    ? Math.min(...salon.services.map((sv) => sv.price)) : Infinity;
+  const active = activeServices(salon);
+  return active.length
+    ? Math.min(...active.map((sv) => sv.price)) : Infinity;
 }
 function filteredSalons() {
   const query = $('search').value.trim().toLowerCase();
   const openOnly = $('open-only').checked;
   const rating4 = $('rating-4').checked;
   const freeOnly = $('free-only').checked;
+  const favOnly = $('fav-only') && $('fav-only').checked;
   const sortMode = $('price-sort').value;
   const byDistance = (a, b) => {
     const da = displayDistanceKm(a);
@@ -1218,11 +1780,12 @@ function filteredSalons() {
       if (openOnly && !salon.isOpen) return false;
       if (rating4 && !(salon.rating >= 4)) return false;
       if (freeOnly && !(salon.isOpen && waiting(salon) === 0)) return false;
+      if (favOnly && !isFavourite(salon.id)) return false;
       if (!query) return true;
       return salon.name.toLowerCase().includes(query) ||
         (salon.city || '').toLowerCase().includes(query) ||
         salon.area.toLowerCase().includes(query) ||
-        salon.services.some((sv) => sv.name.toLowerCase().includes(query));
+        activeServices(salon).some((sv) => sv.name.toLowerCase().includes(query));
     })
     .sort((a, b) => {
       if (sortMode === 'rating') {
@@ -1255,11 +1818,13 @@ function renderList() {
   // hover states survive the 5-second live polling.
   const signature = [lang, listViewMode,
     $('search').value, $('open-only').checked, $('rating-4').checked,
-    $('free-only').checked, $('price-sort').value, nearMeActive,
+    $('free-only').checked, $('fav-only') && $('fav-only').checked,
+    [...favourites].sort().join(','), $('price-sort').value, nearMeActive,
     placeSearch ? placeSearch.label + '@' + placeSearch.lat + ',' + placeSearch.lng : '',
     userLocation ? userLocation.lat.toFixed(4) + ',' + userLocation.lng.toFixed(4) : '',
     list.map((s) => [s.id, s.isOpen, s.currentNumber, s.lastToken, s.rating,
-      cheapestPrice(s), s.city, s.area, s.lat, s.lng,
+      cheapestPrice(s), s.city, s.area, s.lat, s.lng, s.verified, s.queuePaused,
+      s.offer ? s.offer.percent : 0,
       distanceText(s), (s.photoUrl || '').length].join(':')).join('|')].join('#');
   if (signature === listSignature) return;
   listSignature = signature;
@@ -1272,9 +1837,10 @@ function renderList() {
     return '<article class="card salon-card reveal" tabindex="0" role="button" aria-label="' +
       esc(salon.name) + '" data-salon="' +
       esc(salon.id) + '" style="transition-delay:' + ((index % 6) * 70) + 'ms">' +
-      coverHtml(salon) +
+      coverHtml(salon) + heartBtnHtml(salon, 'card-fav') +
       '<div class="card-body">' +
-        '<h2>' + esc(salon.name) + '</h2>' +
+        '<h2>' + esc(salon.name) + ' ' + verifiedBadgeHtml(salon) + '</h2>' +
+        offerBannerHtml(salon) +
         '<div class="row"><span class="meta">' + esc(salonPlaceText(salon)) + ' · ' +
           distanceText(salon) + '</span>' +
           '<span class="price">' + t('from') + ' &#8377;' + cheapest + '</span></div>' +
@@ -1300,6 +1866,12 @@ function renderList() {
         event.preventDefault(); // Space must open, not scroll the page
         openDetail(el.dataset.salon);
       }
+    });
+  });
+  listEl.querySelectorAll('[data-fav]').forEach((btn) => {
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      toggleFavourite(btn.dataset.fav);
     });
   });
   listEl.querySelectorAll('[data-direction]').forEach((btn) => {
@@ -1608,9 +2180,9 @@ function detailStatsHtml(salon) {
   }
   const bq = barberQueue(salon, selectedBarber);
   if (bq && salon.isOpen) {
-    const service = salon.services.find((s) => s.name === selectedServiceName) ||
-      salon.services[0];
-    const mins = service ? (bq.waiting + 1) * service.minutes : 0;
+    const pickedMins = selectionTotals(salon, selectedServices).minutes ||
+      (activeServices(salon)[0] || {}).minutes || 20;
+    const mins = (bq.waiting + 1) * pickedMins;
     return statsHtml(bq.nowServing || '—', bq.waiting, bq.nextToken || '—') +
       '<div class="detail-progress">' +
       progressBarHtml(bq.nextToken > 1 ? bq.nowServing / (bq.nextToken - 1) : 0) +
@@ -1631,12 +2203,23 @@ function detailStatsHtml(salon) {
 // ---------------------------------------------------------------------------
 // Salon detail + booking form + reviews
 // ---------------------------------------------------------------------------
-function openDetail(id) {
+function openDetail(id, preset) {
   selectedSalonId = id;
   const salon = salonById(id);
   if (!salon) return;
-  selectedServiceName = salon.services[0] ? salon.services[0].name : '';
-  selectedBarber = salon.barbers.length ? 'any' : '';
+  const active = activeServices(salon);
+  const wanted = preset && preset.services && preset.services.length
+    ? preset.services.filter((name) => active.some((svc) => svc.name === name))
+    : [];
+  selectedServices = wanted.length ? wanted
+    : (active[0] ? [active[0].name] : []);
+  selectedServiceName = selectedServices[0] || '';
+  selectedBarber = preset && preset.barber && salon.barbers.includes(preset.barber)
+    ? preset.barber
+    : (salon.barbers.length ? 'any' : '');
+  rebookPrefill = preset && (preset.name || preset.phone)
+    ? { name: preset.name || '', phone: preset.phone || '' } : null;
+  showReportForm = false;
   reviewStars = 0;
   renderDetail(true);
   showView('detail');
@@ -1650,10 +2233,9 @@ async function loadReviews(salonId) {
     const list = Array.isArray(data) ? data : (data.reviews || []);
     const salon = salonById(salonId);
     if (salon && list.length) {
-      salon.reviews = list.map((r) => ({
-        name: r.name || 'Guest', stars: r.stars, text: r.text || '',
-      }));
+      salon.reviews = list.map(normaliseReview);
       if (String(selectedSalonId) === String(salonId) && currentView === 'detail') {
+        detailSignature = '';
         renderDetail();
       }
     }
@@ -1662,20 +2244,104 @@ async function loadReviews(salonId) {
   }
 }
 
+function galleryHtml(salon) {
+  if (!salon.gallery || !salon.gallery.length) return '';
+  return '<h2>' + t('gallery') + '</h2><div class="gallery-strip">' +
+    salon.gallery.map((src, i) =>
+      '<button type="button" class="gallery-thumb" data-gallery="' + i +
+      '" aria-label="' + t('gallery') + ' ' + (i + 1) + '">' +
+      '<img src="' + esc(src) + '" alt="' + esc(salon.name) + ' ' + (i + 1) +
+      '" loading="lazy" onerror="this.closest(\'.gallery-thumb\').remove()">' +
+      '</button>').join('') + '</div>';
+}
+
+function reportFormHtml(salon) {
+  if (!showReportForm) {
+    return '<button id="report-open" class="ghost small report-open" type="button">' +
+      t('reportSalon') + '</button>';
+  }
+  const reasons = [
+    ['wrong_info', 'reportWrongInfo'], ['closed', 'reportClosed'],
+    ['behaviour', 'reportBehaviour'], ['price', 'reportPrice'],
+    ['other', 'reportOther'],
+  ];
+  return '<div class="card form report-form"><h2 style="margin-top:0">' +
+    t('reportSalon') + '</h2>' +
+    '<label>' + t('reportReason') +
+      '<select id="report-reason">' +
+      reasons.map(([value, key]) =>
+        '<option value="' + value + '">' + t(key) + '</option>').join('') +
+      '</select></label>' +
+    '<label>' + t('reportTextPh') +
+      '<textarea id="report-text" rows="3" placeholder="' + t('reportTextPh') +
+      '"></textarea></label>' +
+    '<label>' + t('reportPhone') +
+      '<input id="report-phone" type="tel" inputmode="numeric" maxlength="13" placeholder="' +
+      t('mobilePh') + '"></label>' +
+    '<p id="report-msg" class="success-note" hidden></p>' +
+    '<p id="report-error" class="error" hidden></p>' +
+    '<button id="report-submit" class="primary" type="button">' +
+      t('reportSubmit') + '</button></div>';
+}
+
+async function submitReport(salon) {
+  const reason = $('report-reason') ? $('report-reason').value : 'other';
+  const text = $('report-text') ? $('report-text').value.trim() : '';
+  const phone = cleanPhone($('report-phone') ? $('report-phone').value : '');
+  const btn = $('report-submit');
+  if (btn) btn.disabled = true;
+  let sent = false;
+  if (liveBackend()) {
+    try {
+      await apiPost('/api/salons/' + salon.id + '/report',
+        { reason, text, details: text, phone });
+      sent = true;
+    } catch (err) {
+      if (btn) btn.disabled = false;
+      showError('report-error', 'reportFailed');
+      return;
+    }
+  }
+  if (!sent) {
+    try {
+      const saved = JSON.parse(localStorage.getItem('hc-reports') || '[]');
+      saved.unshift({ salonId: salon.id, reason, text, phone,
+        at: new Date().toISOString() });
+      localStorage.setItem('hc-reports', JSON.stringify(saved.slice(0, 50)));
+    } catch (err) { /* private mode */ }
+  }
+  clearNote('report-error');
+  stickyNotes['report-msg'] = sent ? 'reportThanks' : 'reportSavedDemo';
+  const msg = $('report-msg');
+  if (msg) { msg.textContent = t(stickyNotes['report-msg']); msg.hidden = false; }
+  if (btn) btn.disabled = false;
+}
+
 let detailSignature = '';
 function renderDetail(force) {
   const salon = salonById(selectedSalonId);
   if (!salon) return;
-  const signature = [salon.id, lang, backendConnected, selectedServiceName,
-    selectedBarber, salon.isOpen, salon.currentNumber, salon.lastToken,
-    distanceText(salon), (salon.reviews || []).length, (salon.photoUrl || '').length,
-    JSON.stringify(salon.barberQueues || [])].join('|');
+  const signature = [salon.id, lang, backendConnected,
+    selectedServices.join(','), selectedBarber, salon.isOpen,
+    salon.currentNumber, salon.lastToken, salon.queuePaused, salon.verified,
+    isFavourite(salon.id), showReportForm,
+    salon.offer ? salon.offer.title + salon.offer.percent : '',
+    (salon.gallery || []).length, (salon.amenities || []).join(','),
+    (salon.languages || []).join(','), JSON.stringify(salon.weeklyHours || {}),
+    (salon.holidays || []).join(','),
+    distanceText(salon), JSON.stringify(salon.reviews || []),
+    (salon.photoUrl || '').length,
+    JSON.stringify(salon.barberQueues || []),
+    JSON.stringify(activeServices(salon))].join('|');
   if (!force && signature === detailSignature) return;
   detailSignature = signature;
   const keep = captureFormValues($('detail'));
   const hasCoords = Boolean(salonCoords(salon));
-  const service = salon.services.find((s) => s.name === selectedServiceName) ||
-    salon.services[0];
+  const totals = selectionTotals(salon, selectedServices);
+  const bookBlocked = !salon.isOpen || salon.queuePaused || closedToday(salon);
+  const bookLabel = !salon.isOpen ? t('salonIsClosed')
+    : salon.queuePaused ? t('queuePausedBtn')
+    : closedToday(salon) ? t('closedToday') : t('bookMyNumber');
 
   $('detail').innerHTML =
     '<div class="detail-cover" style="background:' + coverGradient(salon) + '">' +
@@ -1684,12 +2350,24 @@ function renderDetail(force) {
         ? '<img src="' + esc(salon.photoUrl) + '" alt="' + esc(salon.name) +
           '" onerror="this.remove()">'
         : '') +
+      heartBtnHtml(salon, 'detail-fav') +
       '<div class="detail-cover-text">' + badge(salon) + ' ' + ratingBadge(salon) +
+        ' ' + verifiedBadgeHtml(salon) +
         '<h1>' + esc(salon.name) + '</h1>' +
         '<div class="meta">' + esc(salonPlaceText(salon)) + ' · ' + distanceText(salon) +
           ' · ' + hoursText(salon) + '<br>' +
           '<a href="tel:' + esc(salon.phone.replace(/ /g, '')) + '">' + esc(salon.phone) + '</a>' +
         '</div></div></div>' +
+    offerBannerHtml(salon) +
+    (salon.queuePaused && salon.isOpen
+      ? '<div class="paused-banner" role="status">&#10073;&#10073; ' +
+        t('queuePaused') + '</div>' : '') +
+    (isHolidayToday(salon)
+      ? '<div class="paused-banner" role="status">' + t('holidayToday') + '</div>' : '') +
+    chipsRowHtml(salon.amenities) +
+    ((salon.languages || []).length
+      ? '<div class="lang-row"><span class="lang-label">' + t('languages') +
+        ':</span>' + chipsRowHtml(salon.languages) + '</div>' : '') +
     (hasCoords
       ? '<button id="detail-direction" class="direction-cta" type="button">' +
         t('directionBtn') +
@@ -1699,17 +2377,21 @@ function renderDetail(force) {
     '<div class="detail-grid">' +
       '<div class="detail-main">' +
         detailStatsHtml(salon) +
-        '<h2>' + t('chooseService') + '</h2>' +
-        salon.services.map((svc) =>
+        galleryHtml(salon) +
+        '<h2>' + t('chooseServices') + '</h2>' +
+        activeServices(salon).map((svc) =>
           '<button class="card service' +
-            (svc.name === selectedServiceName ? ' selected' : '') +
+            (selectedServices.includes(svc.name) ? ' selected' : '') +
             '" type="button" aria-pressed="' +
-            (svc.name === selectedServiceName ? 'true' : 'false') +
+            (selectedServices.includes(svc.name) ? 'true' : 'false') +
             '" data-service="' + esc(svc.name) + '">' +
-            '<span><span class="name">' + esc(svc.name) + '</span>' +
+            '<span><span class="name">' +
+              (selectedServices.includes(svc.name) ? '&#10003; ' : '') +
+              esc(svc.name) + '</span>' +
             '<div class="mins">' + t('aboutMinutes', { n: svc.minutes }) + '</div></span>' +
             '<span class="price">&#8377;' + svc.price + '</span></button>'
         ).join('') +
+        totalsHtml(salon, selectedServices) +
         '<h2>' + t('chooseBarber') + '</h2>' +
         '<div class="chips">' +
         (salon.barbers.length
@@ -1724,9 +2406,11 @@ function renderDetail(force) {
           (barber === selectedBarber ? 'true' : 'false') +
           '" data-barber="' + esc(barber) + '">' + esc(barber) + '</button>'
         ).join('') + '</div>' +
+        weeklyHoursHtml(salon) +
         '<h2>' + t('reviews') + '</h2>' +
         '<div id="reviews">' + reviewsHtml(salon) + '</div>' +
         '<p class="note" style="text-align:left">' + t('reviewAfterDone') + '</p>' +
+        reportFormHtml(salon) +
       '</div>' +
       '<div class="detail-side" id="booking-form">' +
         '<div class="card">' +
@@ -1738,27 +2422,54 @@ function renderDetail(force) {
             '<label>' + t('mobileNumber') +
               '<input id="cust-phone" type="tel" inputmode="numeric" maxlength="13" placeholder="' +
               t('mobilePh') + '" autocomplete="tel"></label>' +
+            '<label>' + t('bookingNote') +
+              '<textarea id="cust-note" rows="2" maxlength="300" placeholder="' +
+              t('bookingNotePh') + '"></textarea></label>' +
+            '<label>' + t('styleLink') +
+              '<input id="cust-style" type="url" maxlength="500" placeholder="' +
+              t('styleLinkPh') + '"></label>' +
           '</div>' +
+          totalsHtml(salon, selectedServices) +
           '<p id="book-error" class="error" hidden></p>' +
           '<button id="book" class="primary" type="button" style="margin-top:16px"' +
-            (salon.isOpen ? '' : ' disabled') + '>' +
-            (salon.isOpen ? t('bookMyNumber') : t('salonIsClosed')) + '</button>' +
+            (bookBlocked ? ' disabled' : '') + '>' + bookLabel + '</button>' +
           '<p class="note">' + t('payAtSalon') + '</p>' +
         '</div>' +
       '</div>' +
     '</div>' +
     '<div class="detail-spacer"></div>' +
     '<div class="sticky-book-bar">' +
-      '<div><div class="sb-price">&#8377;' + (service ? service.price : 0) + '</div>' +
-      '<div class="sb-service">' + esc(service ? service.name : '') + '</div></div>' +
-      '<button id="sticky-book" type="button"' + (salon.isOpen ? '' : ' disabled') + '>' +
+      '<div><div class="sb-price">&#8377;' + totals.total + '</div>' +
+      '<div class="sb-service">' + esc(selectedServices.join(' + ')) +
+      (totals.minutes ? ' · ' + t('aboutMinutes', { n: totals.minutes }) : '') +
+      '</div></div>' +
+      '<button id="sticky-book" type="button"' + (bookBlocked ? ' disabled' : '') + '>' +
         t('bookBar') + '</button>' +
     '</div>';
 
   restoreFormValues(keep);
+  if (rebookPrefill) {
+    if (rebookPrefill.name && $('cust-name')) $('cust-name').value = rebookPrefill.name;
+    if (rebookPrefill.phone && $('cust-phone')) $('cust-phone').value = rebookPrefill.phone;
+    rebookPrefill = null;
+  }
+  const favBtn = $('detail').querySelector('[data-fav]');
+  if (favBtn) {
+    favBtn.addEventListener('click', () => toggleFavourite(favBtn.dataset.fav));
+  }
+  $('detail').querySelectorAll('[data-gallery]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const src = (salon.gallery || [])[Number(btn.dataset.gallery)];
+      if (src) openLightbox(src, salon.name);
+    });
+  });
   document.querySelectorAll('[data-service]').forEach((el) => {
     el.addEventListener('click', () => {
-      selectedServiceName = el.dataset.service;
+      const name = el.dataset.service;
+      selectedServices = selectedServices.includes(name)
+        ? selectedServices.filter((item) => item !== name)
+        : [...selectedServices, name];
+      selectedServiceName = selectedServices[0] || '';
       renderDetail();
     });
   });
@@ -1771,6 +2482,17 @@ function renderDetail(force) {
   const directionBtn = $('detail-direction');
   if (directionBtn) {
     directionBtn.addEventListener('click', () => openDirection(salon.id, 'detail'));
+  }
+  const reportOpen = $('report-open');
+  if (reportOpen) {
+    reportOpen.addEventListener('click', () => {
+      showReportForm = true;
+      renderDetail(true);
+    });
+  }
+  const reportSubmit = $('report-submit');
+  if (reportSubmit) {
+    reportSubmit.addEventListener('click', () => submitReport(salon));
   }
   animateProgressBars($('detail'));
   const bookBtn = $('book');
@@ -1794,7 +2516,15 @@ function reviewsHtml(salon) {
       '<div class="row" style="margin-top:0"><strong>' + esc(review.name) + '</strong>' +
         '<span class="rating"><span class="star">' + starsText(review.stars) +
         '</span></span></div>' +
+      (review.barber
+        ? '<p class="review-barber">' + t('yourBarber') + ': ' + esc(review.barber) +
+          (review.barberStars
+            ? ' <span class="star">' + starsText(review.barberStars) + '</span>' : '') +
+          '</p>' : '') +
       '<p>' + esc(review.text) + '</p>' +
+      (review.ownerReply
+        ? '<div class="owner-reply"><strong>' + t('ownerReply') + '</strong>' +
+          '<p>' + esc(review.ownerReply) + '</p></div>' : '') +
     '</div>'
   ).join('');
 }
@@ -1818,85 +2548,124 @@ function restoreStickyNotes() {
 }
 
 let bookingInProgress = false;
+// Demo token issue, shared by online booking and owner walk-in.
+function issueDemoToken(salon, assignedBarber) {
+  const bq = barberQueue(salon, assignedBarber);
+  let token;
+  if (bq) {
+    token = bq.nextToken;
+    bq.nextToken += 1;
+    bq.waiting += 1;
+    salon.lastToken += 1;
+  } else {
+    salon.lastToken += 1;
+    if (salon.currentNumber === 0) salon.currentNumber = salon.lastToken;
+    token = salon.lastToken;
+  }
+  persistDemoSalon(salon);
+  return token;
+}
 async function book() {
   const salon = salonById(selectedSalonId);
-  if (!salon || !salon.isOpen || bookingInProgress) return;
+  if (!salon || !salon.isOpen || salon.queuePaused || closedToday(salon) ||
+      bookingInProgress) return;
 
   const name = $('cust-name').value.trim();
   const phone = cleanPhone($('cust-phone').value);
+  const note = $('cust-note') ? $('cust-note').value.trim() : '';
+  const styleLink = $('cust-style') ? $('cust-style').value.trim() : '';
 
   if (!name) { showError('book-error', 'errName'); return; }
   if (!validPhone(phone)) { showError('book-error', 'errPhone'); return; }
-  if (!selectedServiceName) { showError('book-error', 'errService'); return; }
-
+  if (!selectedServices.length) { showError('book-error', 'errService'); return; }
+  if (styleLink && !/^https?:\/\//i.test(styleLink)) {
+    showError('book-error', 'errStyleLink');
+    return;
+  }
+  const totals = selectionTotals(salon, selectedServices);
   const wantAny = selectedBarber === 'any';
   const payload = {
     salon_id: salon.id,
-    service_name: selectedServiceName,
+    services: selectedServices.slice(),
+    service: selectedServices[0],
+    service_name: selectedServices.join(' + '),
     // 'any' (or ''): backend auto-assigns the freest barber.
     barber: wantAny ? 'any' : (selectedBarber || ''),
     customer_name: name,
     customer_phone: phone,
+    note,
+    style_link: styleLink,
+    total_price: totals.total,
+    est_minutes: totals.minutes,
+    source: 'online',
   };
 
   bookingInProgress = true;
   const bookBtn = $('book');
   if (bookBtn) bookBtn.disabled = true;
-  let token = null;
-  let bookingId = null;
-  let assignedBarber = wantAny ? '' : (selectedBarber || '');
-  let autoAssigned = false;
+  let created = null;
   if (liveBackend()) {
     try {
       const data = await apiPost('/api/bookings', payload);
-      const created = data.booking || data;
-      token = created.token;
-      bookingId = created.id != null ? created.id : null;
-      if (created.barber) assignedBarber = created.barber;
-      autoAssigned = Boolean(created.auto_assigned != null
-        ? created.auto_assigned : created.autoAssigned);
+      created = normaliseBooking(data.booking || data, salon.id);
+      if (!created.token) created = null;
     } catch (err) {
       backendFailed = true;
       updateBackendNote();
     }
   }
-  if (token == null) {
-    // Demo/offline: auto-assign the freest barber from local queue data,
-    // then take the token from that barber's queue when present.
+  let assignedBarber = wantAny ? '' : (selectedBarber || '');
+  let autoAssigned = false;
+  let token;
+  let bookingId;
+  let proofCode;
+  if (created) {
+    token = created.token;
+    bookingId = created.id;
+    proofCode = created.proofCode || makeProofCode();
+    if (created.barber) assignedBarber = created.barber;
+    autoAssigned = created.autoAssigned;
+  } else {
+    // Demo/offline: auto-assign the freest barber from local queue data.
     if (wantAny) {
       assignedBarber = freestBarber(salon);
       autoAssigned = Boolean(assignedBarber);
     }
-    const bq = barberQueue(salon, assignedBarber);
-    if (bq) {
-      token = bq.nextToken;
-      bq.nextToken += 1;
-      bq.waiting += 1;
-      salon.lastToken += 1;
-    } else {
-      salon.lastToken += 1;
-      if (salon.currentNumber === 0) salon.currentNumber = salon.lastToken;
-      token = salon.lastToken;
-    }
+    token = issueDemoToken(salon, assignedBarber);
     bookingId = 'local-' + salon.id + '-' + token + '-' + Date.now();
+    proofCode = makeProofCode();
   }
 
   clearNote('book-error');
   booking = {
     id: bookingId,
     salonId: salon.id,
-    serviceName: selectedServiceName,
+    salonName: salon.name,
+    serviceName: selectedServices.join(' + '),
+    services: selectedServices.slice(),
     token,
     customerName: name,
     customerPhone: phone,
     barber: assignedBarber || '',
     autoAssigned,
     status: 'waiting',
+    note,
+    styleLink,
+    totalPrice: created && created.totalPrice != null
+      ? created.totalPrice : totals.total,
+    estMinutes: created && created.estMinutes != null
+      ? created.estMinutes : totals.minutes,
+    proofCode,
+    cancelReason: '',
+    source: 'online',
     createdAt: new Date().toISOString(),
   };
-  localBookings.unshift({ ...booking });
+  rememberBooking({ ...booking });
   ratingGiven = false;
   reviewStars = 0;
+  barberReviewStars = 0;
+  showCancelForm = false;
+  cancelReasonPick = '';
   notifiedForBookingId = null;
   beepedForBookingId = null;
   justBooked = true;
@@ -1945,9 +2714,10 @@ function isDone() {
 function estimatedWait() {
   if (!booking || isMyTurn() || isDone()) return 0;
   const salon = salonById(booking.salonId);
-  const service = salon.services.find((s) => s.name === booking.serviceName) ||
-    salon.services[0];
-  return service ? (peopleAhead() + 1) * service.minutes : 0;
+  const mins = booking.estMinutes ||
+    selectionTotals(salon, booking.services || [booking.serviceName]).minutes ||
+    (activeServices(salon)[0] || {}).minutes || 20;
+  return (peopleAhead() + 1) * mins;
 }
 
 function askNotificationPermission() {
@@ -2027,14 +2797,131 @@ function launchConfetti() {
 }
 
 let bookingSignature = '';
+function historyItemHtml(entry) {
+  const salon = salonById(entry.salonId);
+  const salonName = entry.salonName || (salon ? salon.name : '');
+  const dateText = entry.createdAt
+    ? new Date(entry.createdAt).toLocaleDateString(
+        lang === 'hi' ? 'hi-IN' : 'en-IN',
+        { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  return '<div class="card booking-row history-row">' +
+    '<div class="row" style="margin-top:0"><strong>' + esc(salonName) + '</strong>' +
+      statusChip(entry.status || 'waiting') + '</div>' +
+    '<div class="row"><span>' + esc(entry.serviceName) +
+      (entry.barber ? ' · ' + esc(entry.barber) : '') + '</span>' +
+      '<span class="meta">' + t('tokenLabel') + ' ' + entry.token +
+      (dateText ? ' · ' + dateText : '') + '</span></div>' +
+    '<div class="row"><span class="meta">' +
+      (entry.totalPrice != null ? '&#8377;' + entry.totalPrice + ' · ' : '') +
+      (entry.proofCode ? t('yourProof') + ': ' + esc(entry.proofCode) : '') +
+      (entry.source === 'walk_in' ? ' · ' + t('sourceWalkIn') : '') +
+      '</span>' +
+      (salon
+        ? '<button class="ghost small" type="button" data-rebook="' +
+          esc(entry.id) + '">' + t('rebook') + '</button>' : '') +
+    '</div>' +
+    (entry.cancelReason
+      ? '<p class="meta">' + t('cancelledBecause') + ': ' +
+        esc(entry.cancelReason) + '</p>' : '') +
+    '</div>';
+}
+function historyHtml() {
+  const list = mergeHistory(historyBookings, localBookings);
+  return '<div class="panel-section history-section"><h2>' + t('history') + '</h2>' +
+    '<p class="section-sub">' + t('historySub') +
+      (liveBackend() ? '' : ' ' + t('historyDemoNote')) + '</p>' +
+    '<div class="history-load">' +
+      '<input id="history-phone" type="tel" inputmode="numeric" maxlength="13" placeholder="' +
+        t('historyPhonePh') + '" aria-label="' + t('historyPhonePh') + '">' +
+      '<button id="history-load-btn" class="ghost" type="button">' +
+        t('loadHistory') + '</button></div>' +
+    '<p id="history-msg" class="geo-status" role="status">' +
+      (historyMsgKey ? t(historyMsgKey) : '') + '</p>' +
+    (list.length
+      ? list.map(historyItemHtml).join('')
+      : '<div class="empty"><p class="empty-sub">' + t('noHistory') + '</p></div>') +
+    '</div>';
+}
+async function loadBackendHistory() {
+  const phone = cleanPhone($('history-phone') ? $('history-phone').value : '');
+  if (!validPhone(phone)) {
+    historyMsgKey = 'errPhone';
+    renderBooking(true);
+    return;
+  }
+  if (!liveBackend()) {
+    historyMsgKey = 'historyDemoNote';
+    renderBooking(true);
+    return;
+  }
+  historyMsgKey = 'historyLoading';
+  renderBooking(true);
+  try {
+    const data = await apiGet('/api/bookings/history?phone=' +
+      encodeURIComponent(phone));
+    const list = (Array.isArray(data) ? data : (data.bookings || []))
+      .map((b) => normaliseBooking(b, b.salon_id || b.salonId));
+    historyBookings = mergeHistory(historyBookings, list);
+    historyMsgKey = 'historyLoaded';
+  } catch (err) {
+    historyMsgKey = 'historyFailed';
+  }
+  renderBooking(true);
+}
+function bindHistory(el) {
+  const loadBtn = $('history-load-btn');
+  if (loadBtn) loadBtn.addEventListener('click', loadBackendHistory);
+  el.querySelectorAll('[data-rebook]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const entry = mergeHistory(historyBookings, localBookings)
+        .find((b) => String(b.id) === String(btn.dataset.rebook));
+      if (!entry) return;
+      openDetail(entry.salonId, {
+        services: entry.services && entry.services.length
+          ? entry.services : [entry.serviceName],
+        barber: entry.barber,
+        name: entry.customerName,
+        phone: entry.customerPhone,
+      });
+    });
+  });
+}
+function cancelFormHtml() {
+  if (!showCancelForm) return '';
+  const reasons = [
+    ['reasonPlan', 'reasonPlan'], ['reasonLate', 'reasonLate'],
+    ['reasonPrice', 'reasonPrice'], ['reasonOther', 'reasonOther'],
+  ];
+  return '<div class="card form cancel-form"><h2 style="margin-top:0">' +
+    t('cancelReasonTitle') + '</h2><div class="chips">' +
+    reasons.map(([value, key]) =>
+      '<button type="button" class="chip' +
+      (cancelReasonPick === value ? ' active' : '') +
+      '" aria-pressed="' + (cancelReasonPick === value ? 'true' : 'false') +
+      '" data-cancel-reason="' + value + '">' + t(key) + '</button>').join('') +
+    '</div>' +
+    '<label>' + t('cancelReasonPh') +
+      '<input id="cancel-reason-text" type="text" maxlength="200" placeholder="' +
+      t('cancelReasonPh') + '"></label>' +
+    '<div class="action-row">' +
+      '<button id="cancel-confirm" class="ghost danger" type="button">' +
+        t('cancelConfirm') + '</button>' +
+      '<button id="cancel-keep" class="ghost" type="button">' +
+        t('cancelKeep') + '</button></div></div>';
+}
 function renderBooking(force) {
   const el = $('booking');
   if (!booking) {
-    const sig = 'none|' + lang;
+    const sig = 'none|' + lang + '|' + historyBookings.length + '|' +
+      localBookings.length + '|' + historyMsgKey + '|' +
+      localBookings.map((b) => b.id + b.status).join(',');
     if (!force && sig === bookingSignature) return;
     bookingSignature = sig;
+    const keepNone = captureFormValues(el);
     el.innerHTML = '<div class="empty"><p class="empty-title">' + t('noBookingYet') +
-      '</p><p class="empty-sub">' + t('noBookingSub') + '</p></div>';
+      '</p><p class="empty-sub">' + t('noBookingSub') + '</p></div>' + historyHtml();
+    restoreFormValues(keepNone);
+    bindHistory(el);
     return;
   }
   const salon = salonById(booking.salonId);
@@ -2045,8 +2932,11 @@ function renderBooking(force) {
   const ahead = peopleAhead();
   const queue = bookingQueue(salon);
   const signature = [booking.id, booking.status, lang, ahead, queue.nowServing,
-    done, ratingGiven, reviewStars, backendConnected, booking.barber,
-    booking.autoAssigned, beepOn].join('|');
+    done, ratingGiven, reviewStars, barberReviewStars, backendConnected,
+    booking.barber, booking.autoAssigned, beepOn, showCancelForm,
+    cancelReasonPick, booking.proofCode, booking.totalPrice,
+    historyBookings.length, localBookings.length, historyMsgKey,
+    localBookings.map((b) => b.id + b.status).join(',')].join('|');
   if (!force && !justBooked && signature === bookingSignature) return;
   bookingSignature = signature;
 
@@ -2078,16 +2968,22 @@ function renderBooking(force) {
       '&am=20&cu=INR&tn=' + encodeURIComponent('Token ' + booking.token)
     : null;
 
+  const starsRow = (attr, value) => '<div class="stars">' +
+    [1, 2, 3, 4, 5].map((stars) =>
+      '<button type="button" data-' + attr + '="' + stars +
+      '" aria-pressed="' + (stars === value ? 'true' : 'false') +
+      '" aria-label="' + t('starsAria', { n: stars }) + '">' +
+      (stars <= value ? '&#9733;' : '&#9734;') + '</button>').join('') + '</div>';
   let reviewBlock = '';
   if (done && !cancelled) {
     reviewBlock = '<div class="card info"><h2 style="margin:0 0 4px">' + t('howWas') +
       '</h2>' + (ratingGiven
         ? '<p class="success-note">' + t('thanksReview') + '</p>'
-        : '<div class="stars">' + [1, 2, 3, 4, 5].map((stars) =>
-            '<button type="button" data-review-stars="' + stars +
-            '" aria-pressed="' + (stars === reviewStars ? 'true' : 'false') +
-            '" aria-label="' + t('starsAria', { n: stars }) + '">' +
-            (stars <= reviewStars ? '&#9733;' : '&#9734;') + '</button>').join('') + '</div>' +
+        : starsRow('review-stars', reviewStars) +
+          (booking.barber
+            ? '<p class="barber-rating-label">' + t('barberRating') + ' (' +
+              esc(booking.barber) + ')</p>' +
+              starsRow('barber-stars', barberReviewStars) : '') +
           '<div class="form" style="margin-top:10px">' +
             '<label>' + t('writeReview') +
               '<textarea id="review-text" rows="3" placeholder="' + t('reviewPh') +
@@ -2123,6 +3019,10 @@ function renderBooking(force) {
       '<div class="your">' + t('yourNumber') + '</div>' +
       '<div class="token">' + booking.token + '</div>' +
       '<div class="status">' + status + '</div>' +
+      (booking.proofCode
+        ? '<div class="proof-box"><div class="proof-label">' + t('proofCode') +
+          '</div><div class="proof-code">' + esc(booking.proofCode) + '</div></div>'
+        : '') +
     '</div>' +
     (!cancelled && salonCoords(salon)
       ? '<button id="booking-direction" class="direction-cta" type="button">' +
@@ -2145,6 +3045,24 @@ function renderBooking(force) {
         '<span class="value">' +
           (cancelled || done || isMyTurn() ? '—' : t('aboutWait', { n: estimatedWait() })) +
         '</span></div>' +
+      (booking.totalPrice != null
+        ? '<div class="row"><span class="label">' + t('total') + '</span>' +
+          '<span class="value">&#8377;' + booking.totalPrice +
+          (booking.estMinutes
+            ? ' · ' + t('aboutMinutes', { n: booking.estMinutes }) : '') +
+          '</span></div>' : '') +
+      (booking.note
+        ? '<div class="row"><span class="label">' + t('bookingNote') + '</span>' +
+          '<span class="value">' + esc(booking.note) + '</span></div>' : '') +
+      (booking.styleLink
+        ? '<div class="row"><span class="label">' + t('styleLink') + '</span>' +
+          '<span class="value"><a href="' + esc(booking.styleLink) +
+          '" target="_blank" rel="noopener">' + esc(booking.styleLink) +
+          '</a></span></div>' : '') +
+      (cancelled && booking.cancelReason
+        ? '<div class="row"><span class="label">' + t('cancelledBecause') +
+          '</span><span class="value">' + esc(booking.cancelReason) +
+          '</span></div>' : '') +
       '<div class="row"><span class="label">' + t('salonPhone') + '</span>' +
         '<span class="value">' + esc(salon.phone) + '</span></div>' +
       '<div class="row"><span class="label">' + t('payment') + '</span>' +
@@ -2166,13 +3084,22 @@ function renderBooking(force) {
           '<span>' + t('beepLabel') + '</span></label>'
       : '') +
     reviewBlock +
+    cancelFormHtml() +
     '<button id="cancel" class="ghost danger" type="button">' +
-      (done || cancelled ? t('clearBooking') : t('cancelBooking')) + '</button>';
+      (done || cancelled ? t('clearBooking') : t('cancelBooking')) + '</button>' +
+    historyHtml();
 
   restoreFormValues(keep);
+  bindHistory(el);
   document.querySelectorAll('[data-review-stars]').forEach((btn) => {
     btn.addEventListener('click', () => {
       reviewStars = Number(btn.dataset.reviewStars);
+      renderBooking();
+    });
+  });
+  document.querySelectorAll('[data-barber-stars]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      barberReviewStars = Number(btn.dataset.barberStars);
       renderBooking();
     });
   });
@@ -2201,23 +3128,48 @@ function renderBooking(force) {
       }
     });
   }
-  $('cancel').addEventListener('click', cancelBooking);
+  el.querySelectorAll('[data-cancel-reason]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      cancelReasonPick = btn.dataset.cancelReason;
+      renderBooking(true);
+    });
+  });
+  const cancelConfirm = $('cancel-confirm');
+  if (cancelConfirm) cancelConfirm.addEventListener('click', cancelBooking);
+  const cancelKeep = $('cancel-keep');
+  if (cancelKeep) {
+    cancelKeep.addEventListener('click', () => {
+      showCancelForm = false;
+      renderBooking(true);
+    });
+  }
+  $('cancel').addEventListener('click', () => {
+    if (isDone() || booking.status === 'cancelled') {
+      booking = null;
+      ratingGiven = false;
+      showCancelForm = false;
+      renderAll();
+      return;
+    }
+    showCancelForm = !showCancelForm;
+    renderBooking(true);
+    const form = el.querySelector('.cancel-form');
+    if (form) form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
 }
 
 async function cancelBooking() {
-  if (!booking) return;
-  if (isDone() || booking.status === 'cancelled') {
-    booking = null;
-    ratingGiven = false;
-    renderAll();
-    return;
-  }
-  const btn = $('cancel');
+  if (!booking || isDone() || booking.status === 'cancelled') return;
+  const picked = cancelReasonPick ? t(cancelReasonPick) : '';
+  const written = $('cancel-reason-text')
+    ? $('cancel-reason-text').value.trim() : '';
+  const reason = [picked, written].filter(Boolean).join(' — ');
+  const btn = $('cancel-confirm');
   if (btn) { btn.disabled = true; btn.textContent = t('cancelling'); }
   if (liveBackend()) {
     try {
       await apiPost('/api/bookings/' + booking.id + '/cancel',
-        { phone: booking.customerPhone });
+        { phone: booking.customerPhone, cancel_reason: reason, reason });
     } catch (err) {
       // Server could not be reached: still cancel on this device and say so
       // via the demo chip; the salon list refresh will reconcile.
@@ -2226,11 +3178,16 @@ async function cancelBooking() {
     }
   }
   booking.status = 'cancelled';
+  booking.cancelReason = reason;
   const local = localBookings.find((b) => String(b.id) === String(booking.id));
-  if (local) local.status = 'cancelled';
+  if (local) { local.status = 'cancelled'; local.cancelReason = reason; }
+  const hist = historyBookings.find((b) => String(b.id) === String(booking.id));
+  if (hist) { hist.status = 'cancelled'; hist.cancelReason = reason; }
+  saveHistory();
+  showCancelForm = false;
   const salon = salonById(booking.salonId);
   const bq = salon ? barberQueue(salon, booking.barber) : null;
-  if (bq && bq.waiting > 0) bq.waiting -= 1;
+  if (bq && bq.waiting > 0) { bq.waiting -= 1; persistDemoSalon(salon); }
   renderAll();
   if (liveBackend()) loadSalons().then(renderAll);
 }
@@ -2242,26 +3199,38 @@ async function submitReview() {
   if (!reviewStars) { showError('review-error', 'errStars'); return; }
   if (!text) { showError('review-error', 'errReviewText'); return; }
 
+  let saved = null;
   if (liveBackend()) {
     try {
-      await apiPost('/api/salons/' + salon.id + '/reviews', {
+      const data = await apiPost('/api/salons/' + salon.id + '/reviews', {
         booking_id: booking.id,
         phone: booking.customerPhone,
         stars: reviewStars,
+        barber: booking.barber || '',
+        barber_rating: barberReviewStars || undefined,
         text,
       });
+      saved = normaliseReview((data && (data.review || data)) || {});
     } catch (err) {
       // Fall through to saving the review locally.
     }
   }
   salon.reviews = salon.reviews || [];
-  salon.reviews.unshift({ name: booking.customerName, stars: reviewStars, text });
+  salon.reviews.unshift(saved && saved.text ? saved : {
+    id: 'local-r-' + Date.now(),
+    name: booking.customerName, stars: reviewStars, text,
+    barber: booking.barber || '', barberStars: barberReviewStars || 0,
+    ownerReply: '',
+  });
   salon.rating = (salon.rating * salon.reviewCount + reviewStars) /
     (salon.reviewCount + 1);
   salon.reviewCount += 1;
+  persistDemoSalon(salon);
+  detailSignature = '';
   clearNote('review-error');
   ratingGiven = true;
   reviewStars = 0;
+  barberReviewStars = 0;
   renderAll();
 }
 
@@ -2279,6 +3248,12 @@ function serviceRowsHtml(services, prefix) {
       '<input id="' + prefix + '-mins-' + i + '" type="number" min="0" inputmode="numeric" value="' +
         (svc.minutes != null ? svc.minutes : '') + '" placeholder="' + t('minutes') +
         '" aria-label="' + t('minutes') + '">' +
+      (prefix === 'edit-svc'
+        ? '<label class="svc-active"><input id="' + prefix + '-active-' + i +
+          '" type="checkbox"' + (svc.active === false ? '' : ' checked') +
+          '><span>' + t(svc.active === false ? 'serviceOff' : 'serviceOn') +
+          '</span></label>'
+        : '') +
     '</div>'
   ).join('');
 }
@@ -2291,7 +3266,11 @@ function readServiceRows(prefix, count) {
     const name = nameEl.value.trim();
     const price = Number($(prefix + '-price-' + i).value);
     const minutes = Number($(prefix + '-mins-' + i).value) || 20;
-    if (name && price > 0) services.push({ name, price, minutes });
+    const activeEl = $(prefix + '-active-' + i);
+    const active = activeEl ? activeEl.checked : true;
+    if (name && price > 0) {
+      services.push({ name, price, minutes, duration_min: minutes, active });
+    }
   }
   return services;
 }
@@ -2299,6 +3278,302 @@ function readServiceRows(prefix, count) {
 let editServiceCount = 0;
 let regServiceCount = 3;
 
+let galleryMsg = '';
+let panelExcludeBarberCapture = false;
+function readBarberInputs() {
+  const names = [];
+  document.querySelectorAll('[data-barber-input]').forEach((input) => {
+    names.push(input.value.trim());
+  });
+  return names;
+}
+async function saveBarbers(salon, names) {
+  const old = salon.barbers.slice();
+  await saveSalonPatch(salon, { barbers: names }, () => {
+    salon.barbers = names.slice();
+    // Keep barber queues + local bookings in step with renames/removals.
+    if (salon.barberQueues && salon.barberQueues.length) {
+      salon.barberQueues = names.map((name, i) => {
+        const existing = salon.barberQueues.find((q) => q.barber === old[i]) ||
+          salon.barberQueues.find((q) => q.barber === name);
+        return existing
+          ? { ...existing, barber: name }
+          : { barber: name, nowServing: 0, waiting: 0, nextToken: 1 };
+      });
+    }
+    localBookings.forEach((b) => {
+      const idx = old.indexOf(b.barber);
+      if (idx >= 0 && names[idx]) b.barber = names[idx];
+    });
+    if (booking) {
+      const idx = old.indexOf(booking.barber);
+      if (idx >= 0 && names[idx]) booking.barber = names[idx];
+    }
+    saveHistory();
+  });
+  detailSignature = '';
+  listSignature = '';
+}
+async function ownerBarberAction(salon, names) {
+  if (!names.length) { showError('barber-error', 'errBarberLast'); return; }
+  if (names.some((name) => !name)) {
+    showError('barber-error', 'errBarberName');
+    return;
+  }
+  try {
+    await saveBarbers(salon, names);
+    clearNote('barber-error');
+    stickyNotes['barber-saved'] = 'barbersSaved';
+  } catch (err) {
+    showError('barber-error', 'errSave');
+  }
+  panelExcludeBarberCapture = true;
+  renderAll();
+}
+async function toggleQueuePause(salon, paused) {
+  try {
+    await saveSalonPatch(salon, { queue_paused: paused }, () => {
+      salon.queuePaused = paused;
+    });
+  } catch (err) {
+    salon.queuePaused = paused; // keep the owner's tap visible
+  }
+  detailSignature = '';
+  listSignature = '';
+  renderAll();
+}
+async function submitWalkIn(salon) {
+  const name = $('walkin-name').value.trim();
+  const phone = cleanPhone($('walkin-phone').value);
+  const serviceName = $('walkin-service').value;
+  const barberPick = $('walkin-barber').value;
+  if (!name) { showError('walkin-error', 'errWalkInName'); return; }
+  if (phone && !validPhone(phone)) {
+    showError('walkin-error', 'errPhone');
+    return;
+  }
+  const totals = selectionTotals(salon, [serviceName]);
+  const wantAny = barberPick === 'any';
+  let entry = null;
+  if (liveBackend()) {
+    try {
+      const data = await apiPost('/api/salons/' + salon.id + '/walk-in', {
+        customer_name: name, customer_phone: phone,
+        services: [serviceName], service: serviceName,
+        service_name: serviceName,
+        barber: wantAny ? 'any' : barberPick,
+        total_price: totals.total, est_minutes: totals.minutes,
+        source: 'walk_in',
+      }, owner.token);
+      entry = normaliseBooking(data.booking || data, salon.id);
+      if (!entry.token) entry = null;
+      await loadSalons();
+    } catch (err) {
+      showError('walkin-error', 'errSave');
+      return;
+    }
+  }
+  if (!entry) {
+    const assigned = wantAny ? freestBarber(salon) : barberPick;
+    const token = issueDemoToken(salon, assigned);
+    entry = {
+      id: 'walkin-' + salon.id + '-' + token + '-' + Date.now(),
+      salonId: salon.id, salonName: salon.name,
+      serviceName, services: [serviceName], token,
+      customerName: name, customerPhone: phone,
+      barber: assigned || '', autoAssigned: wantAny && Boolean(assigned),
+      status: 'waiting', note: '', styleLink: '',
+      totalPrice: totals.total, estMinutes: totals.minutes,
+      proofCode: makeProofCode(), cancelReason: '', source: 'walk_in',
+      createdAt: new Date().toISOString(),
+    };
+  }
+  entry.salonId = salon.id;
+  entry.salonName = salon.name;
+  entry.source = 'walk_in';
+  if (!entry.proofCode) entry.proofCode = makeProofCode();
+  rememberBooking({ ...entry });
+  panelBookings = [entry, ...panelBookings
+    .filter((b) => String(b.id) !== String(entry.id))];
+  clearNote('walkin-error');
+  if ($('walkin-name')) $('walkin-name').value = '';
+  if ($('walkin-phone')) $('walkin-phone').value = '';
+  walkInMsg = t('walkInDone', {
+    token: entry.token, name: entry.customerName, code: entry.proofCode,
+  });
+  detailSignature = '';
+  listSignature = '';
+  renderAll();
+}
+async function submitOwnerReply(salon, index) {
+  const review = (salon.reviews || [])[index];
+  const field = $('reply-text-' + index);
+  if (!review || !field) return;
+  const reply = field.value.trim();
+  if (!reply) return;
+  try {
+    if (liveBackend()) {
+      await apiPut('/api/salons/' + salon.id + '/reviews/' + review.id + '/reply',
+        { reply, owner_reply: reply }, owner.token);
+      await loadReviews(salon.id);
+    }
+    review.ownerReply = reply;
+    field.value = '';
+    persistDemoSalon(salon);
+    detailSignature = '';
+    stickyNotes['reply-msg-' + index] = 'replySaved';
+  } catch (err) {
+    showError('reply-msg-' + index, 'errSave');
+  }
+  renderAll();
+}
+async function changeOwnerPassword(salon) {
+  const current = $('change-pass-current').value;
+  const next = $('change-pass-new').value;
+  if (!current || !next) {
+    showError('account-error', 'errPasswordFields');
+    return;
+  }
+  if (next.length < 6) {
+    showError('account-error', 'errPasswordShort');
+    return;
+  }
+  if (liveBackend()) {
+    try {
+      await apiPost('/api/auth/change-password',
+        { current_password: current, new_password: next }, owner.token);
+    } catch (err) {
+      showError('account-error', 'errPasswordWrong');
+      return;
+    }
+  } else {
+    if (!demoPasswordOk(salon.id, current)) {
+      showError('account-error', 'errPasswordWrong');
+      return;
+    }
+    const auth = demoAuth(salon.id);
+    auth.passwordHash = demoHash(next);
+    saveDemoAuth(salon.id, auth);
+  }
+  clearNote('account-error');
+  $('change-pass-current').value = '';
+  $('change-pass-new').value = '';
+  stickyNotes['account-msg'] = 'passwordChanged';
+  renderPanel();
+  restoreStickyNotes();
+}
+function makeRecoveryCodeText() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const part = () => Array.from({ length: 4 },
+    () => chars[Math.floor(Math.random() * chars.length)]).join('');
+  return 'HC-' + part() + '-' + part();
+}
+async function makeOwnerRecoveryCode(salon) {
+  let code = '';
+  if (liveBackend()) {
+    try {
+      const data = await apiPost('/api/auth/recovery-code', {}, owner.token);
+      code = data.recovery_code || data.recoveryCode || data.code || '';
+    } catch (err) {
+      showError('account-error', 'errSave');
+      return;
+    }
+  } else {
+    code = makeRecoveryCodeText();
+    const auth = demoAuth(salon.id);
+    auth.recoveryHash = demoHash(code.toUpperCase());
+    saveDemoAuth(salon.id, auth);
+  }
+  if (!code) { showError('account-error', 'errSave'); return; }
+  clearNote('account-error');
+  recoveryCodeShown = code;
+  renderPanel();
+}
+async function copyText(text, msgId) {
+  try {
+    await navigator.clipboard.writeText(text);
+    stickyNotes[msgId] = 'copied';
+  } catch (err) {
+    stickyNotes[msgId] = 'copyFailed';
+  }
+  restoreStickyNotes();
+}
+async function submitForgotPassword() {
+  const salonId = $('forgot-salon').value.trim();
+  const code = $('forgot-code').value.trim();
+  const next = $('forgot-new').value;
+  if (!salonId || !code || !next) {
+    showError('forgot-error', 'errResetFields');
+    return;
+  }
+  if (next.length < 6) {
+    showError('forgot-error', 'errPasswordShort');
+    return;
+  }
+  if (liveBackend()) {
+    try {
+      await apiPost('/api/auth/reset-password', {
+        salon_id: salonId, username: salonId,
+        recovery_code: code, new_password: next,
+      });
+    } catch (err) {
+      showError('forgot-error', 'resetFailed');
+      return;
+    }
+  } else {
+    const salon = salonById(salonId);
+    const auth = salon ? demoAuth(salon.id) : {};
+    if (!salon || !auth.recoveryHash ||
+        auth.recoveryHash !== demoHash(code.toUpperCase())) {
+      showError('forgot-error', 'resetFailed');
+      return;
+    }
+    auth.passwordHash = demoHash(next);
+    delete auth.recoveryHash; // one-time code
+    saveDemoAuth(salon.id, auth);
+  }
+  clearNote('forgot-error');
+  stickyNotes['forgot-msg'] = 'resetDone';
+  showForgotForm = false;
+  renderPanel();
+  restoreStickyNotes();
+}
+function weeklyEditHtml(salon) {
+  const labels = { mon: 'dayMon', tue: 'dayTue', wed: 'dayWed', thu: 'dayThu',
+    fri: 'dayFri', sat: 'daySat', sun: 'daySun' };
+  return '<label>' + t('weeklyHours') + '</label>' +
+    '<p class="geo-note">' + t('weeklyEditNote') + '</p>' +
+    '<div class="weekly-edit">' + DAY_KEYS.map((day) => {
+      const d = (salon.weeklyHours || {})[day] ||
+        { open: salon.openTime, close: salon.closeTime, closed: false };
+      return '<div class="weekly-edit-row"><span class="weekly-day">' +
+        t(labels[day]) + '</span>' +
+        '<input id="wh-' + day + '-open" type="time" value="' + esc(d.open) +
+          '" aria-label="' + t(labels[day]) + ' ' + t('openingTime') + '">' +
+        '<input id="wh-' + day + '-close" type="time" value="' + esc(d.close) +
+          '" aria-label="' + t(labels[day]) + ' ' + t('closingTime') + '">' +
+        '<label class="svc-active"><input id="wh-' + day + '-closed" type="checkbox"' +
+          (d.closed ? ' checked' : '') + '><span>' + t('dayClosed') +
+          '</span></label></div>';
+    }).join('') + '</div>';
+}
+function galleryEditHtml(salon) {
+  const gallery = editGallery || salon.gallery || [];
+  return '<label>' + t('galleryEdit') + '</label>' +
+    '<div class="gallery-edit-grid">' +
+    gallery.map((src, i) =>
+      '<div class="gallery-edit-item"><img src="' + esc(src) + '" alt="">' +
+      '<button type="button" class="ghost small" data-gallery-remove="' + i +
+      '">' + t('galleryRemove') + '</button></div>').join('') +
+    '</div>' +
+    (gallery.length < 5
+      ? '<label class="photo-file-label">' + t('galleryAdd') +
+        '<input id="gallery-file" type="file" accept="image/*"></label>'
+      : '<p class="geo-note">' + t('galleryFull') + '</p>') +
+    '<p class="geo-note">' + t('galleryNote') + '</p>' +
+    '<p id="gallery-msg" class="geo-status" role="status">' +
+      esc(galleryMsg) + '</p>';
+}
 function renderPanel() {
   const el = $('panel');
   if (!owner) {
@@ -2314,13 +3589,40 @@ function renderPanel() {
           '<input id="owner-pass" type="password" placeholder="' + t('passwordPh') +
           '" autocomplete="current-password"></label>' +
         '<p id="login-error" class="error" hidden></p>' +
+        '<p id="forgot-msg" class="success-note" hidden></p>' +
         '<button id="login" class="primary" type="button">' + t('login') + '</button>' +
+        '<button id="forgot-open" class="ghost" type="button">' +
+          t('forgotPassword') + '</button>' +
+        (showForgotForm
+          ? '<div class="forgot-form"><h2>' + t('forgotTitle') + '</h2>' +
+            (liveBackend() ? ''
+              : '<p class="geo-note">' + t('resetDemoNote') + '</p>') +
+            '<label>' + t('salonIdLabel') +
+              '<input id="forgot-salon" type="text" placeholder="' +
+              t('salonIdPh') + '"></label>' +
+            '<label>' + t('recoveryCodeLabel') +
+              '<input id="forgot-code" type="text" placeholder="HC-XXXX-XXXX" ' +
+              'autocomplete="off"></label>' +
+            '<label>' + t('newPassword') +
+              '<input id="forgot-new" type="password" placeholder="' +
+              t('passwordPh') + '" autocomplete="new-password"></label>' +
+            '<p id="forgot-error" class="error" hidden></p>' +
+            '<button id="forgot-submit" class="primary" type="button">' +
+              t('resetPasswordBtn') + '</button></div>'
+          : '') +
       '</div>';
     restoreFormValues(keep);
+    restoreStickyNotes();
     $('login').addEventListener('click', ownerLogin);
     $('owner-pass').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') ownerLogin();
     });
+    $('forgot-open').addEventListener('click', () => {
+      showForgotForm = !showForgotForm;
+      renderPanel();
+    });
+    const forgotSubmit = $('forgot-submit');
+    if (forgotSubmit) forgotSubmit.addEventListener('click', submitForgotPassword);
     return;
   }
 
@@ -2331,19 +3633,36 @@ function renderPanel() {
     return;
   }
   const keep = captureFormValues(el);
+  if (panelExcludeBarberCapture) {
+    // Barber rows just changed count/order: restoring old row values by
+    // index would resurrect a removed/renamed barber.
+    Object.keys(keep).forEach((id) => {
+      if (id.startsWith('barber-name-') || id === 'new-barber-name') delete keep[id];
+    });
+    panelExcludeBarberCapture = false;
+  }
   if (!editServiceCount) editServiceCount = Math.max(1, salon.services.length);
   const editServices = [];
   for (let i = 0; i < editServiceCount; i++) {
     editServices.push(salon.services[i] || { name: '', price: '', minutes: '' });
   }
+  if (String(editGallerySalonId) !== String(salon.id) || !editGallery) {
+    editGallery = (salon.gallery || []).slice(0, 5);
+    editGallerySalonId = salon.id;
+  }
 
   el.innerHTML =
     '<div class="row"><span class="meta">' + t('loggedInAs') + ' <strong>' +
-      esc(salon.name) + '</strong></span>' +
+      esc(salon.name) + '</strong> ' + verifiedBadgeHtml(salon) + '</span>' +
       '<button id="logout" class="ghost small" type="button">' + t('logout') + '</button></div>' +
     '<label class="switch-label" style="margin-top:14px">' +
       '<input id="panel-open" type="checkbox"' + (salon.isOpen ? ' checked' : '') + '>' +
       '<span>' + (salon.isOpen ? t('salonIsOpen') : t('salonIsClosedToggle')) + '</span></label>' +
+    '<label class="switch-label pause-toggle">' +
+      '<input id="panel-pause" type="checkbox"' + (salon.queuePaused ? ' checked' : '') + '>' +
+      '<span>' + (salon.queuePaused ? t('resumeQueue') : t('pauseQueue')) + '</span></label>' +
+    (salon.queuePaused
+      ? '<p class="geo-note">' + t('queuePausedNote') + '</p>' : '') +
     '<div style="margin-top:16px">' + statsHtml(
       queueEmpty(salon) ? '—' : salon.currentNumber,
       waiting(salon),
@@ -2364,9 +3683,90 @@ function renderPanel() {
       ? t('nextHintClosed')
       : queueEmpty(salon) ? t('nextHintEmpty') : t('nextHint')) + '</p>' +
 
-    '<div class="panel-section"><h2>' + t('bookings') + '</h2>' +
+    '<div class="panel-section"><h2>' + t('walkInTitle') + '</h2>' +
+      '<p class="section-sub">' + t('walkInSub') + '</p>' +
+      '<div class="card form">' +
+        '<div class="form-grid-2">' +
+          '<label>' + t('walkInName') +
+            '<input id="walkin-name" type="text" placeholder="' + t('yourNamePh') +
+            '"></label>' +
+          '<label>' + t('walkInPhone') +
+            '<input id="walkin-phone" type="tel" inputmode="numeric" maxlength="13" placeholder="' +
+            t('mobilePh') + '"></label>' +
+        '</div>' +
+        '<div class="form-grid-2">' +
+          '<label>' + t('services') +
+            '<select id="walkin-service">' +
+            activeServices(salon).map((svc) =>
+              '<option value="' + esc(svc.name) + '">' + esc(svc.name) +
+              ' — ₹' + svc.price + '</option>').join('') +
+            '</select></label>' +
+          '<label>' + t('chooseBarber') +
+            '<select id="walkin-barber">' +
+            '<option value="any">' + t('anyBarber') + '</option>' +
+            salon.barbers.map((barber) =>
+              '<option value="' + esc(barber) + '">' + esc(barber) +
+              '</option>').join('') +
+            '</select></label>' +
+        '</div>' +
+        '<p id="walkin-error" class="error" hidden></p>' +
+        '<p id="walkin-msg" class="success-note" role="status">' +
+          esc(walkInMsg) + '</p>' +
+        '<button id="walkin-btn" class="primary" type="button">' +
+          t('walkInGive') + '</button>' +
+      '</div></div>' +
+
+    '<div class="panel-section"><h2>' + t('todayBookings') + '</h2>' +
       '<div id="panel-bookings">' + panelBookingsHtml(salon) + '</div>' +
       '<p class="deep-link-note" style="text-align:left">' + t('waOwnerNote') + '</p></div>' +
+
+    '<div class="panel-section"><h2>' + t('barbersTitle') + '</h2>' +
+      '<div class="card form">' +
+        salon.barbers.map((barber, i) =>
+          '<div class="barber-row">' +
+            '<input id="barber-name-' + i + '" data-barber-input type="text" value="' +
+              esc(barber) + '" placeholder="' + t('barberNamePh') +
+              '" aria-label="' + t('barberNamePh') + '">' +
+            '<button type="button" class="ghost small" data-barber-remove="' + i +
+              '">' + t('removeBarber') + '</button></div>').join('') +
+        '<div class="barber-row">' +
+          '<input id="new-barber-name" type="text" placeholder="' +
+            t('barberNamePh') + '" aria-label="' + t('barberNamePh') + '">' +
+          '<button id="add-barber" type="button" class="ghost small">' +
+            t('addBarber') + '</button></div>' +
+        '<p id="barber-error" class="error" hidden></p>' +
+        '<p id="barber-saved" class="success-note" hidden></p>' +
+        '<button id="save-barbers" class="primary" type="button">' +
+          t('saveBarbers') + '</button>' +
+      '</div></div>' +
+
+    '<div class="panel-section"><h2>' + t('ownerReviews') + '</h2>' +
+      ((salon.reviews || []).length
+        ? salon.reviews.map((review, i) =>
+            '<div class="card review">' +
+              '<div class="row" style="margin-top:0"><strong>' +
+                esc(review.name) + '</strong>' +
+                '<span class="rating"><span class="star">' +
+                starsText(review.stars) + '</span></span></div>' +
+              (review.barber
+                ? '<p class="review-barber">' + t('yourBarber') + ': ' +
+                  esc(review.barber) +
+                  (review.barberStars
+                    ? ' <span class="star">' + starsText(review.barberStars) +
+                      '</span>' : '') + '</p>' : '') +
+              '<p>' + esc(review.text) + '</p>' +
+              (review.ownerReply
+                ? '<div class="owner-reply"><strong>' + t('ownerReply') +
+                  '</strong><p>' + esc(review.ownerReply) + '</p></div>' : '') +
+              '<div class="reply-row">' +
+                '<textarea id="reply-text-' + i + '" rows="2" placeholder="' +
+                  t('reviewReplyPh') + '"></textarea>' +
+                '<button type="button" class="ghost small" data-reply="' + i +
+                  '">' + t('replyBtn') + '</button></div>' +
+              '<p id="reply-msg-' + i + '" class="success-note" hidden></p>' +
+            '</div>').join('')
+        : '<p class="empty-sub">' + t('noReviews') + '</p>') +
+      '</div>' +
 
     '<div class="panel-section"><h2>' + t('report') + '</h2>' +
       '<p class="section-sub">' + t('reportSub') +
@@ -2432,12 +3832,65 @@ function renderPanel() {
           serviceRowsHtml(editServices, 'edit-svc') + '</div>' +
         '<button id="edit-add-service" class="ghost" type="button" style="margin-top:0">' +
           t('addServiceRow') + '</button>' +
+        '<label>' + t('amenitiesEdit') +
+          '<input id="edit-amenities" type="text" value="' +
+            esc((salon.amenities || []).join(', ')) + '" placeholder="' +
+            t('amenitiesPh') + '"></label>' +
+        '<label>' + t('languagesEdit') +
+          '<input id="edit-languages" type="text" value="' +
+            esc((salon.languages || []).join(', ')) + '" placeholder="' +
+            t('languagesPh') + '"></label>' +
+        '<label>' + t('offerTitle') + '</label>' +
+        '<p class="geo-note">' + t('offerNote') + '</p>' +
+        '<div class="form-grid-2">' +
+          '<label>' + t('offerName') +
+            '<input id="edit-offer-title" type="text" value="' +
+              esc(salon.offer ? salon.offer.title : '') + '" placeholder="' +
+              t('offerNamePh') + '"></label>' +
+          '<label>' + t('offerPercent') +
+            '<input id="edit-offer-percent" type="number" min="0" max="90" inputmode="numeric" value="' +
+              (salon.offer ? salon.offer.percent : '') + '" placeholder="20"></label>' +
+        '</div>' +
+        '<button id="edit-offer-remove" class="ghost small" type="button">' +
+          t('offerRemove') + '</button>' +
+        weeklyEditHtml(salon) +
+        '<label>' + t('holidaysEdit') +
+          '<input id="edit-holidays" type="text" value="' +
+            esc((salon.holidays || []).join(', ')) + '" placeholder="' +
+            t('holidaysPh') + '"></label>' +
+        galleryEditHtml(salon) +
         '<p id="edit-error" class="error" hidden></p>' +
         '<p id="edit-saved" class="success-note" hidden></p>' +
         '<button id="edit-save" class="primary" type="button">' + t('saveChanges') + '</button>' +
+      '</div></div>' +
+
+    '<div class="panel-section"><h2>' + t('accountTitle') + '</h2>' +
+      '<div class="card form">' +
+        '<h3>' + t('changePassword') + '</h3>' +
+        '<label>' + t('currentPassword') +
+          '<input id="change-pass-current" type="password" autocomplete="current-password"></label>' +
+        '<label>' + t('newPassword') +
+          '<input id="change-pass-new" type="password" autocomplete="new-password"></label>' +
+        '<button id="change-pass-btn" class="ghost" type="button">' +
+          t('changePassword') + '</button>' +
+        '<h3>' + t('recoveryTitle') + '</h3>' +
+        '<p class="geo-note">' + t('recoverySub') + '</p>' +
+        (recoveryCodeShown
+          ? '<div class="recovery-box"><div class="proof-code">' +
+            esc(recoveryCodeShown) + '</div>' +
+            '<p class="error">' + t('recoveryOnce') + '</p>' +
+            '<button id="recovery-copy" class="ghost small" type="button">' +
+              t('copyCode') + '</button>' +
+            '<p id="recovery-copy-msg" class="success-note" hidden></p></div>'
+          : '') +
+        '<button id="recovery-make" class="ghost" type="button">' +
+          t('recoveryMake') + '</button>' +
+        '<p id="account-error" class="error" hidden></p>' +
+        '<p id="account-msg" class="success-note" hidden></p>' +
       '</div></div>';
 
   restoreFormValues(keep);
+  restoreStickyNotes();
 
   $('logout').addEventListener('click', () => {
     owner = null;
@@ -2447,10 +3900,17 @@ function renderPanel() {
     panelBookings = [];
     ownerReport = null;
     editServiceCount = 0;
+    editGallery = null;
+    editGallerySalonId = null;
+    recoveryCodeShown = '';
+    walkInMsg = '';
     renderPanel();
   });
   $('panel-open').addEventListener('change', (event) => {
     setSalonOpen(salon, event.target.checked);
+  });
+  $('panel-pause').addEventListener('change', (event) => {
+    toggleQueuePause(salon, event.target.checked);
   });
   const nextBtn = $('next');
   if (nextBtn) nextBtn.addEventListener('click', () => ownerNext(salon));
@@ -2459,6 +3919,27 @@ function renderPanel() {
   });
   document.querySelectorAll('[data-noshow]').forEach((btn) => {
     btn.addEventListener('click', () => ownerNoShow(salon, btn.dataset.noshow));
+  });
+  $('walkin-btn').addEventListener('click', () => submitWalkIn(salon));
+  $('save-barbers').addEventListener('click', () => {
+    ownerBarberAction(salon, readBarberInputs());
+  });
+  $('add-barber').addEventListener('click', () => {
+    const name = $('new-barber-name').value.trim();
+    if (!name) { showError('barber-error', 'errBarberName'); return; }
+    ownerBarberAction(salon, [...readBarberInputs(), name]);
+  });
+  document.querySelectorAll('[data-barber-remove]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const names = readBarberInputs();
+      names.splice(Number(btn.dataset.barberRemove), 1);
+      ownerBarberAction(salon, names);
+    });
+  });
+  document.querySelectorAll('[data-reply]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      submitOwnerReply(salon, Number(btn.dataset.reply));
+    });
   });
   $('edit-geo').addEventListener('click', () => {
     captureSalonLocation((coords) => {
@@ -2498,7 +3979,47 @@ function renderPanel() {
     editServiceCount += 1;
     renderPanel();
   });
+  $('edit-offer-remove').addEventListener('click', () => {
+    $('edit-offer-title').value = '';
+    $('edit-offer-percent').value = '';
+  });
+  document.querySelectorAll('[data-gallery-remove]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      editGallery.splice(Number(btn.dataset.galleryRemove), 1);
+      galleryMsg = '';
+      renderPanel();
+    });
+  });
+  const galleryFile = $('gallery-file');
+  if (galleryFile) {
+    galleryFile.addEventListener('change', async () => {
+      const file = galleryFile.files && galleryFile.files[0];
+      if (!file) return;
+      if ((editGallery || []).length >= 5) {
+        galleryMsg = t('galleryFull');
+        renderPanel();
+        return;
+      }
+      try {
+        const dataUri = await shrinkPhoto(file);
+        if (!dataUri) throw new Error('too big');
+        editGallery.push(dataUri);
+        galleryMsg = t('photoReady',
+          { kb: Math.round(dataUriBytes(dataUri) / 1024) });
+      } catch (err) {
+        galleryMsg = t('errPhoto');
+      }
+      renderPanel();
+    });
+  }
   $('edit-save').addEventListener('click', () => saveSalonEdit(salon));
+  $('change-pass-btn').addEventListener('click', () => changeOwnerPassword(salon));
+  $('recovery-make').addEventListener('click', () => makeOwnerRecoveryCode(salon));
+  const recoveryCopy = $('recovery-copy');
+  if (recoveryCopy) {
+    recoveryCopy.addEventListener('click',
+      () => copyText(recoveryCodeShown, 'recovery-copy-msg'));
+  }
 }
 
 function statusChip(status) {
@@ -2512,7 +4033,10 @@ function statusChip(status) {
 }
 
 function panelBookingsHtml(salon) {
-  const list = panelBookings.filter((b) => String(b.salonId) === String(salon.id));
+  const today = new Date().toDateString();
+  const list = panelBookings.filter((b) =>
+    String(b.salonId) === String(salon.id) &&
+    (!b.createdAt || new Date(b.createdAt).toDateString() === today));
   if (!list.length) {
     return '<div class="empty"><p class="empty-sub">' + t('noBookings') + '</p></div>';
   }
@@ -2528,6 +4052,19 @@ function panelBookingsHtml(salon) {
       '<div class="row"><span>' + esc(b.serviceName) +
         (b.barber ? ' · ' + esc(b.barber) : '') + '</span>' +
         '<span class="meta">' + esc(b.customerPhone) + '</span></div>' +
+      '<div class="row"><span class="meta">' +
+        (b.source === 'walk_in' ? t('sourceWalkIn') : t('sourceOnline')) +
+        (b.totalPrice != null ? ' · ₹' + b.totalPrice : '') +
+        (b.estMinutes ? ' · ' + t('aboutMinutes', { n: b.estMinutes }) : '') +
+        (b.proofCode ? ' · ' + t('yourProof') + ': ' + esc(b.proofCode) : '') +
+        '</span></div>' +
+      (b.note ? '<p class="meta">' + t('bookingNote') + ': ' + esc(b.note) + '</p>' : '') +
+      (b.styleLink
+        ? '<p class="meta">' + t('styleLink') + ': <a href="' + esc(b.styleLink) +
+          '" target="_blank" rel="noopener">' + esc(b.styleLink) + '</a></p>' : '') +
+      (b.cancelReason
+        ? '<p class="meta">' + t('cancelledBecause') + ': ' +
+          esc(b.cancelReason) + '</p>' : '') +
       '<div class="row actions">' +
         (wa ? '<a class="wa-small" href="' + wa + '" target="_blank" rel="noopener">' +
           t('waCustomer') + '</a>' : '') +
@@ -2548,6 +4085,7 @@ function localReport(salon) {
   const todays = mine.filter((b) =>
     !b.createdAt || new Date(b.createdAt).toDateString() === today);
   const priceOf = (b) => {
+    if (b.totalPrice != null) return b.totalPrice;
     const svc = salon.services.find((s) => s.name === b.serviceName);
     return svc ? svc.price : 0;
   };
@@ -2722,12 +4260,34 @@ async function handlePhotoFile(file) {
   }
 }
 
+function parseCommaList(value) {
+  return String(value || '').split(',').map((item) => item.trim())
+    .filter(Boolean);
+}
 async function saveSalonEdit(salon) {
   const services = readServiceRows('edit-svc', editServiceCount);
   if (!services.length) { showError('edit-error', 'errRegService'); return; }
   const city = $('edit-city').value.trim();
   const area = $('edit-area').value.trim();
   if (!city || !area) { showError('edit-error', 'errCityArea'); return; }
+  const amenities = parseCommaList($('edit-amenities').value);
+  const languages = parseCommaList($('edit-languages').value);
+  const offerPercent = Math.max(0, Math.min(90,
+    Number($('edit-offer-percent').value) || 0));
+  const offer = offerPercent > 0
+    ? { title: $('edit-offer-title').value.trim(), percent: offerPercent }
+    : null;
+  const weeklyHours = {};
+  DAY_KEYS.forEach((day) => {
+    weeklyHours[day] = {
+      open: $('wh-' + day + '-open').value || salon.openTime,
+      close: $('wh-' + day + '-close').value || salon.closeTime,
+      closed: $('wh-' + day + '-closed').checked,
+    };
+  });
+  const holidays = parseCommaList($('edit-holidays').value)
+    .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date));
+  const gallery = (editGallery || salon.gallery || []).slice(0, 5);
   const payload = {
     city,
     area,
@@ -2738,6 +4298,12 @@ async function saveSalonEdit(salon) {
     // Only sent when the owner changed the photo (file pick or URL edit).
     ...(editPhotoValue != null ? { photo_url: editPhotoValue } : {}),
     services,
+    amenities,
+    languages,
+    offer,
+    weekly_hours: weeklyHours,
+    holidays,
+    gallery,
     // Only sent when the owner pressed "use my current location".
     ...(editLocation
       ? { latitude: editLocation.lat, longitude: editLocation.lng } : {}),
@@ -2773,7 +4339,16 @@ async function saveSalonEdit(salon) {
     salon.closeTime = payload.closing_time;
     salon.isOpen = payload.is_open;
     salon.upiId = payload.upi_id;
-    salon.services = services;
+    salon.services = services.map((svc) => ({
+      name: svc.name, price: svc.price, minutes: svc.minutes,
+      active: svc.active !== false,
+    }));
+    salon.amenities = amenities;
+    salon.languages = languages;
+    salon.offer = offer;
+    salon.weeklyHours = weeklyHours;
+    salon.holidays = holidays;
+    salon.gallery = gallery;
     if (payload.photo_url != null) {
       salon.photoUrl = payload.photo_url;
       try {
@@ -2785,11 +4360,17 @@ async function saveSalonEdit(salon) {
       } catch (err) { /* quota: photo still shows this session */ }
     }
     if (editLocation) { salon.lat = editLocation.lat; salon.lng = editLocation.lng; }
+    persistDemoSalon(salon);
   }
   editLocation = null;
   editPhotoValue = null;
   editPhotoStatus = '';
   editServiceCount = 0;
+  editGallery = null;
+  editGallerySalonId = null;
+  galleryMsg = '';
+  detailSignature = '';
+  listSignature = '';
   clearNote('edit-error');
   stickyNotes['edit-saved'] = savedOnServer ? 'savedOk' : 'savedDemo';
   renderAll();
@@ -2809,6 +4390,9 @@ async function setSalonOpen(salon, open) {
     salon.currentNumber = 0;
     salon.lastToken = 0;
   }
+  persistDemoSalon(salon);
+  detailSignature = '';
+  listSignature = '';
   renderAll();
 }
 
@@ -2825,6 +4409,9 @@ async function ownerLogin() {
       clearNote('login-error');
     owner = { salonId: data.salon_id || data.salonId, token: data.token };
       editServiceCount = 0;
+      recoveryCodeShown = '';
+      editGallery = null;
+      editGallerySalonId = null;
       await refreshPanelBookings();
       await refreshReport();
       renderPanel();
@@ -2834,12 +4421,16 @@ async function ownerLogin() {
       return;
     }
   }
-  // Demo mode login (sample salons only).
+  // Demo mode login (sample salons only; a password changed on this
+  // device replaces the sample password).
   const salon = salonById(username);
-  if (salon && password === DEMO_PASSWORD) {
+  if (salon && demoPasswordOk(salon.id, password)) {
     clearNote('login-error');
     owner = { salonId: salon.id, token: 'demo' };
     editServiceCount = 0;
+    recoveryCodeShown = '';
+    editGallery = null;
+    editGallerySalonId = null;
     await refreshPanelBookings();
     renderPanel();
   } else {
@@ -2864,13 +4455,14 @@ async function refreshPanelBookings() {
 }
 
 function markLocalStatus(bookingId, status) {
-  for (const list of [panelBookings, localBookings]) {
+  for (const list of [panelBookings, localBookings, historyBookings]) {
     const found = list.find((b) => String(b.id) === String(bookingId));
     if (found) found.status = status;
   }
   if (booking && String(booking.id) === String(bookingId)) {
     booking.status = status;
   }
+  saveHistory();
 }
 
 let nextInProgress = false;
@@ -2919,6 +4511,9 @@ async function ownerNextInner(salon) {
         if (bq && bq.nowServing > b.token) markLocalStatus(b.id, 'done');
       });
   }
+  persistDemoSalon(salon);
+  detailSignature = '';
+  listSignature = '';
   renderAll();
 }
 
@@ -2956,6 +4551,28 @@ async function ownerNoShow(salon, bookingId) {
 // ---------------------------------------------------------------------------
 function renderRegister() {
   const el = $('register');
+  if (registerRecoveryCode) {
+    el.innerHTML =
+      '<div class="card form" style="max-width:680px">' +
+        '<h2>' + t('registerRecoveryTitle') + '</h2>' +
+        '<div class="recovery-box"><div class="proof-code">' +
+          esc(registerRecoveryCode) + '</div>' +
+          '<p class="error">' + t('registerRecoveryNote') + '</p>' +
+          '<button id="reg-recovery-copy" class="ghost small" type="button">' +
+            t('copyCode') + '</button>' +
+          '<p id="reg-recovery-msg" class="success-note" hidden></p></div>' +
+        '<button id="reg-go-panel" class="primary" type="button">' +
+          t('goToPanel') + '</button>' +
+      '</div>';
+    $('reg-recovery-copy').addEventListener('click',
+      () => copyText(registerRecoveryCode, 'reg-recovery-msg'));
+    $('reg-go-panel').addEventListener('click', () => {
+      registerRecoveryCode = '';
+      renderAll();
+      showView('panel');
+    });
+    return;
+  }
   const keep = captureFormValues(el);
   const rows = [];
   for (let i = 0; i < regServiceCount; i++) {
@@ -3072,18 +4689,17 @@ async function submitRegister() {
     const salonId = data.salon_id || data.salonId ||
       (data.salon && data.salon.id) || data.id;
     const token = data.token || data.access_token || '';
+    // Shown exactly once: keep it on screen until the owner moves on.
+    registerRecoveryCode = data.recovery_code || data.recoveryCode || '';
     await loadSalons();
     if (salonId && salonById(salonId)) {
       owner = { salonId, token };
       editServiceCount = 0;
       await refreshPanelBookings();
       await refreshReport();
-      renderAll();
-      showView('panel');
-      return;
     }
     renderAll();
-    showView('panel');
+    showView(registerRecoveryCode ? 'register' : 'panel');
   } catch (err) {
     btn.disabled = false;
     btn.textContent = t('regSubmit');
@@ -3685,6 +5301,7 @@ $('search').addEventListener('input', renderList);
 $('open-only').addEventListener('change', renderList);
 $('rating-4').addEventListener('change', renderList);
 $('free-only').addEventListener('change', renderList);
+if ($('fav-only')) $('fav-only').addEventListener('change', renderList);
 $('price-sort').addEventListener('change', renderList);
 $('place-search').addEventListener('input', onPlaceInput);
 $('place-search').addEventListener('keydown', (event) => {
@@ -3701,6 +5318,7 @@ function clearAllFilters() {
   $('open-only').checked = false;
   $('rating-4').checked = false;
   $('free-only').checked = false;
+  if ($('fav-only')) $('fav-only').checked = false;
   $('price-sort').value = 'default';
   nearMeActive = false;
   nearMeMessageKey = '';
@@ -3763,6 +5381,8 @@ document.querySelectorAll('.lang-btn').forEach((btn) => {
 });
 
 // Skeleton first, then real (or sample) data.
+loadPersistedHistory();
+applyDemoOverrides();
 renderAll();
 Promise.all([
   loadSalons(),
@@ -3805,6 +5425,6 @@ if ('serviceWorker' in navigator &&
      location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
     // Relative path: scope follows the /Haircutting/ sub-path automatically.
-    navigator.serviceWorker.register('sw.js?v=6').catch(() => { /* offline is a bonus, never a blocker */ });
+    navigator.serviceWorker.register('sw.js?v=7').catch(() => { /* offline is a bonus, never a blocker */ });
   });
 }
