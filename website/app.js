@@ -3393,7 +3393,9 @@ function renderBooking(force) {
       : '') +
     reviewBlock +
     cancelFormHtml() +
-    '<button id="cancel" class="ghost danger" type="button">' +
+    // Cancel form khula ho toh neeche wahi Cancel button dobara na dikhe.
+    '<button id="cancel" class="ghost danger" type="button"' +
+      (showCancelForm ? ' hidden' : '') + '>' +
       (done || cancelled ? t('clearBooking') : t('cancelBooking')) + '</button>' +
     historyHtml();
 

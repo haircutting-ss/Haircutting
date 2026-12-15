@@ -3164,3 +3164,36 @@ html { scroll-padding-bottom: 120px; }
   .tilt-card, .tilt-ring, .tilt-scissors { transform: none !important; }
   .tilt-chip { z-index: 3; }
 }
+
+/* ---------- Cycle 5 final design polish (screenshot review) ---------- */
+/* Owner queue toggles chipke hue the — saaf gap, ek line me align. */
+[data-owner-pane="queue"] > .switch-label { margin-right: 10px; vertical-align: top; }
+[data-owner-pane="queue"] > .pause-toggle { margin-top: 14px; }
+/* Cancel confirm destructive hai — laal tint, Keep saaf outline. */
+#cancel-confirm {
+  border-color: rgba(179, 38, 30, .55); color: var(--red);
+  background: rgba(179, 38, 30, .07); font-weight: 800;
+}
+#cancel-confirm:hover { border-color: var(--red); background: rgba(179, 38, 30, .12); }
+html[data-theme="dark"] #cancel-confirm { background: rgba(179, 38, 30, .16); color: #ff9d94; }
+#cancel-keep { font-weight: 800; }
+/* Map popup title upar chipka tha — saans ki jagah. */
+.leaflet-popup-content { margin: 16px 16px 15px; }
+.map-popup strong { display: block; line-height: 1.25; padding-top: 1px; }
+/* Place suggestions beech khaali zyada tha. */
+.place-suggestions { gap: 2px; padding: 6px; }
+.place-suggestion { padding: 9px 13px; }
+/* Report cards: aakhri card akela chhota na lage — row bhar kar faile. */
+.report-grid { display: flex; flex-wrap: wrap; }
+.report-grid .stat-card { flex: 1 1 150px; min-width: 0; }
+@media (max-width: 720px) {
+  /* Hero sub 2 line par kata ellipsis dikhta tha — poora text 3 line me. */
+  .hero-sub { -webkit-line-clamp: 3; }
+  /* Filter scroll row: kinara fade = scroll signal, chip kata nahi lagta. */
+  .filter-bar {
+    -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
+  }
+  /* Sticky book bar footer link ko na dhake. */
+  .footer { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
