@@ -61,6 +61,8 @@ MAX_PHOTO_BYTES = 200 * 1024
 MAX_PHOTO_BODY_BYTES = 2 * 1024 * 1024
 MAX_NAME = 100          # salon / customer / barber naam
 MAX_AREA = 200
+MAX_CITY = 100
+MAX_SEARCH = 200
 MAX_SERVICE_NAME = 80
 MAX_USERNAME = 60
 MAX_PASSWORD = 128
@@ -109,7 +111,7 @@ app.add_middleware(
 # coordinates as app/lib/data.dart, so app/website/backend agree.
 SAMPLE_SALONS = [
     {
-        "id": "royal-look", "name": "Royal Look Salon", "area": "Station Road",
+        "id": "royal-look", "name": "Royal Look Salon", "area": "Station Road", "city": "Aurangabad",
         "distance_km": 0.4,
         "latitude": 24.7521, "longitude": 84.3743, "rating": 4.6, "review_count": 212,
         "phone": "+91 98765 43210", "is_open": True, "current_number": 7, "last_token": 11,
@@ -123,7 +125,7 @@ SAMPLE_SALONS = [
         ],
     },
     {
-        "id": "style-point", "name": "Style Point", "area": "Main Market",
+        "id": "style-point", "name": "Style Point", "area": "Main Market", "city": "Aurangabad",
         "distance_km": 0.8,
         "latitude": 24.7502, "longitude": 84.3711, "rating": 4.3, "review_count": 148,
         "phone": "+91 98765 43211", "is_open": True, "current_number": 3, "last_token": 5,
@@ -136,7 +138,7 @@ SAMPLE_SALONS = [
         ],
     },
     {
-        "id": "new-fashion", "name": "New Fashion Hair Dresser", "area": "Bus Stand Road",
+        "id": "new-fashion", "name": "New Fashion Hair Dresser", "area": "Bus Stand Road", "city": "Aurangabad",
         "distance_km": 1.2,
         "latitude": 24.755, "longitude": 84.378, "rating": 4.1, "review_count": 96,
         "phone": "+91 98765 43212", "is_open": True, "current_number": 12, "last_token": 12,
@@ -149,7 +151,7 @@ SAMPLE_SALONS = [
         ],
     },
     {
-        "id": "classic-cuts", "name": "Classic Cuts", "area": "College Road",
+        "id": "classic-cuts", "name": "Classic Cuts", "area": "College Road", "city": "Aurangabad",
         "distance_km": 1.6,
         "latitude": 24.748, "longitude": 84.369, "rating": 4.8, "review_count": 324,
         "phone": "+91 98765 43213", "is_open": False, "current_number": 0, "last_token": 0,
@@ -162,7 +164,7 @@ SAMPLE_SALONS = [
         ],
     },
     {
-        "id": "smart-look", "name": "Smart Look Salon", "area": "Cinema Road",
+        "id": "smart-look", "name": "Smart Look Salon", "area": "Cinema Road", "city": "Aurangabad",
         "distance_km": 2.1,
         "latitude": 24.753, "longitude": 84.38, "rating": 4.4, "review_count": 187,
         "phone": "+91 98765 43214", "is_open": True, "current_number": 5, "last_token": 9,
@@ -175,7 +177,7 @@ SAMPLE_SALONS = [
         ],
     },
     {
-        "id": "golden-scissors", "name": "Golden Scissors", "area": "Old Town",
+        "id": "golden-scissors", "name": "Golden Scissors", "area": "Old Town", "city": "Aurangabad",
         "distance_km": 2.8,
         "latitude": 24.746, "longitude": 84.366, "rating": 3.9, "review_count": 74,
         "phone": "+91 98765 43215", "is_open": False, "current_number": 0, "last_token": 0,
@@ -503,7 +505,7 @@ def _init_db_once():
     conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript("""
         CREATE TABLE IF NOT EXISTS salons (
-            id TEXT PRIMARY KEY, name TEXT, area TEXT, distance_km REAL,
+            id TEXT PRIMARY KEY, name TEXT, area TEXT, city TEXT, distance_km REAL,
             rating REAL, review_count INTEGER, phone TEXT, is_open INTEGER,
             current_number INTEGER, last_token INTEGER,
             opening_time TEXT, closing_time TEXT,
@@ -528,7 +530,8 @@ def _init_db_once():
     """)
     # Migrate a DB created by an older version (no data is lost).
     _ensure_columns(conn, "salons", {"photo_url": "TEXT", "upi_id": "TEXT",
-                                     "latitude": "REAL", "longitude": "REAL"})
+                                     "latitude": "REAL", "longitude": "REAL",
+                                     "city": "TEXT"})
     # price = booking ke time ka service price (report ki kamai sahi rahe
     # agar owner baad me price badal de). Purani rows me NULL -> report
     # current price use karega.
@@ -565,13 +568,26 @@ def _init_db_once():
             "UPDATE salons SET latitude=?, longitude=? WHERE id=? "
             "AND latitude IS NULL AND longitude IS NULL",
             (s["latitude"], s["longitude"], s["id"]))
+    # Migrated old DB: sample salons seeded before city existed get
+    # city="Aurangabad" backfilled (their area is already in the row).
+    # Sirf khaali city par — owner ki apni city kabhi overwrite nahi hogi.
+    for s in SAMPLE_SALONS:
+        conn.execute(
+            "UPDATE salons SET city=? WHERE id=? "
+            "AND (city IS NULL OR city='')",
+            (s["city"], s["id"]))
     # Seed sample salons + owners only on first run (empty table).
     count = conn.execute("SELECT COUNT(*) FROM salons").fetchone()[0]
     if count == 0:
         for s in SAMPLE_SALONS:
             conn.execute(
-                "INSERT INTO salons VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (s["id"], s["name"], s["area"], s["distance_km"], s["rating"],
+                "INSERT INTO salons (id, name, area, city, distance_km, rating,"
+                " review_count, phone, is_open, current_number, last_token,"
+                " opening_time, closing_time, services, barbers, photo_url,"
+                " upi_id, latitude, longitude)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (s["id"], s["name"], s["area"], s["city"], s["distance_km"],
+                 s["rating"],
                  s["review_count"], s["phone"], 1 if s["is_open"] else 0,
                  s["current_number"], s["last_token"], s["opening_time"],
                  s["closing_time"], json.dumps(s["services"]),
@@ -624,6 +640,8 @@ def barber_queues(salon_id, barbers, conn):
 def salon_to_dict(row, conn=None, queue_rows=None):
     d = dict(row)
     d.setdefault("latitude", None)   # very old rows / pre-migration safety
+    d["city"] = d.get("city") or ""  # purani row / bina city wala salon
+    d["area"] = d.get("area") or ""
     d.setdefault("longitude", None)
     d["is_open"] = bool(d["is_open"])
     d["services"] = json.loads(d["services"] or "[]")
@@ -737,14 +755,21 @@ def health():
 # --- salons -----------------------------------------------------------------
 @app.get("/api/salons")
 def list_salons(lat: str = None, lng: str = None,
-                latitude: str = None, longitude: str = None):
-    """All salons. With ?lat=&lng= (customer's location): distance_km is
+                latitude: str = None, longitude: str = None,
+                q: str = None, search: str = None):
+    """All salons. ?q= (ya ?search=) se city/area/naam/address me
+    case-insensitive text match — sirf match wale salon aate hain
+    (no match -> khaali list). With ?lat=&lng= (customer's location): distance_km is
     calculated for real (haversine) and salons come nearest-first;
     salons without coordinates go last with their stored distance_km.
     Without lat/lng: purana behaviour (stored distance_km order).
     The customer's location is used only for this calculation — it is
     not stored anywhere and is redacted from the access log."""
     init_db()
+    needle = (q if q is not None else search) or ""
+    needle = needle.strip().lower()
+    if len(needle) > MAX_SEARCH:
+        raise HTTPException(400, f"search is too long (max {MAX_SEARCH} characters)")
     raw_lat = lat if lat is not None else latitude
     raw_lng = lng if lng is not None else longitude
     if (raw_lat is None) != (raw_lng is None):
@@ -769,6 +794,14 @@ def list_salons(lat: str = None, lng: str = None,
         by_salon.setdefault(r["salon_id"], []).append(r)
     salons = [salon_to_dict(r, queue_rows=by_salon.get(r["id"], []))
               for r in rows]
+    if needle:
+        # City/area/naam/address — jo field hai usi me match (address
+        # column abhi nahi hai, area hi address jaisa kaam karta hai).
+        salons = [salon for salon in salons
+                  if needle in (salon.get("name") or "").lower()
+                  or needle in (salon.get("city") or "").lower()
+                  or needle in (salon.get("area") or "").lower()
+                  or needle in (salon.get("address") or "").lower()]
     if user_lat is None:
         return salons
     located, unlocated = [], []
@@ -798,6 +831,7 @@ def register_salon(body: dict):
     init_db()
     name = clean_str(body.get("name"), "name", MAX_NAME, required=True)
     area = clean_str(body.get("area"), "area", MAX_AREA)
+    city = clean_str(body.get("city"), "city", MAX_CITY)
     phone = normalize_phone(body.get("phone"))
     password = body.get("password")
     if phone is None:
@@ -849,8 +883,12 @@ def register_salon(body: dict):
                 salon_id = f"{base_slug}-{suffix}"
                 suffix += 1
         conn.execute(
-            "INSERT INTO salons VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (salon_id, name, area, 0, 0, 0, phone, 1, 0, 0,
+            "INSERT INTO salons (id, name, area, city, distance_km, rating,"
+            " review_count, phone, is_open, current_number, last_token,"
+            " opening_time, closing_time, services, barbers, photo_url,"
+            " upi_id, latitude, longitude)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (salon_id, name, area, city, 0, 0, 0, phone, 1, 0, 0,
              opening_time, closing_time, json.dumps(services),
              json.dumps(barbers), None, upi_id, latitude, longitude),
         )
@@ -880,6 +918,8 @@ def update_salon(salon_id: str, body: dict, authorization: str = Header(None)):
     for field, max_len in limits.items():
         if field in body:
             salon[field] = clean_str(body[field], field, max_len, required=True)
+    if "city" in body:
+        salon["city"] = clean_str(body["city"], "city", MAX_CITY)
     if "phone" in body:
         phone = normalize_phone(body["phone"])
         if phone is None:
@@ -908,10 +948,10 @@ def update_salon(salon_id: str, body: dict, authorization: str = Header(None)):
         raise HTTPException(400, "latitude and longitude must be given together")
     conn = connect()
     conn.execute(
-        "UPDATE salons SET name=?, area=?, phone=?, is_open=?, opening_time=?, "
-        "closing_time=?, upi_id=?, photo_url=?, services=?, barbers=?, "
-        "latitude=?, longitude=? WHERE id=?",
-        (salon["name"], salon["area"], salon["phone"],
+        "UPDATE salons SET name=?, area=?, city=?, phone=?, is_open=?, "
+        "opening_time=?, closing_time=?, upi_id=?, photo_url=?, services=?, "
+        "barbers=?, latitude=?, longitude=? WHERE id=?",
+        (salon["name"], salon["area"], salon.get("city") or "", salon["phone"],
          1 if salon["is_open"] else 0, salon["opening_time"], salon["closing_time"],
          salon["upi_id"], salon["photo_url"], json.dumps(salon["services"]),
          json.dumps(salon["barbers"]), salon.get("latitude"),

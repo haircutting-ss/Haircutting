@@ -16,7 +16,10 @@ type, khaali/galat JSON, bada body) par 4xx — 500 kabhi nahi,
 barber auto-assign (any/empty/missing -> sabse khaali barber,
 auto_assigned flag, bina-barber salon, parallel balance) aur salon
 photo upload (data URI jpeg/png/webp, exactly 200 KB accept, oversize/
-galat type/galat base64 reject, https URL, empty = photo hatao).
+galat type/galat base64 reject, https URL, empty = photo hatao) aur
+city/area + search (q/search se city/area/naam match, no-match khaali
+list, register/edit city save, galat type/lambi city 400, search +
+lat/lng nearby sort, purani DB me city column + sample backfill).
 Prints PASS/FAIL for each step and a final verdict.
 
 Run from the server/ folder:  python smoke_test.py
@@ -512,9 +515,11 @@ def main():
                        conn.execute("PRAGMA table_info(salons)")}
             conn.close()
             check("purani DB migration (columns jude, data bacha, "
-                  "sample coords backfill)",
+                  "sample coords + city backfill)",
                   started and status == 200 and len(migrated) == 2
-                  and {"latitude", "longitude"} <= columns
+                  and {"latitude", "longitude", "city"} <= columns
+                  and royal_old.get("city") == "Aurangabad"
+                  and purana.get("city") == ""
                   and purana.get("name") == "Purana Salon"
                   and purana.get("rating") == 4.9
                   and purana.get("upi_id") == "purana@upi"
@@ -1106,6 +1111,88 @@ def main():
             bad_statuses.append(st)
         check("photo bahut lambi string / galat type -> 400",
               bad_statuses == [400] * 4, f"{bad_statuses}")
+
+        # 20. City/area + search (q/search): city, area, naam match;
+        # no-match par khaali list; search + lat/lng nearby sort.
+        status, found, _ = call("GET", "/api/salons?q=AURANGABAD")
+        found_ids = [x["id"] for x in found] if isinstance(found, list) else []
+        check("city search match (q=AURANGABAD -> 6 sample, city field)",
+              status == 200
+              and set(found_ids) == {"royal-look", "style-point", "new-fashion",
+                                     "classic-cuts", "smart-look",
+                                     "golden-scissors"}
+              and all(x.get("city") == "Aurangabad" and x.get("area")
+                      for x in found),
+              f"status={status} ids={found_ids}")
+        status, found, _ = call("GET", "/api/salons?search=royal%20look")
+        check("naam search match (search=royal look)",
+              status == 200 and [x["id"] for x in found] == ["royal-look"],
+              f"status={status} found={found}")
+        status, found, _ = call("GET", "/api/salons?q=station%20road")
+        check("area search match (q=station road)",
+              status == 200
+              and "royal-look" in [x["id"] for x in found]
+              and all("station road" in (x.get("area") or "").lower()
+                      or "station road" in (x.get("name") or "").lower()
+                      or "station road" in (x.get("city") or "").lower()
+                      for x in found),
+              f"status={status} ids={[x['id'] for x in found]}")
+        status, found, _ = call("GET", "/api/salons?q=zzzz-no-such-place")
+        check("search no-match -> khaali list (200)",
+              status == 200 and found == [], f"status={status} found={found}")
+        # Search + lat/lng: sirf match wale, doori ke order me, distance_km ke saath.
+        status, found, _ = call(
+            "GET", "/api/salons?q=aurangabad&lat=24.7521&lng=84.3743")
+        found_dist = [x["distance_km"] for x in found] \
+            if isinstance(found, list) else []
+        check("search + lat/lng nearby sort (distance_km order me)",
+              status == 200 and len(found) == 6
+              and found[0]["id"] == "royal-look"
+              and found_dist == sorted(found_dist)
+              and found_dist[0] == 0,
+              f"status={status} ids={[x['id'] for x in found]} dist={found_dist}")
+
+        # Register me city save + search se mile; edit me city badle.
+        status, reg_city, _ = call("POST", "/api/salons/register", {
+            "name": "City Test Salon", "area": "Station Road", "city": "Gaya",
+            "phone": "9866666666", "password": "owner-pass-city",
+            "latitude": 24.7914, "longitude": 85.0002})
+        city_salon = reg_city.get("salon") or {}
+        city_token = reg_city.get("token")
+        check("register city save (city/area response me)",
+              status == 201 and city_salon.get("city") == "Gaya"
+              and city_salon.get("area") == "Station Road",
+              f"status={status} salon={city_salon}")
+        status, found, _ = call("GET", "/api/salons?q=gaya")
+        check("register ke baad city search se salon mile",
+              status == 200
+              and city_salon.get("id") in [x["id"] for x in found],
+              f"status={status} ids={[x['id'] for x in found]}")
+        status, edited, _ = call(
+            "PUT", f"/api/salons/{city_salon.get('id')}",
+            {"city": "Patna", "area": "Boring Road"}, token=city_token)
+        _, fetched, _ = call("GET", f"/api/salons/{city_salon.get('id')}")
+        check("edit city/area save (PUT + GET)",
+              status == 200 and edited.get("city") == "Patna"
+              and edited.get("area") == "Boring Road"
+              and fetched.get("city") == "Patna",
+              f"status={status} edited_city={edited.get('city')}")
+
+        # Galat type / bahut lambi city -> 400 (register + PUT), purani bachi.
+        bad_statuses = []
+        for bad_city in (123, ["Gaya"], {"city": "Gaya"}, "x" * 101):
+            st, _, _ = call("POST", "/api/salons/register", {
+                "name": "Bad City Salon", "area": "X", "city": bad_city,
+                "phone": "9877777777", "password": "owner-pass-bad"})
+            bad_statuses.append(st)
+        st_put, _, _ = call("PUT", f"/api/salons/{city_salon.get('id')}",
+                            {"city": 123}, token=city_token)
+        _, after_bad, _ = call("GET", f"/api/salons/{city_salon.get('id')}")
+        check("galat type/lambi city -> 400, purani city bachi",
+              bad_statuses == [400] * 4 and st_put == 400
+              and after_bad.get("city") == "Patna",
+              f"register={bad_statuses} put={st_put} "
+              f"city={after_bad.get('city')}")
     finally:
         proc.terminate()
         try:
