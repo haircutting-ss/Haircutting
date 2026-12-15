@@ -13,8 +13,9 @@ import 'store.dart';
 
 // Same premium palette as screens.dart (kept local to avoid a circular
 // import: screens.dart imports this file for the card + screen).
-const _ink = Color(0xFF1C2321);
-const _copper = Color(0xFF9A6B3F);
+const _ink = Color(0xFF1B1F1E);
+const _copper = Color(0xFF8F5E33);
+const _gold = Color(0xFFC9A227);
 const _userBlue = Color(0xFF1A73E8);
 
 /// Theme-aware colours (light cream / dark charcoal), same as screens.dart.
@@ -425,11 +426,11 @@ class _DirectionsCardState extends State<DirectionsCard>
       elevation: 0,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         side: BorderSide(color: _border(context)),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -487,10 +488,15 @@ class _DirectionsCardState extends State<DirectionsCard>
                 ],
               )
             else ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: SizedBox(
-                  height: 170,
+              Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: _gold.withValues(alpha: 0.45)),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: SizedBox(
+                    height: 170,
                   child: Stack(
                     children: [
                       FlutterMap(
@@ -540,7 +546,8 @@ class _DirectionsCardState extends State<DirectionsCard>
                           ),
                         ),
                       ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -605,7 +612,6 @@ class _DirectionsCardState extends State<DirectionsCard>
                 child: FilledButton.icon(
                   onPressed: _openGoogle,
                   style: FilledButton.styleFrom(
-                    backgroundColor: _ink,
                     padding: const EdgeInsets.symmetric(vertical: 13),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -982,8 +988,15 @@ class _DirectionScreenState extends State<DirectionScreen>
                           tooltip: hindi
                               ? 'मेरी location पर आओ'
                               : 'Recenter on my location',
-                          backgroundColor: Colors.white,
+                          backgroundColor:
+                              Theme.of(context).colorScheme.surface,
                           foregroundColor: _userBlue,
+                          elevation: 6,
+                          shape: CircleBorder(
+                            side: BorderSide(
+                              color: _gold.withValues(alpha: 0.55),
+                            ),
+                          ),
                           onPressed: () {
                             if (userPoint != null) {
                               _fitToRoute(force: true);
@@ -1021,14 +1034,34 @@ class _DirectionScreenState extends State<DirectionScreen>
       ),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 12)],
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border(
+          top: BorderSide(color: _gold.withValues(alpha: 0.55)),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF2A1E05).withValues(alpha: 0.20),
+            blurRadius: 22,
+            offset: const Offset(0, -6),
+          ),
+        ],
       ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Center(
+              child: Container(
+                width: 44,
+                height: 5,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: _gold.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
             Row(
               children: [
                 Expanded(
@@ -1146,10 +1179,8 @@ class _DirectionScreenState extends State<DirectionScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       CircleAvatar(
-                        radius: 11,
-                        backgroundColor: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerHighest,
+                        radius: 12,
+                        backgroundColor: _gold.withValues(alpha: 0.22),
                         child: Text(
                           '${i + 1}',
                           style: const TextStyle(
@@ -1176,7 +1207,6 @@ class _DirectionScreenState extends State<DirectionScreen>
               child: FilledButton.icon(
                 onPressed: _openGoogle,
                 style: FilledButton.styleFrom(
-                  backgroundColor: _ink,
                   padding: const EdgeInsets.symmetric(vertical: 15),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),

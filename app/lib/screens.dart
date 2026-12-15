@@ -13,10 +13,402 @@ import 'map_view.dart';
 import 'models.dart';
 import 'store.dart';
 
-const ink = Color(0xFF1C2321);
-const copper = Color(0xFF9A6B3F);
+const ink = Color(0xFF1B1F1E);
+const copper = Color(0xFF8F5E33);
 const gold = Color(0xFFC9A227);
-const cream = Color(0xFFFAF7F2);
+const cream = Color(0xFFF7F1E7);
+
+/// Shared design tokens (Cycle 2): one radius / spacing / shadow /
+/// gradient language for every screen, matching the web palette.
+/// Charcoal + gold + cream; no stock imagery anywhere.
+abstract final class Hc {
+  static const double rCard = 20;
+  static const double rInner = 14;
+  static const double rPill = 999;
+  static const double pagePad = 16;
+  static const double gap = 12;
+  static const double gapLarge = 20;
+
+  /// Deep charcoal panel gradient (hero, token ticket, queue strip).
+  static const LinearGradient charcoalGradient = LinearGradient(
+    colors: [Color(0xFF232927), Color(0xFF1B1F1E), Color(0xFF332619)],
+    stops: [0, 0.55, 1],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  /// Brushed-gold gradient for progress fills and premium accents.
+  static const LinearGradient goldGradient = LinearGradient(
+    colors: [Color(0xFF8F5E33), Color(0xFFC9A227), Color(0xFFE8C877)],
+    begin: Alignment.centerLeft,
+    end: Alignment.centerRight,
+  );
+
+  /// Soft warm shadow under raised cards/tiles (lighter in dark mode,
+  /// where the border carries the separation instead).
+  static List<BoxShadow> softShadow(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return [
+      BoxShadow(
+        color: const Color(0xFF2A1E05).withValues(alpha: dark ? 0.35 : 0.10),
+        blurRadius: 18,
+        offset: const Offset(0, 6),
+      ),
+    ];
+  }
+
+  /// Hairline gold edge used on charcoal panels.
+  static Border goldEdge([double alpha = 0.45]) =>
+      Border.all(color: gold.withValues(alpha: alpha));
+}
+
+/// Section heading: small gold rule + title, same on every screen.
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.title, {super.key, this.trailing});
+
+  final String title;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 4,
+          height: 20,
+          decoration: BoxDecoration(
+            gradient: Hc.goldGradient,
+            borderRadius: BorderRadius.circular(Hc.rPill),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+        ),
+        ?trailing,
+      ],
+    );
+  }
+}
+
+/// Gentle 3D tilt on mouse hover (desktop/web); on touch screens it is
+/// a plain pass-through so scrolling is never fought. Reduced-motion
+/// users get no transform at all.
+class TiltCard extends StatefulWidget {
+  const TiltCard({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<TiltCard> createState() => _TiltCardState();
+}
+
+class _TiltCardState extends State<TiltCard> {
+  Offset _tilt = Offset.zero;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return widget.child;
+    return MouseRegion(
+      onHover: (event) {
+        final box = context.findRenderObject() as RenderBox?;
+        if (box == null || !box.hasSize) return;
+        final local = box.globalToLocal(event.position);
+        final dx = (local.dx / box.size.width - 0.5).clamp(-0.5, 0.5);
+        final dy = (local.dy / box.size.height - 0.5).clamp(-0.5, 0.5);
+        setState(() => _tilt = Offset(dx, dy));
+      },
+      onExit: (_) => setState(() => _tilt = Offset.zero),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        transformAlignment: Alignment.center,
+        transform: Matrix4.identity()
+          ..setEntry(3, 2, 0.0009)
+          ..rotateX(-_tilt.dy * 0.07)
+          ..rotateY(_tilt.dx * 0.07),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// Ticket perforation: dashed line with punched side notches, so the
+/// token card reads like a real paper ticket. Notches take the page
+/// colour, so they look cut out of the charcoal panel.
+class TicketDivider extends StatelessWidget {
+  const TicketDivider({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final page = Theme.of(context).scaffoldBackgroundColor;
+    return SizedBox(
+      height: 22,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Center(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const dash = 7.0;
+                final count = (constraints.maxWidth / (dash * 2)).floor();
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    for (var i = 0; i < count; i++)
+                      Container(
+                        width: dash,
+                        height: 1.6,
+                        decoration: BoxDecoration(
+                          color: gold.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(Hc.rPill),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+          Positioned(
+            left: -31,
+            top: 0,
+            child: Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(color: page, shape: BoxShape.circle),
+            ),
+          ),
+          Positioned(
+            right: -31,
+            top: 0,
+            child: Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(color: page, shape: BoxShape.circle),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Animated queue progress: gold fill glides to the new fraction and a
+/// scissors marker rides the leading edge. Instant with reduced motion.
+class QueueProgressBar extends StatelessWidget {
+  const QueueProgressBar({super.key, required this.fraction, this.onDark = true});
+
+  final double fraction;
+
+  /// True on the charcoal ticket; false on light salon cards, where the
+  /// track switches to a copper tint so it stays visible.
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: fraction.clamp(0.0, 1.0)),
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 750),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, _) {
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  height: 9,
+                  decoration: BoxDecoration(
+                    color: onDark
+                        ? Colors.white.withValues(alpha: 0.16)
+                        : copper.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(Hc.rPill),
+                    border: Border.all(
+                      color: onDark
+                          ? Colors.white.withValues(alpha: 0.10)
+                          : copper.withValues(alpha: 0.28),
+                    ),
+                  ),
+                ),
+                Container(
+                  height: 9,
+                  width: width * value,
+                  decoration: BoxDecoration(
+                    gradient: Hc.goldGradient,
+                    borderRadius: BorderRadius.circular(Hc.rPill),
+                    boxShadow: [
+                      BoxShadow(
+                        color: gold.withValues(alpha: 0.45),
+                        blurRadius: 8,
+                      ),
+                    ],
+                  ),
+                ),
+                if (value > 0.02 && value < 0.99)
+                  Positioned(
+                    left: (width * value - 11).clamp(0.0, width - 22),
+                    top: -7,
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: ink,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: gold, width: 1.4),
+                      ),
+                      child: const Icon(
+                        Icons.content_cut,
+                        size: 12,
+                        color: gold,
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// Booking-success check: gold ring + check pops in once. Shown on the
+/// token screen right after a fresh booking (see MyBookingScreen).
+class SuccessCheck extends StatelessWidget {
+  const SuccessCheck({super.key, this.size = 54});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 560),
+      curve: Curves.elasticOut,
+      builder: (context, value, child) => Transform.scale(
+        scale: 0.6 + 0.4 * value,
+        child: Opacity(opacity: value.clamp(0.0, 1.0), child: child),
+      ),
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: Hc.goldGradient,
+          boxShadow: [
+            BoxShadow(color: gold.withValues(alpha: 0.45), blurRadius: 16),
+          ],
+        ),
+        child: Icon(Icons.check, size: size * 0.55, color: ink),
+      ),
+    );
+  }
+}
+
+/// Shimmer-free skeleton rows for loading lists: soft pulsing blocks in
+/// the card shape, so layout does not jump when data lands. Static
+/// blocks with reduced motion.
+class SkeletonCards extends StatefulWidget {
+  const SkeletonCards({super.key, this.count = 3});
+
+  final int count;
+
+  @override
+  State<SkeletonCards> createState() => _SkeletonCardsState();
+}
+
+class _SkeletonCardsState extends State<SkeletonCards>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+      _controller.value = 0.5;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _block(double width, double height, double alpha) => Container(
+    width: width,
+    height: height,
+    decoration: BoxDecoration(
+      color: gold.withValues(alpha: alpha),
+      borderRadius: BorderRadius.circular(8),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Loading',
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final pulse = 0.10 + 0.10 * _controller.value;
+          return Column(
+            children: [
+              for (var i = 0; i < widget.count; i++)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: _surface(context),
+                    borderRadius: BorderRadius.circular(Hc.rCard),
+                    border: Border.all(color: _border(context)),
+                  ),
+                  child: Row(
+                    children: [
+                      _block(52, 52, pulse + 0.06),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _block(150, 14, pulse),
+                            const SizedBox(height: 9),
+                            _block(210, 11, pulse * 0.8),
+                            const SizedBox(height: 9),
+                            _block(96, 11, pulse * 0.65),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
 
 /// Theme-aware colours so every screen works in light and dark mode.
 /// (Fixed white/black would stay glaring in the charcoal dark theme.)
@@ -75,29 +467,85 @@ class SalonCover extends StatelessWidget {
           ),
         ),
         Positioned(
+          right: 26,
+          top: -44,
+          child: Container(
+            width: 120,
+            height: 120,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: gold.withValues(alpha: 0.28),
+                width: 1.4,
+              ),
+            ),
+          ),
+        ),
+        // Diagonal gold hairlines: barber-pole depth without a photo.
+        for (var i = 0; i < 3; i++)
+          Positioned(
+            right: 58.0 + i * 16,
+            top: -18,
+            child: Transform.rotate(
+              angle: 0.5,
+              child: Container(
+                width: 2,
+                height: height + 44,
+                color: gold.withValues(alpha: 0.13 - i * 0.03),
+              ),
+            ),
+          ),
+        Positioned(
           left: 16,
           bottom: 6,
           child: Text(
             salon.name.isNotEmpty ? salon.name[0] : 'H',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.92),
+              color: Colors.white.withValues(alpha: 0.94),
               fontSize: height * 0.52,
               fontWeight: FontWeight.w900,
               height: 1,
+              shadows: const [
+                Shadow(color: Color(0x66000000), blurRadius: 14, offset: Offset(0, 4)),
+              ],
             ),
           ),
         ),
-        const Positioned(
+        Positioned(
           right: 14,
           bottom: 12,
-          child: Icon(Icons.content_cut, color: gold, size: 22),
+          child: Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+              border: Border.all(color: gold.withValues(alpha: 0.55)),
+            ),
+            child: const Icon(Icons.content_cut, color: gold, size: 19),
+          ),
         ),
       ],
     );
     return SizedBox(
       height: height,
       width: double.infinity,
-      child: _photoWidget(salon.photoUrl, fallback),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _photoWidget(salon.photoUrl, fallback),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x14000000), Color(0x00000000), Color(0x47000000)],
+                stops: [0, 0.45, 1],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -221,15 +669,94 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: compact ? 52 : 72,
-              height: compact ? 52 : 72,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: gold.withValues(alpha: 0.16),
-                border: Border.all(color: gold.withValues(alpha: 0.45)),
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: 1),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 480),
+              curve: Curves.easeOutBack,
+              builder: (context, value, child) => Transform.scale(
+                scale: 0.82 + 0.18 * value,
+                child: Opacity(
+                  opacity: value.clamp(0.0, 1.0),
+                  child: child,
+                ),
               ),
-              child: Icon(icon, size: compact ? 26 : 34, color: copper),
+              child: SizedBox(
+                width: compact ? 76 : 104,
+                height: compact ? 76 : 104,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      width: compact ? 76 : 104,
+                      height: compact ? 76 : 104,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: gold.withValues(alpha: 0.30),
+                          width: 1.4,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      width: compact ? 58 : 80,
+                      height: compact ? 58 : 80,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: gold.withValues(alpha: 0.13),
+                      ),
+                    ),
+                    Container(
+                      width: compact ? 46 : 62,
+                      height: compact ? 46 : 62,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          colors: [
+                            gold.withValues(alpha: 0.30),
+                            copper.withValues(alpha: 0.22),
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        border: Border.all(
+                          color: gold.withValues(alpha: 0.55),
+                        ),
+                      ),
+                      child: Icon(
+                        icon,
+                        size: compact ? 24 : 31,
+                        color: copper,
+                      ),
+                    ),
+                    Positioned(
+                      right: compact ? 6 : 10,
+                      top: compact ? 4 : 8,
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: const BoxDecoration(
+                          color: gold,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: compact ? 4 : 8,
+                      bottom: compact ? 8 : 14,
+                      child: Container(
+                        width: 5,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: copper.withValues(alpha: 0.7),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             Text(
@@ -365,8 +892,9 @@ class OpenBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
+        color: color.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(Hc.rPill),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -440,13 +968,32 @@ class OfferBanner extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: gold.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(12),
+        gradient: LinearGradient(
+          colors: [
+            gold.withValues(alpha: 0.26),
+            gold.withValues(alpha: 0.10),
+          ],
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+        ),
+        borderRadius: BorderRadius.circular(Hc.rInner),
         border: Border.all(color: gold.withValues(alpha: 0.55)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.local_offer_outlined, size: 18, color: copper),
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: gold.withValues(alpha: 0.28),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.local_offer_outlined,
+              size: 16,
+              color: copper,
+            ),
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -485,14 +1032,32 @@ class FavouriteButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fav = store.isFavourite(salon);
+    final reduce = MediaQuery.disableAnimationsOf(context);
     final button = IconButton(
       tooltip: fav
           ? (store.hindi ? 'पसंदीदा से हटाओ' : 'Remove from favourites')
           : (store.hindi ? 'पसंदीदा में जोड़ो' : 'Add to favourites'),
-      onPressed: () => store.toggleFavourite(salon),
-      icon: Icon(
-        fav ? Icons.favorite : Icons.favorite_border,
-        color: fav ? const Color(0xFFB3261E) : (onDark ? Colors.white : copper),
+      onPressed: () {
+        store.toggleFavourite(salon);
+        if (!fav) HapticFeedback.selectionClick();
+      },
+      icon: AnimatedSwitcher(
+        duration: reduce
+            ? Duration.zero
+            : const Duration(milliseconds: 320),
+        transitionBuilder: (child, animation) => ScaleTransition(
+          scale: Tween<double>(begin: 0.55, end: 1).animate(
+            CurvedAnimation(parent: animation, curve: Curves.elasticOut),
+          ),
+          child: child,
+        ),
+        child: Icon(
+          fav ? Icons.favorite : Icons.favorite_border,
+          key: ValueKey(fav),
+          color: fav
+              ? const Color(0xFFC62828)
+              : (onDark ? Colors.white : copper),
+        ),
       ),
     );
     if (!onDark) return button;
@@ -611,8 +1176,11 @@ class StaggerIn extends StatelessWidget {
         return Opacity(
           opacity: t,
           child: Transform.translate(
-            offset: Offset(0, 16 * (1 - t)),
-            child: child,
+            offset: Offset(0, 18 * (1 - t)),
+            child: Transform.scale(
+              scale: 0.985 + 0.015 * t,
+              child: child,
+            ),
           ),
         );
       },
@@ -666,7 +1234,7 @@ class _PressScaleState extends State<PressScale> {
       onPointerUp: (_) => setState(() => _down = false),
       onPointerCancel: (_) => setState(() => _down = false),
       child: AnimatedScale(
-        scale: (_down && !reduce) ? 0.97 : 1,
+        scale: (_down && !reduce) ? 0.965 : 1,
         duration: const Duration(milliseconds: 120),
         curve: Curves.easeOut,
         child: widget.child,
@@ -1052,17 +1620,21 @@ class _SalonListScreenState extends State<SalonListScreen> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
-            // ---- Royal hero header ----
-            ClipRRect(
-              borderRadius: BorderRadius.circular(24),
+            // ---- Royal hero header: layered glass/gold card ----
+            TiltCard(
               child: Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Color(0xFF1C2321), Color(0xFF3A2E22)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: Hc.softShadow(context),
                 ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: Hc.charcoalGradient,
+                      border: Hc.goldEdge(0.35),
+                      borderRadius: BorderRadius.circular(24),
+                    ),
                 child: Stack(
                   children: [
                     const HeroShine(),
@@ -1141,11 +1713,18 @@ class _SalonListScreenState extends State<SalonListScreen> {
                               vertical: 12,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.10),
+                              color: Colors.white.withValues(alpha: 0.09),
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.22),
+                                color: gold.withValues(alpha: 0.35),
                               ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.18),
+                                  blurRadius: 14,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
                             ),
                             child: Row(
                               children: [
@@ -1189,6 +1768,8 @@ class _SalonListScreenState extends State<SalonListScreen> {
                     ),
                   ],
                 ),
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 16),
@@ -1198,7 +1779,7 @@ class _SalonListScreenState extends State<SalonListScreen> {
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
                 hintText: strings.searchHint,
-                prefixIcon: const Icon(Icons.search),
+                prefixIcon: const Icon(Icons.search, color: copper),
                 suffixIcon: _placeSearching
                     ? const Padding(
                         padding: EdgeInsets.all(14),
@@ -1220,8 +1801,16 @@ class _SalonListScreenState extends State<SalonListScreen> {
                       ),
                 filled: true,
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: _border(context)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: _border(context)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: copper, width: 1.6),
                 ),
               ),
             ),
@@ -1526,8 +2115,13 @@ class _SalonListScreenState extends State<SalonListScreen> {
               for (final (index, salon) in salons.indexed)
               StaggerIn(
                 index: index,
-                child: Card(
+                child: Container(
                 key: ValueKey(salon.id),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(Hc.rCard),
+                  boxShadow: Hc.softShadow(context),
+                ),
+                child: Card(
                 margin: const EdgeInsets.only(bottom: 16),
                 elevation: 0,
                 clipBehavior: Clip.antiAlias,
@@ -1731,6 +2325,17 @@ class _SalonListScreenState extends State<SalonListScreen> {
                                 ],
                               ),
                             ),
+                            if (salon.isOpen &&
+                                !salon.queuePaused &&
+                                salon.waiting > 0 &&
+                                salon.lastToken > 0) ...[
+                              const SizedBox(height: 12),
+                              QueueProgressBar(
+                                fraction:
+                                    salon.currentNumber / salon.lastToken,
+                                onDark: false,
+                              ),
+                            ],
                             if (salon.barberQueues.isNotEmpty) ...[
                               const SizedBox(height: 8),
                               Text(
@@ -1751,6 +2356,7 @@ class _SalonListScreenState extends State<SalonListScreen> {
                       ),
                     ],
                   ),
+                ),
                 ),
                 ),
               ),
@@ -2086,9 +2692,15 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: SalonCover(salon: salon, height: 150),
+              Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(Hc.rCard),
+                  boxShadow: Hc.softShadow(context),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(Hc.rCard),
+                  child: SalonCover(salon: salon, height: 164),
+                ),
               ),
               if (salon.gallery.isNotEmpty) ...[
                 const SizedBox(height: 10),
@@ -2350,10 +2962,15 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
               ),
               const SizedBox(height: 4),
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 18,
+                ),
                 decoration: BoxDecoration(
-                  color: ink,
-                  borderRadius: BorderRadius.circular(16),
+                  gradient: Hc.charcoalGradient,
+                  borderRadius: BorderRadius.circular(Hc.rCard),
+                  border: Hc.goldEdge(0.4),
+                  boxShadow: Hc.softShadow(context),
                 ),
                 child: Row(
                   children: [
@@ -2385,13 +3002,7 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
               const SizedBox(height: 14),
               DirectionsCard(store: store, salon: salon),
               const SizedBox(height: 20),
-              Text(
-                strings.chooseService,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+              SectionTitle(strings.chooseService),
               const SizedBox(height: 10),
               Text(
                 store.hindi
@@ -2401,17 +3012,31 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
               ),
               const SizedBox(height: 10),
               for (final service in salon.services)
-                Card(
+                AnimatedContainer(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
                   margin: const EdgeInsets.only(bottom: 10),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(
+                  decoration: BoxDecoration(
+                    color: _selectedNames.contains(service.name)
+                        ? gold.withValues(
+                            alpha: Theme.of(context).brightness ==
+                                    Brightness.dark
+                                ? 0.14
+                                : 0.16,
+                          )
+                        : _surface(context),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
                       color: _selectedNames.contains(service.name)
                           ? copper
                           : _border(context),
-                      width: _selectedNames.contains(service.name) ? 2 : 1,
+                      width: _selectedNames.contains(service.name) ? 1.8 : 1,
                     ),
+                    boxShadow: _selectedNames.contains(service.name)
+                        ? Hc.softShadow(context)
+                        : const [],
                   ),
                   child: CheckboxListTile(
                     value: _selectedNames.contains(service.name),
@@ -2503,13 +3128,7 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                 const SizedBox(height: 10),
               ],
               const SizedBox(height: 10),
-              Text(
-                strings.chooseBarber,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+              SectionTitle(strings.chooseBarber),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
@@ -2568,13 +3187,7 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                 ),
               ],
               const SizedBox(height: 16),
-              Text(
-                strings.yourDetails,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+              SectionTitle(strings.yourDetails),
               const SizedBox(height: 10),
               TextField(
                 controller: _nameController,
@@ -2636,15 +3249,26 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                 child: FilledButton(
                 onPressed: canBook && !_booking ? _book : null,
                 style: FilledButton.styleFrom(
-                  backgroundColor: ink,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
                 ),
-                child: Text(
-                  _booking
-                      ? strings.booking
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (!_booking) ...[
+                      Icon(
+                        Icons.confirmation_number_outlined,
+                        size: 20,
+                        color: Theme.of(context).colorScheme.onPrimary,
+                      ),
+                      const SizedBox(width: 9),
+                    ],
+                    Flexible(
+                      child: Text(
+                        _booking
+                            ? strings.booking
                       : salon.isHolidayToday
                       ? (store.hindi ? 'आज छुट्टी है' : 'Holiday today')
                       : salon.queuePaused
@@ -2652,10 +3276,15 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                       : salon.isOpen
                       ? '${strings.bookMyNumber} · ₹$totalPrice'
                       : strings.salonClosed,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 ),
               ),
@@ -2666,13 +3295,7 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                 style: TextStyle(color: _muted(context)),
               ),
               const SizedBox(height: 24),
-              Text(
-                strings.reviews,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+              SectionTitle(strings.reviews),
               const SizedBox(height: 10),
               if (reviews.isEmpty)
                 EmptyState(
@@ -2999,6 +3622,41 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
   int _barberStars = 5;
   final _reviewTextController = TextEditingController();
 
+  /// Fresh-booking celebration: set when the store's booking changes to
+  /// a new token while this screen is alive (i.e. just booked), then
+  /// auto-hides. A booking restored at app start does not celebrate.
+  String? _seenBookingKey;
+  bool _justBooked = false;
+  Timer? _successTimer;
+
+  String? get _bookingKey {
+    final booking = widget.store.booking;
+    if (booking == null) return null;
+    return '${booking.salonId}:${booking.token}:${booking.createdAt}';
+  }
+
+  void _onStoreChanged() {
+    final key = _bookingKey;
+    if (key != null && key != _seenBookingKey) {
+      _successTimer?.cancel();
+      if (mounted) {
+        setState(() => _justBooked = true);
+        HapticFeedback.mediumImpact();
+      }
+      _successTimer = Timer(const Duration(seconds: 5), () {
+        if (mounted) setState(() => _justBooked = false);
+      });
+    }
+    _seenBookingKey = key;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _seenBookingKey = _bookingKey;
+    widget.store.addListener(_onStoreChanged);
+  }
+
   /// Cancel with a reason: quick choices + optional own words. The
   /// reason goes to the backend and stays on the history entry.
   Future<void> _cancelWithReason() async {
@@ -3089,6 +3747,8 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
 
   @override
   void dispose() {
+    _successTimer?.cancel();
+    widget.store.removeListener(_onStoreChanged);
     _reviewTextController.dispose();
     super.dispose();
   }
@@ -3154,12 +3814,74 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                 Flexible(child: DemoChip(store: store)),
               ],
             ),
+            AnimatedSize(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 380),
+              curve: Curves.easeOutCubic,
+              child: _justBooked
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              gold.withValues(alpha: 0.30),
+                              gold.withValues(alpha: 0.12),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(Hc.rCard),
+                          border: Border.all(
+                            color: gold.withValues(alpha: 0.65),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const SuccessCheck(size: 46),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    store.hindi
+                                        ? 'बुकिंग हो गई!'
+                                        : 'Booking confirmed!',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium,
+                                  ),
+                                  Text(
+                                    store.hindi
+                                        ? 'तुम्हारा नंबर नीचे है। बारी आने पर हम बताएँगे।'
+                                        : 'Your number is below. We will tell you when your turn comes.',
+                                    style: TextStyle(
+                                      color: _muted(context),
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
             const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(20),
+            TiltCard(
+              child: Container(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
               decoration: BoxDecoration(
-                color: ink,
-                borderRadius: BorderRadius.circular(20),
+                gradient: Hc.charcoalGradient,
+                borderRadius: BorderRadius.circular(24),
+                border: Hc.goldEdge(0.5),
+                boxShadow: Hc.softShadow(context),
               ),
               child: Column(
                 children: [
@@ -3235,13 +3957,19 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  CountUpText(
-                    booking.token,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 72,
-                      fontWeight: FontWeight.w900,
-                      height: 1.1,
+                  ShaderMask(
+                    shaderCallback: (bounds) =>
+                        Hc.goldGradient.createShader(bounds),
+                    blendMode: BlendMode.srcIn,
+                    child: CountUpText(
+                      booking.token,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 76,
+                        fontWeight: FontWeight.w900,
+                        height: 1.08,
+                        letterSpacing: -1,
+                      ),
                     ),
                   ),
                   if (booking.proofCode.isNotEmpty) ...[
@@ -3321,7 +4049,9 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
+                  const TicketDivider(),
+                  const SizedBox(height: 6),
                   Text(
                     status,
                     textAlign: TextAlign.center,
@@ -3342,34 +4072,9 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                           : token <= 0
                           ? 0.0
                           : (current / token).clamp(0.0, 1.0);
-                      final reduce = MediaQuery.disableAnimationsOf(context);
                       return Column(
                         children: [
-                          Stack(
-                            children: [
-                              Container(
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.18),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              ),
-                              AnimatedContainer(
-                                duration: reduce
-                                    ? Duration.zero
-                                    : const Duration(milliseconds: 700),
-                                curve: Curves.easeOutCubic,
-                                height: 8,
-                                width: constraints.maxWidth * fraction,
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [copper, gold],
-                                  ),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              ),
-                            ],
-                          ),
+                          QueueProgressBar(fraction: fraction),
                           const SizedBox(height: 6),
                           Row(
                             children: [
@@ -3407,6 +4112,7 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                     },
                   ),
                 ],
+              ),
               ),
             ),
             const SizedBox(height: 16),
@@ -3551,7 +4257,6 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                             child: FilledButton(
                               onPressed: () => _payAdvance(context, salon, booking),
                               style: FilledButton.styleFrom(
-                                backgroundColor: ink,
                               ),
                               child: Text(
                                 store.hindi ? 'UPI से ₹20 भेजो' : 'Pay ₹20 by UPI',
@@ -3652,7 +4357,7 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                     name: booking.customerName,
                     barberStars: _rateBarber ? _barberStars : 0,
                   ),
-                  style: FilledButton.styleFrom(backgroundColor: ink),
+                  style: FilledButton.styleFrom(),
                   child: Text(store.hindi ? 'रेटिंग भेजो' : 'Submit rating'),
                 ),
               ],
@@ -3805,7 +4510,6 @@ class _BookingHistorySectionState extends State<_BookingHistorySection> {
             FilledButton(
               onPressed: _loading ? null : _load,
               style: FilledButton.styleFrom(
-                backgroundColor: ink,
                 minimumSize: const Size(0, 52),
               ),
               child: Text(
@@ -3824,7 +4528,9 @@ class _BookingHistorySectionState extends State<_BookingHistorySection> {
           ),
         ],
         const SizedBox(height: 14),
-        if (history.isEmpty)
+        if (_loading)
+          const SkeletonCards(count: 2)
+        else if (history.isEmpty)
           EmptyState(
             compact: true,
             icon: Icons.history_outlined,
@@ -4215,8 +4921,24 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
       children: [
-        const Icon(Icons.admin_panel_settings_outlined, size: 56, color: copper),
-        const SizedBox(height: 12),
+        Center(
+          child: Container(
+            width: 76,
+            height: 76,
+            decoration: BoxDecoration(
+              gradient: Hc.charcoalGradient,
+              borderRadius: BorderRadius.circular(22),
+              border: Hc.goldEdge(0.55),
+              boxShadow: Hc.softShadow(context),
+            ),
+            child: const Icon(
+              Icons.admin_panel_settings_outlined,
+              size: 38,
+              color: gold,
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
         Text(
           strings.ownerLogin,
           textAlign: TextAlign.center,
@@ -4262,7 +4984,6 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
         FilledButton(
           onPressed: _busy ? null : _login,
           style: FilledButton.styleFrom(
-            backgroundColor: ink,
             padding: const EdgeInsets.symmetric(vertical: 16),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
@@ -4335,7 +5056,6 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
               FilledButton(
                 onPressed: _forgotBusy ? null : _resetPassword,
                 style: FilledButton.styleFrom(
-                  backgroundColor: copper,
                   minimumSize: const Size.fromHeight(48),
                 ),
                 child: Text(
@@ -4453,7 +5173,6 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
               FilledButton(
                 onPressed: _registerBusy ? null : _register,
                 style: FilledButton.styleFrom(
-                  backgroundColor: copper,
                   minimumSize: const Size.fromHeight(48),
                 ),
                 child: Text(
@@ -4625,27 +5344,55 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
   }
 
   Widget _statCard(String label, String value) {
+    // Count up only plain numbers / ₹ amounts ("5 PM" stays as text).
+    final numeric = RegExp(r'^₹?\d+$').hasMatch(value)
+        ? int.tryParse(value.replaceAll('₹', ''))
+        : null;
+    final prefix = value.startsWith('₹') ? '₹' : '';
+    final valueStyle = TextStyle(
+      fontSize: 21,
+      fontWeight: FontWeight.w900,
+      letterSpacing: -0.3,
+      color: Theme.of(context).colorScheme.onSurface,
+    );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       decoration: BoxDecoration(
         color: _surface(context),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: _border(context)),
+        boxShadow: Hc.softShadow(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w900,
-              color: Theme.of(context).colorScheme.onSurface,
+          Container(
+            width: 22,
+            height: 3,
+            decoration: BoxDecoration(
+              gradient: Hc.goldGradient,
+              borderRadius: BorderRadius.circular(Hc.rPill),
             ),
           ),
+          const SizedBox(height: 8),
+          if (numeric != null && prefix.isEmpty)
+            CountUpText(numeric, style: valueStyle)
+          else if (numeric != null)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(prefix, style: valueStyle),
+                Flexible(child: CountUpText(numeric, style: valueStyle)),
+              ],
+            )
+          else
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: valueStyle,
+            ),
           const SizedBox(height: 2),
           Text(
             label,
@@ -4873,7 +5620,6 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
                       child: FilledButton(
                         onPressed: _placeSaving ? null : _savePlace,
                         style: FilledButton.styleFrom(
-                          backgroundColor: ink,
                           minimumSize: const Size(0, 48),
                         ),
                         child: Text(
@@ -4964,7 +5710,6 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
                           child: FilledButton(
                             onPressed: _photoSaving ? null : _savePhoto,
                             style: FilledButton.styleFrom(
-                              backgroundColor: ink,
                               minimumSize: const Size(0, 48),
                             ),
                             child: Text(
@@ -5076,7 +5821,6 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
                   ? () => _queueAction('next')
                   : null,
               style: FilledButton.styleFrom(
-                backgroundColor: copper,
                 padding: const EdgeInsets.symmetric(vertical: 22),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
@@ -5635,7 +6379,6 @@ class _OwnerExtrasSectionState extends State<_OwnerExtrasSection> {
       child: FilledButton(
         onPressed: _busy ? null : onPressed,
         style: FilledButton.styleFrom(
-          backgroundColor: ink,
           minimumSize: const Size(0, 48),
         ),
         child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -6681,8 +7424,9 @@ class _BookingStatusChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
+        color: color.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(Hc.rPill),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
       ),
       child: Text(
         label,

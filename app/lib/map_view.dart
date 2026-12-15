@@ -11,8 +11,8 @@ import 'models.dart';
 
 // Same premium palette as screens.dart / directions.dart (kept local to
 // avoid a circular import: screens.dart imports this file).
-const _ink = Color(0xFF1C2321);
-const _copper = Color(0xFF9A6B3F);
+const _ink = Color(0xFF1B1F1E);
+const _copper = Color(0xFF8F5E33);
 const _gold = Color(0xFFC9A227);
 const _openGreen = Color(0xFF1E7A34);
 const _closedGrey = Color(0xFF757575);
@@ -332,10 +332,22 @@ class _SalonMapViewState extends State<SalonMapView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: SizedBox(
-            height: widget.height,
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: _border(context)),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF2A1E05).withValues(alpha: 0.12),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: SizedBox(
+              height: widget.height,
             child: Stack(
               children: [
                 FlutterMap(
@@ -386,18 +398,28 @@ class _SalonMapViewState extends State<SalonMapView> {
                               child: GestureDetector(
                                 onTap: () =>
                                     setState(() => _selected = salon),
-                                child: Icon(
-                                  Icons.location_pin,
-                                  size: salon == selected ? 52 : 42,
+                                child: AnimatedScale(
+                                  scale: salon == selected ? 1.22 : 1,
+                                  duration: MediaQuery.disableAnimationsOf(
+                                            context,
+                                          )
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 260),
+                                  curve: Curves.easeOutBack,
+                                  alignment: Alignment.bottomCenter,
+                                  child: Icon(
+                                    Icons.location_pin,
+                                    size: 42,
                                   color: salon.isOpen
                                       ? _openGreen
                                       : _closedGrey,
-                                  shadows: const [
-                                    Shadow(
-                                      color: Colors.white,
-                                      blurRadius: 6,
-                                    ),
-                                  ],
+                                    shadows: const [
+                                      Shadow(
+                                        color: Colors.white,
+                                        blurRadius: 6,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -507,6 +529,7 @@ class _SalonMapViewState extends State<SalonMapView> {
                     child: _selectedCard(context, selected),
                   ),
               ],
+              ),
             ),
           ),
         ),
@@ -530,13 +553,27 @@ class _SalonMapViewState extends State<SalonMapView> {
   Widget _selectedCard(BuildContext context, Salon salon) {
     final hindi = widget.hindi;
     final distanceKm = widget.distanceKmFor?.call(salon);
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 4,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: _border(context)),
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 340),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) => Opacity(
+        opacity: value.clamp(0.0, 1.0),
+        child: Transform.translate(
+          offset: Offset(0, 14 * (1 - value.clamp(0.0, 1.0))),
+          child: child,
+        ),
       ),
+      child: Card(
+        margin: EdgeInsets.zero,
+        elevation: 8,
+        shadowColor: const Color(0xFF2A1E05).withValues(alpha: 0.25),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: _gold.withValues(alpha: 0.55)),
+        ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 10, 8, 12),
         child: Column(
@@ -639,7 +676,6 @@ class _SalonMapViewState extends State<SalonMapView> {
                     child: FilledButton.icon(
                       onPressed: () => widget.onOpenSalon(salon),
                       style: FilledButton.styleFrom(
-                        backgroundColor: _ink,
                         minimumSize: const Size(0, 48),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -676,6 +712,7 @@ class _SalonMapViewState extends State<SalonMapView> {
               ),
             ),
           ],
+          ),
         ),
       ),
     );
@@ -699,9 +736,13 @@ class _MapButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Theme.of(context).colorScheme.surface,
-      elevation: 3,
-      shape: const CircleBorder(),
+      elevation: 5,
+      shadowColor: const Color(0xFF2A1E05).withValues(alpha: 0.28),
+      shape: CircleBorder(
+        side: BorderSide(color: _gold.withValues(alpha: 0.55)),
+      ),
       child: IconButton(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
         tooltip: tooltip,
         onPressed: onTap,
         icon: busy
