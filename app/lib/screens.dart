@@ -5460,7 +5460,7 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
 /// Everything saves locally first, then to the backend when online
 /// (store methods return an error message when the server copy fails).
 class _OwnerExtrasSection extends StatefulWidget {
-  const _OwnerExtrasSection({required this.store, required this.salon});
+  const _OwnerExtrasSection({super.key, required this.store, required this.salon});
 
   final HaircuttingStore store;
   final Salon salon;
