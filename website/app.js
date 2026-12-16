@@ -228,6 +228,7 @@ const STRINGS = {
     freeNow: 'Free right now',
     sortDefault: 'Sort: nearby first',
     sortRating: 'Rating: high first',
+    placeToggle: 'Change city / place',
     placePlaceholder: 'Search city or place — e.g. Aurangabad, Patna',
     placeNote: 'Place search text goes to OpenStreetMap Nominatim to find the place. Your GPS location is never sent to our server.',
     placeSearching: 'Searching places…',
@@ -364,9 +365,9 @@ const STRINGS = {
     helpStep2: '2. Book your number from home — your token and proof code appear in My Bookings.',
     helpStep3: '3. Watch the live queue and reach the salon just before your number. Pay at the salon.',
     helpOwner: 'Salon owners: use List Salon to add your salon, then Owner login to run the queue.',
-    locationDefault: 'Nearby salons', locationLiveSub: 'Live location on — nearest first',
-    locationPlaceSub: 'Showing salons nearest to this place first',
-    locationIdleSub: 'Live queue near you — tap Live location for real distance',
+    locationDefault: 'Your area', locationLiveSub: 'Live location on',
+    locationPlaceSub: 'Nearest salons to this place first',
+    locationIdleSub: 'Live location',
     salonCount: '{n} salons', salonCountOne: '1 salon',
     priceFrom: '\u20b9{n} onwards', waitingChip: '{n} waiting',
     etaRange: '~{low}\u2013{high} min wait',
@@ -620,6 +621,7 @@ const STRINGS = {
     freeNow: 'अभी खाली',
     sortDefault: 'क्रम: सबसे पास पहले',
     sortRating: 'रेटिंग: ज़्यादा पहले',
+    placeToggle: 'शहर / जगह बदलो',
     placePlaceholder: 'अपना शहर या जगह खोजो — जैसे Aurangabad, Patna',
     placeNote: 'जगह खोजने के लिए लिखा हुआ शब्द OpenStreetMap Nominatim को जाता है। आपका GPS स्थान हमारे सर्वर पर कभी नहीं जाता।',
     placeSearching: 'जगह खोज रहे हैं…',
@@ -756,9 +758,9 @@ const STRINGS = {
     helpStep2: '2. घर से नंबर बुक करो — टोकन और प्रूफ़ कोड मेरी बुकिंग में दिखेगा।',
     helpStep3: '3. लाइव कतार देखो और अपने नंबर से ठीक पहले सैलून पहुँचो। पैसा सैलून पर दो।',
     helpOwner: 'सैलून मालिक: सैलून जोड़ें से अपना सैलून जोड़ो, फिर मालिक लॉगिन से कतार चलाओ।',
-    locationDefault: 'आस-पास के सैलून', locationLiveSub: 'लाइव लोकेशन चालू है — सबसे पास पहले',
-    locationPlaceSub: 'इस जगह से सबसे पास वाले सैलून पहले दिखा रहे हैं',
-    locationIdleSub: 'आपके पास की लाइव कतार — असली दूरी के लिए लाइव लोकेशन दबाओ',
+    locationDefault: 'आपका इलाका', locationLiveSub: 'लाइव लोकेशन चालू है',
+    locationPlaceSub: 'इस जगह से सबसे पास वाले पहले',
+    locationIdleSub: 'लाइव लोकेशन',
     salonCount: '{n} सैलून', salonCountOne: '1 सैलून',
     priceFrom: '\u20b9{n} से', waitingChip: '{n} इंतज़ार में',
     etaRange: '~{low}\u2013{high} मिनट लगेंगे',
@@ -2786,6 +2788,7 @@ function selectPlace(item) {
   // Jagah chuni = sabse paas wale pehle (nearby sort).
   $('price-sort').value = 'default';
   placeMsgKey = 'placeSelected';
+  setPlaceSearchOpen(false);
   listSignature = '';
   heroSignature = '';
   applyStaticStrings();
@@ -6849,6 +6852,21 @@ $('place-search').addEventListener('keydown', (event) => {
   if (event.key === 'Escape') hidePlaceSuggestions();
 });
 $('place-clear').addEventListener('click', () => clearPlaceSearch());
+// Shahar/jagah search toggle ke peeche: upar sirf ek bada search dikhe,
+// jagah badalna ho toh kholo (function waisa hi, bheed kam).
+function setPlaceSearchOpen(open) {
+  const wrap = $('place-search-wrap');
+  const toggle = $('place-toggle');
+  if (!wrap || !toggle) return;
+  wrap.hidden = !open;
+  toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (!open) hidePlaceSuggestions();
+}
+$('place-toggle').addEventListener('click', () => {
+  const open = $('place-search-wrap').hidden;
+  setPlaceSearchOpen(open);
+  if (open) $('place-search').focus();
+});
 document.addEventListener('click', (event) => {
   if (!event.target.closest('.place-search')) hidePlaceSuggestions();
 });
@@ -7034,6 +7052,6 @@ if ('serviceWorker' in navigator &&
      location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
     // Relative path: scope follows the /Haircutting/ sub-path automatically.
-    navigator.serviceWorker.register('sw.js?v=13').catch(() => { /* offline is a bonus, never a blocker */ });
+    navigator.serviceWorker.register('sw.js?v=14').catch(() => { /* offline is a bonus, never a blocker */ });
   });
 }

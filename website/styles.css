@@ -3601,3 +3601,153 @@ html[data-theme="dark"] .reg-save-bar { background: rgba(33,27,18,.94); }
 .create-account-cta p { margin: 0; font-weight: 700; line-height: 1.5; }
 .my-salon-card .action-row { margin-top: 4px; }
 .profile-row[data-profile-go="signout"] strong { color: var(--red, #b3261e); }
+
+/* ==========================================================================
+   Home saaf upar (v14): dark header (logo left, gol profile right) ke seedha
+   neeche dark location panel — gol pin, jagah naam bada, neeche "Live
+   location", right gol refresh, andar ek bada safed search. Shahar badalna
+   toggle ke peeche, filter chips panel ke bahar ek saaf line, full-width
+   View map, phir "Aas-paas ke salon" heading + count, phir card.
+   Extra hero line / queue card / doosra search box upar se hata.
+   ========================================================================== */
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px;
+  padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.page { padding-top: 16px; }
+
+.location-panel {
+  padding: 22px 24px 18px;
+  border-radius: 24px;
+  background:
+    radial-gradient(480px 240px at 92% -20%, rgba(217, 168, 78, 0.30), transparent 62%),
+    linear-gradient(150deg, #2c251a 0%, var(--ink) 58%, #100d09 100%);
+}
+.loc-head { gap: 14px; }
+.loc-pin { width: 48px; height: 48px; }
+.loc-titles { text-align: left; }
+.location-title {
+  font-size: clamp(26px, 4vw, 34px); line-height: 1.15;
+  text-align: left; color: var(--cream);
+}
+html[data-theme="dark"] .location-title { color: #faf6ee; }
+.loc-sub { margin-top: 3px; font-size: 14px; color: rgba(250, 246, 238, 0.78); }
+.loc-refresh {
+  width: 48px; height: 48px; padding: 0; border-radius: 50%;
+  justify-content: center; font-size: 23px; line-height: 1;
+}
+.loc-refresh-icon { display: inline-block; transition: transform .35s ease; }
+.loc-refresh:hover .loc-refresh-icon,
+.loc-refresh:active .loc-refresh-icon { transform: rotate(120deg); }
+
+.location-panel .hero-search { margin-top: 16px; max-width: none; }
+.hero.location-panel .hero-search input,
+.hero.location-panel .place-search input {
+  width: 100%; min-height: 58px;
+  padding: 16px 18px 16px 50px;
+  border-radius: 16px;
+  background-color: #fffdf8; color: var(--ink);
+  font-size: 16.5px; font-family: inherit;
+  background-repeat: no-repeat; background-position: 18px center; background-size: 19px;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.32);
+}
+.hero.location-panel .hero-search input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238f5f2c' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cline x1='20' y1='20' x2='16.2' y2='16.2'/%3E%3C/svg%3E");
+}
+.hero.location-panel .place-search input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238f5f2c' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11Z'/%3E%3Ccircle cx='12' cy='10' r='2.6'/%3E%3C/svg%3E");
+}
+html[data-theme="dark"] .hero.location-panel .hero-search input,
+html[data-theme="dark"] .hero.location-panel .place-search input {
+  background-color: #fffdf8; color: var(--ink);
+  /* purani dark shorthand background: repeat/size reset karti thi */
+  background-repeat: no-repeat; background-position: 18px center; background-size: 19px;
+}
+html[data-theme="dark"] .hero.location-panel .hero-search input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238f5f2c' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cline x1='20' y1='20' x2='16.2' y2='16.2'/%3E%3C/svg%3E");
+}
+html[data-theme="dark"] .hero.location-panel .place-search input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238f5f2c' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11Z'/%3E%3Ccircle cx='12' cy='10' r='2.6'/%3E%3C/svg%3E");
+}
+.hero.location-panel .hero-search input::placeholder,
+.hero.location-panel .place-search input::placeholder { color: #8a7a5f; opacity: 1; }
+html[data-theme="dark"] .hero.location-panel .hero-search input::placeholder,
+html[data-theme="dark"] .hero.location-panel .place-search input::placeholder { color: #8a7a5f; }
+
+.place-toggle {
+  margin-top: 8px; min-height: 40px; padding: 8px 2px;
+  display: inline-flex; align-items: center; gap: 6px;
+  background: none; border: none; cursor: pointer;
+  color: var(--gold-soft); font: inherit; font-weight: 700; font-size: 14px;
+}
+.place-toggle-chevron { display: inline-block; font-size: 11px; transition: transform .25s ease; }
+.place-toggle[aria-expanded="true"] .place-toggle-chevron { transform: rotate(180deg); }
+.location-panel .place-search { margin-top: 2px; max-width: none; }
+.hero.location-panel .place-search input { min-height: 52px; border-radius: 14px; font-size: 15.5px; }
+.location-panel .place-note { display: block; margin-top: 8px; font-size: 12.5px; }
+.location-panel .near-me-msg {
+  margin: 8px 0 0; max-width: none;
+  color: rgba(250, 246, 238, 0.82); font-size: 13.5px; line-height: 1.45;
+}
+.location-panel .near-me-msg:empty { display: none; }
+
+/* Filter chips: panel ke bahar, ek saaf line (mobile par side-scroll) */
+.filter-bar {
+  margin: 16px 0 0; padding: 2px 2px 6px;
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 8px;
+  overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  background: none; border: none; border-radius: 0; box-shadow: none;
+  -webkit-mask-image: none; mask-image: none;
+}
+.filter-bar::-webkit-scrollbar { display: none; }
+.filter-bar .chip-filter {
+  flex: 0 0 auto; min-height: 42px; padding: 10px 16px;
+  background: var(--card); color: inherit;
+  border: 1px solid var(--line); border-radius: 999px;
+  font-size: 13.5px; font-weight: 700; white-space: nowrap;
+}
+.filter-bar .chip-filter:has(input:checked) {
+  background: var(--gold-soft); color: var(--ink); border-color: var(--copper);
+}
+html[data-theme="dark"] .filter-bar .chip-filter:has(input:checked) { color: var(--ink); }
+.filter-bar .chip-sort {
+  flex: 0 0 auto; min-height: 42px; padding: 9px 34px 9px 14px;
+  background-color: var(--card); color: inherit;
+  border: 1px solid var(--line); border-radius: 999px;
+  font-size: 13.5px; font-weight: 700; white-space: nowrap;
+}
+.filter-bar .chip-clear {
+  flex: 0 0 auto; min-height: 42px; padding: 10px 8px;
+  color: var(--copper-dark); font-size: 13.5px; white-space: nowrap;
+}
+html[data-theme="dark"] .filter-bar .chip-clear { color: var(--gold); }
+.filter-bar .demo-chip {
+  flex: 0 0 auto; min-height: 42px; padding: 10px 14px;
+  color: var(--copper-dark); background: rgba(217, 168, 78, 0.16);
+  border: 1px solid rgba(176, 122, 63, 0.45); white-space: nowrap;
+}
+html[data-theme="dark"] .filter-bar .demo-chip { color: var(--gold-soft); }
+
+/* Full-width View map, phir heading + count, phir card */
+.view-toggle { margin: 12px 0 0; }
+.view-map-btn, .view-list-btn { width: 100%; padding: 13px 18px; border-radius: 14px; }
+.list-head { margin: 20px 0 12px; }
+.list-head .section-title { font-size: clamp(24px, 3.4vw, 32px); }
+.backend-banner { margin-top: 14px; }
+
+@media (max-width: 640px) {
+  .page { padding-top: 12px; }
+  .location-panel { padding: 18px 16px 12px; border-radius: 22px; }
+  .loc-pin { width: 44px; height: 44px; }
+  .loc-refresh { width: 44px; height: 44px; font-size: 21px; }
+  .location-title { font-size: 26px; }
+  .location-panel .hero-search { margin-top: 14px; }
+  .hero.location-panel .hero-search input { min-height: 56px; font-size: 16px; }
+  .list-head { margin: 18px 0 10px; }
+  .list-head .section-title { font-size: 25px; }
+}
+/* Dark desktop tab: purani dark .tab.active background gold pill ko dhak
+   deti thi (dark text dark par). Pill hi active rang hai. */
+html[data-theme="dark"] .desktop-tabs .tab.active {
+  background: transparent; box-shadow: none; color: var(--ink);
+}
