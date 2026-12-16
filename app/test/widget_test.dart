@@ -9,8 +9,16 @@ class _RecordingNotifications extends NotificationService {
   final List<String> shown = [];
 
   @override
-  Future<void> showTurnNext({required String salonName}) async {
-    shown.add(salonName);
+  Future<void> showTurnNear({
+    required String salonName,
+    required int peopleAhead,
+  }) async {
+    shown.add('near:$salonName:$peopleAhead');
+  }
+
+  @override
+  Future<void> showTurnNow({required String salonName}) async {
+    shown.add('now:$salonName');
   }
 }
 
@@ -21,9 +29,93 @@ void main() {
     await tester.pumpWidget(const HaircuttingApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('Nearby salons'), findsOneWidget);
+    expect(find.text('Near you'), findsOneWidget);
     expect(find.text('Royal Look Salon'), findsOneWidget);
     expect(find.text('Open'), findsWidgets);
+    // Text-only bottom bar: Home | My Bookings | List Salon, no plans.
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('My Bookings'), findsOneWidget);
+    expect(find.text('List Salon'), findsOneWidget);
+  });
+
+  testWidgets('guest profile and My Bookings open the login gate', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const HaircuttingApp());
+    await tester.pumpAndSettle();
+
+    // Guest browse is open, but Profile is a save screen: login first.
+    await tester.tap(find.byTooltip('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create account'), findsWidgets);
+    expect(find.text('Favourites'), findsNothing);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('My Bookings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Log in / Create account'), findsOneWidget);
+    expect(find.text('No booking yet'), findsNothing);
+  });
+
+  test('register keeps services, barbers, timings and photo', () async {
+    final store = HaircuttingStore();
+    // Save-gate: no account, no salon save.
+    expect(
+      await store.registerSalon(
+        name: 'Guest Salon',
+        area: 'Station Road',
+        phone: '9876543210',
+        username: 'guest-salon',
+        password: 'secret1',
+      ),
+      isNotNull,
+    );
+    expect(
+      await store.registerAccount(
+        name: 'Sat Patel',
+        phone: '9876543210',
+        password: 'secret1',
+      ),
+      isNull,
+    );
+    final error = await store.registerSalon(
+      name: 'New Style',
+      area: 'Station Road',
+      city: 'Aurangabad',
+      phone: '9876543210',
+      username: 'new-style',
+      password: 'secret1',
+      services: const [
+        SalonService(name: 'Haircut', price: 120, minutes: 25),
+        SalonService(name: 'Beard', price: 60, minutes: 10),
+      ],
+      barbers: const ['Ramesh', 'Suresh'],
+      openingTime: '8:00 AM',
+      closingTime: '10:00 PM',
+      photoUrl: 'https://example.com/salon.jpg',
+      whatsapp: '9876543210',
+    );
+    expect(error, isNull);
+    final salon = store.salonById('new-style');
+    expect(salon.services.length, 2);
+    expect(salon.cheapestPrice, 60);
+    expect(salon.barbers, ['Ramesh', 'Suresh']);
+    expect(salon.openTime, '8:00 AM');
+    expect(salon.photoUrl, 'https://example.com/salon.jpg');
+  });
+
+  test('profile name is remembered from booking', () {
+    final store = HaircuttingStore();
+    final salon = store.salons.first;
+    store.book(
+      salon,
+      salon.services.first,
+      customerName: 'Sat Patel',
+      customerPhone: '9876543210',
+    );
+    expect(store.displayName, 'Sat Patel');
+    expect(store.displayPhone, '9876543210');
   });
 
   test('booking gives the next token and live queue moves with Next', () {
@@ -171,20 +263,100 @@ void main() {
     expect(salon.reviewCount, reviewCountBefore + 1);
   });
 
-  test('notification fires when the turn is 2 numbers away', () {
+  test('notification fires 2-3 ahead and again on the turn', () {
     final notifications = _RecordingNotifications();
     final store = HaircuttingStore(notifications: notifications);
     final salon = store.salons.first; // Serving 7, my token will be 12.
-    store.book(salon, salon.services.first);
+    store.book(salon, salon.services.first); // 4 ahead.
 
     expect(notifications.shown, isEmpty);
-    store.nextNumber(salon); // Serving 8, 3 ahead.
-    store.nextNumber(salon); // Serving 9, 2 ahead.
-    expect(notifications.shown, isEmpty);
-    store.nextNumber(salon); // Serving 10, 1 ahead: turn is next.
-    expect(notifications.shown, ['Royal Look Salon']);
-    store.nextNumber(salon); // Serving 11, my turn next after current.
+    store.nextNumber(salon); // Serving 8, 3 ahead: near alert.
+    expect(notifications.shown, ['near:Royal Look Salon:3']);
+    store.nextNumber(salon); // Serving 9, 2 ahead: no repeat.
+    store.nextNumber(salon); // Serving 10, 1 ahead.
+    store.nextNumber(salon); // Serving 11, next after current.
     expect(notifications.shown.length, 1);
+    store.nextNumber(salon); // Serving 12: my turn.
+    expect(
+      notifications.shown,
+      ['near:Royal Look Salon:3', 'now:Royal Look Salon'],
+    );
+  });
+
+  test('favourite needs account; one account one salon, then edit',
+      () async {
+    final store = HaircuttingStore();
+    final salon = store.salons.first;
+    expect(await store.toggleFavourite(salon), isNotNull);
+    expect(store.isFavourite(salon), isFalse);
+
+    expect(
+      await store.registerAccount(
+        name: 'Sat Patel',
+        phone: '9876543210',
+        password: 'secret1',
+      ),
+      isNull,
+    );
+    expect(await store.toggleFavourite(salon), isNull);
+    expect(store.isFavourite(salon), isTrue);
+
+    expect(
+      await store.registerSalon(
+        name: 'My Cuts',
+        area: 'Station Road',
+        phone: '9876543210',
+        username: 'my-cuts',
+        password: 'secret1',
+      ),
+      isNull,
+    );
+    // Second listing from the same account is refused; edit instead.
+    expect(
+      await store.registerSalon(
+        name: 'Second Cuts',
+        area: 'Station Road',
+        phone: '9876543210',
+        username: 'second-cuts',
+        password: 'secret1',
+      ),
+      isNotNull,
+    );
+    expect(
+      await store.updateMySalon(
+        name: 'My Cuts Pro',
+        area: 'Main Road',
+        phone: '9876543210',
+      ),
+      isNull,
+    );
+    expect(store.accountSalon?.name, 'My Cuts Pro');
+  });
+
+  test('owner-captured salon location is stored and updatable', () async {
+    final store = HaircuttingStore();
+    await store.registerAccount(
+      name: 'Sat Patel',
+      phone: '9876543210',
+      password: 'secret1',
+    );
+    final error = await store.registerSalon(
+      name: 'New Cuts',
+      area: 'Station Road',
+      phone: '9876543210',
+      username: 'new-cuts',
+      password: 'secret123',
+      latitude: 24.7521,
+      longitude: 84.3743,
+    );
+    expect(error, isNull);
+    final salon = store.salonById('new-cuts');
+    expect(salon.latitude, 24.7521);
+    expect(salon.longitude, 84.3743);
+
+    await store.updateSalonLocation(salon, 24.76, 84.38);
+    expect(salon.latitude, 24.76);
+    expect(salon.longitude, 84.38);
   });
 
   test('owner login in demo mode only opens that salon', () async {
