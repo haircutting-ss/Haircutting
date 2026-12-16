@@ -28,9 +28,11 @@ recovery code/reset/change password) aur cycle-3 edge cases (offer
 round/flat-min-expiry reject/report snapshot, paused/holiday token
 gap, parallel same-phone/walk-in+online/cancel/reset, deleted
 barber, salon-wise skip, history privacy, bada id/chunked body/
-unicode phone/duplicate service/float paisa, login/change/recovery
+unicode phone/duplicate service/float paisa, layout fields
+(price_from/waiting_count, history salon_name/is_active/people_ahead,
+masked detail me personal data nahi), login/change/recovery
 brute force, XFF spoof + trust-proxy mode, reset ke baad purana
-token invalid) aur cycle-4 (booking detail mask/proof + brute limit, token roz reset + parallel, overnight hours hisaab, salon whatsapp, review me barber naam) aur cycle-5 audit (cancel/review galat-phone brute limit, register spam limit, unknown login/reset timing dummy hash, rate-limit store prune, reviews list cap 200, quote wala photo/style URL reject).
+token invalid) aur cycle-4 (booking detail mask/proof + brute limit, token roz reset + parallel, overnight hours hisaab, salon whatsapp, review me barber naam) aur cycle-5 audit (cancel/review galat-phone brute limit, register spam limit, unknown login/reset timing dummy hash, rate-limit store prune, reviews list cap 200, quote wala photo/style URL reject) aur account system (mobile+password register/login/me/logout, favourites/My Bookings bina token 401, guest booking account me save nahi, ek account = ek salon + edit rasta, salon save=account gate, account login/register rate limit) aur ETA range (salon/barber/booking, band salon par null) + owner last-active (stale dikhe, owner action par refresh) + walk-in duplicate phone 409.
 Prints PASS/FAIL for each step and a final verdict.
 
 Run from the server/ folder:  python smoke_test.py
@@ -66,7 +68,31 @@ def check(name, ok, detail=""):
     print(("PASS" if ok else "FAIL"), "-", name, ("| " + str(detail) if detail else ""))
 
 
-def call(method, path, body=None, token=None, headers=None, base=BASE):
+_auto_account_counter = [0]
+_auto_account_lock = __import__("threading").Lock()
+
+
+def call(method, path, body=None, token=None, headers=None, base=BASE,
+         auto_account=True):
+    # SAVE=ACCOUNT GATE: salon register ke liye account token zaroori
+    # hai. Purane smoke checks salon register par focus karte hain,
+    # isliye token na diya ho toh pehle ek taaza test account bana kar
+    # uska token lagta hai (ek account = ek salon). Gate ka explicit
+    # test auto_account=False se bina token bhejta hai.
+    if auto_account and method == "POST" \
+            and path == "/api/salons/register" and not token:
+        with _auto_account_lock:
+            _auto_account_counter[0] += 1
+            n = _auto_account_counter[0]
+        st, acc, _ = call("POST", "/api/accounts/register", {
+            "name": f"Smoke Owner {n}", "phone": f"985{n:07d}",
+            "password": "smoke-account-pass"}, base=base,
+            auto_account=False)
+        if st != 201:
+            # Account hi nahi bana (jaise register spam limit) — wahi
+            # status aage ka jawab hai.
+            return st, acc, {}
+        token = acc["token"]
     req = urllib.request.Request(base + path, method=method)
     req.add_header("Content-Type", "application/json")
     if token:
@@ -166,7 +192,9 @@ def main():
         check("salon dict has barber_queues",
               royal is not None and len(royal.get("barber_queues", [])) == 3
               and set(royal["barber_queues"][0])
-              == {"barber", "now_serving", "waiting", "next_token"},
+              == {"barber", "now_serving", "waiting", "next_token",
+                  "eta_min_minutes", "eta_max_minutes",
+                  "eta_range_minutes"},
               f"{royal.get('barber_queues') if royal else None}")
 
         # Sample salons carry the app's Aurangabad sample coordinates.
@@ -2446,6 +2474,317 @@ def main():
               f"sizes={prune_out.stdout.strip()} "
               f"{prune_out.stderr[-200:]}")
 
+        # PlugPe-style layout fields: salon card par price_from (sabse
+        # sasti ACTIVE service, offer katkar) + waiting_count (kul
+        # waiting), aur My Bookings history/detail me salon_name,
+        # is_active, now_serving, people_ahead. Mask niyam same.
+        _, reglay, _ = call("POST", "/api/salons/register", {
+            "name": "Layout Salon", "area": "Layout Road",
+            "city": "Aurangabad", "phone": "9842000001",
+            "password": "owner-pass-lay", "barbers": ["Lay"],
+            "offer": {"title": "10% off", "percent": 10},
+            "services": [
+                {"name": "Haircut", "price": 200, "minutes": 20},
+                {"name": "Beard Trim", "price": 100, "minutes": 10,
+                 "active": False}]})
+        layout_id = reglay["salon"]["id"]
+        check("layout price_from inactive service chhodkar offer ke saath",
+              reglay["salon"].get("price_from") == 180
+              and reglay["salon"].get("waiting_count") == 0,
+              f"salon={reglay['salon'].get('price_from')} "
+              f"waiting={reglay['salon'].get('waiting_count')}")
+        _, lay1, _ = book(layout_id, "9842000011", "Lay", name="Lay One")
+        _, lay2, _ = book(layout_id, "9842000012", "Lay", name="Lay Two")
+        _, layout_salon, _ = call("GET", f"/api/salons/{layout_id}")
+        _, lay_history, _ = call(
+            "GET", "/api/bookings/history?phone=9842000012")
+        lay_hist = lay_history[0] if lay_history else {}
+        check("layout waiting_count + history salon/active/people_ahead",
+              layout_salon.get("waiting_count") == 2
+              and lay_hist.get("salon_name") == "Layout Salon"
+              and lay_hist.get("salon_city") == "Aurangabad"
+              and lay_hist.get("is_active") is True
+              and lay_hist.get("people_ahead") == 1
+              and lay_hist.get("proof_code") == lay2.get("proof_code"),
+              f"waiting={layout_salon.get('waiting_count')} hist={lay_hist}")
+        _, lay_masked, _ = call("GET", f"/api/bookings/{lay1['id']}")
+        check("layout masked detail: salon naam hai, personal data nahi",
+              lay_masked.get("masked") is True
+              and lay_masked.get("salon_name") == "Layout Salon"
+              and lay_masked.get("is_active") is True
+              and lay_masked.get("people_ahead") == 0
+              and lay_masked.get("customer_phone") is None
+              and lay_masked.get("proof_code") is None,
+              f"{lay_masked}")
+
+        # Account system: mobile+password register/login/me/logout,
+        # favourites, account bookings, ek account = ek salon.
+        st, acc, _ = call("POST", "/api/accounts/register", {
+            "name": "Account User", "phone": "+91 98430 00001",
+            "password": "account-pass-1"})
+        acc_token = acc.get("token")
+        check("account register -> 201 token+account, phone normalized",
+              st == 201 and bool(acc_token)
+              and acc["account"]["phone"] == "9843000001"
+              and acc["account"]["name"] == "Account User"
+              and isinstance(acc["account"]["id"], int),
+              f"st={st} acc={acc.get('account')}")
+        st_dup, dup, _ = call("POST", "/api/accounts/register", {
+            "name": "Dusra", "phone": "9843000001",
+            "password": "account-pass-2"})
+        st_short, _, _ = call("POST", "/api/accounts/register", {
+            "name": "Chhota", "phone": "9843000002", "password": "abc"})
+        st_badphone, _, _ = call("POST", "/api/accounts/register", {
+            "name": "Galat", "phone": "123", "password": "account-pass-3"})
+        check("account duplicate phone 409, chhota password/galat phone 400",
+              st_dup == 409 and st_short == 400 and st_badphone == 400,
+              f"dup={st_dup} short={st_short} phone={st_badphone}")
+        st_wrong, wrong, _ = call("POST", "/api/accounts/login", {
+            "phone": "9843000001", "password": "galat-pass"})
+        st_unknown, unknown, _ = call("POST", "/api/accounts/login", {
+            "phone": "9843000999", "password": "galat-pass"})
+        check("account galat password/unknown phone ek hi 401",
+              st_wrong == 401 and st_unknown == 401
+              and wrong.get("detail") == unknown.get("detail"),
+              f"wrong={st_wrong} unknown={st_unknown}")
+        st, login_acc, _ = call("POST", "/api/accounts/login", {
+            "phone": "9843000001", "password": "account-pass-1"})
+        acc_token = login_acc.get("token") or acc_token
+        st_me, me, _ = call("GET", "/api/accounts/me", token=acc_token)
+        check("account login + me",
+              st == 200 and st_me == 200
+              and me["account"]["phone"] == "9843000001",
+              f"login={st} me={st_me}")
+        no_token_codes = [
+            call("GET", "/api/accounts/me")[0],
+            call("GET", "/api/accounts/me/favourites")[0],
+            call("PUT", "/api/accounts/me/favourites",
+                 {"salon_ids": []})[0],
+            call("GET", "/api/accounts/me/bookings")[0],
+            call("GET", "/api/accounts/me/salon")[0],
+            call("POST", "/api/accounts/logout")[0],
+            # Owner token account endpoint par nahi chalega.
+            call("GET", "/api/accounts/me", token=token)[0],
+        ]
+        check("account bina token / owner token -> 401 sab par",
+              no_token_codes == [401] * 7, f"{no_token_codes}")
+        # SAVE=ACCOUNT GATE: salon list/save bina account token 401;
+        # favourite save aur My Bookings upar wale codes me pehle se
+        # 401 pakke hain. Guest browse/booking khula rehta hai.
+        st_gate, gate, _ = call("POST", "/api/salons/register", {
+            "name": "Gate Salon", "area": "X", "phone": "9843000020",
+            "password": "owner-pass-gate"}, auto_account=False)
+        st_browse, browse, _ = call("GET", "/api/salons")
+        check("save=account gate: salon save bina token 401, browse khula",
+              st_gate == 401 and bool(gate.get("detail"))
+              and st_browse == 200 and len(browse) >= 6,
+              f"gate={st_gate} browse={st_browse}")
+        st, fav, _ = call("PUT", "/api/accounts/me/favourites",
+                          {"salon_ids": ["royal-look", "style-point",
+                                         "royal-look"]},
+                          token=acc_token)
+        st_get, fav_get, _ = call("GET", "/api/accounts/me/favourites",
+                                  token=acc_token)
+        check("account favourites save/lao (duplicate hata, order same)",
+              st == 200 and st_get == 200
+              and fav.get("salon_ids") == ["royal-look", "style-point"]
+              and fav_get.get("salon_ids") == ["royal-look", "style-point"],
+              f"fav={fav} get={fav_get}")
+        st_nosalon, nosalon, _ = call("GET", "/api/accounts/me/salon",
+                                      token=acc_token)
+        check("account me/salon bina salon -> 404 detail",
+              st_nosalon == 404 and bool(nosalon.get("detail")),
+              f"st={st_nosalon} {nosalon}")
+        # Account booking My Bookings me; guest booking bhi chale.
+        st, acc_book, _ = call("POST", "/api/bookings", {
+            "salon_id": layout_id, "service": "Haircut", "barber": "Lay",
+            "customer_name": "Account User",
+            "customer_phone": "9843000001"}, token=acc_token)
+        st_my, my_bookings, _ = call("GET", "/api/accounts/me/bookings",
+                                     token=acc_token)
+        mine = my_bookings[0] if my_bookings else {}
+        check("account booking me/bookings me (salon naam, proof, active)",
+              st == 200 and st_my == 200 and len(my_bookings) == 1
+              and mine.get("id") == acc_book.get("id")
+              and mine.get("salon_name") == "Layout Salon"
+              and mine.get("proof_code") == acc_book.get("proof_code")
+              and mine.get("is_active") is True
+              and mine.get("token_number") == acc_book.get("token"),
+              f"st={st} mine={mine}")
+        st_dup_acc, dup_acc, _ = call("POST", "/api/bookings", {
+            "salon_id": layout_id, "service": "Haircut", "barber": "Lay",
+            "customer_name": "Account User",
+            "customer_phone": "9843000007"}, token=acc_token)
+        check("account duplicate active booking (dusra phone) -> 409",
+              st_dup_acc == 409 and bool(dup_acc.get("detail")),
+              f"st={st_dup_acc} {dup_acc}")
+        st_guest, guest_book, _ = book(layout_id, "9843000008", "Lay",
+                                       name="Guest User")
+        st_my2, my_bookings2, _ = call("GET", "/api/accounts/me/bookings",
+                                       token=acc_token)
+        check("guest booking chale, account ki list me na aaye",
+              st_guest == 200 and len(my_bookings2) == 1
+              and guest_book.get("account_id") is None,
+              f"guest={st_guest} my={len(my_bookings2)}")
+        st_bad_tok, _, _ = call("POST", "/api/bookings", {
+            "salon_id": layout_id, "service": "Haircut", "barber": "Lay",
+            "customer_name": "Bad Token",
+            "customer_phone": "9843000009"}, token="galat.token")
+        check("booking galat account token -> 401 (guest nahi banta)",
+              st_bad_tok == 401, f"st={st_bad_tok}")
+        # Ek account = ek salon: photo ke saath register, dusra 409.
+        tiny_png = ("data:image/png;base64,"
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=")
+        st, acc_salon, _ = call("POST", "/api/salons/register", {
+            "name": "Account Salon", "area": "Acc Road",
+            "city": "Aurangabad", "phone": "9843000010",
+            "password": "owner-pass-acc", "barbers": ["Acc"],
+            "photo_url": tiny_png,
+            "services": [{"name": "Haircut", "price": 150,
+                          "minutes": 20}]}, token=acc_token)
+        st_mysalon, my_salon, _ = call("GET", "/api/accounts/me/salon",
+                                       token=acc_token)
+        check("account se salon register (photo upload) + me/salon",
+              st == 201 and st_mysalon == 200
+              and my_salon.get("id") == acc_salon["salon"]["id"]
+              and my_salon.get("photo_url") == tiny_png
+              and "account_id" not in my_salon,
+              f"st={st} mysalon={st_mysalon}")
+        st_second, second, _ = call("POST", "/api/salons/register", {
+            "name": "Account Dusra Salon", "area": "Acc Road",
+            "phone": "9843000011", "password": "owner-pass-acc2"},
+            token=acc_token)
+        st_badphoto, _, _ = call("POST", "/api/salons/register", {
+            "name": "Bad Photo Salon", "area": "X",
+            "phone": "9843000012", "password": "owner-pass-bp",
+            "photo_url": "data:text/html;base64,SGVsbG8="})
+        check("ek account dusra salon 409, galat photo type 400",
+              st_second == 409 and st_badphoto == 400,
+              f"second={st_second} photo={st_badphoto}")
+        # Owner login purana wala ab bhi chale (account salon ka bhi).
+        st_owner, owner_auth, _ = call("POST", "/api/auth/login", {
+            "username": acc_salon["salon"]["id"],
+            "password": "owner-pass-acc"})
+        check("account salon ka owner login purana flow chale",
+              st_owner == 200 and bool(owner_auth.get("token")),
+              f"st={st_owner}")
+        # Logout: purana token band, naya login chale.
+        st_out, _, _ = call("POST", "/api/accounts/logout",
+                            token=acc_token)
+        st_after, _, _ = call("GET", "/api/accounts/me", token=acc_token)
+        st_relogin, relogin, _ = call("POST", "/api/accounts/login", {
+            "phone": "9843000001", "password": "account-pass-1"})
+        st_me2, _, _ = call("GET", "/api/accounts/me",
+                            token=relogin.get("token"))
+        check("account logout purana token band, phir login chale",
+              st_out == 200 and st_after == 401
+              and st_relogin == 200 and st_me2 == 200,
+              f"out={st_out} after={st_after} relogin={st_relogin}")
+        # Account login brute limit: 10 galat -> 401, 11va -> 429
+        # (taaza phone, upar ke galat attempts isme na gine jayein).
+        acc_login_codes = [
+            call("POST", "/api/accounts/login",
+                 {"phone": "9843000777",
+                  "password": "galat-pass"})[0]
+            for _ in range(11)]
+        check("account login rate limit 10x401 + 429",
+              acc_login_codes == [401] * 10 + [429],
+              f"{acc_login_codes}")
+
+        # ETA range + ek hi queue (online+walk-in) + owner last-active.
+        # Account Salon: barber Acc, Haircut 20 minute, abhi khaali.
+        acc_salon_id = acc_salon["salon"]["id"]
+        owner_tok = owner_auth["token"]
+        _, eta_b1, _ = book(acc_salon_id, "9843000021", "Acc")
+        _, eta_b2, _ = book(acc_salon_id, "9843000022", "Acc")
+        _, eta_salon, _ = call("GET", f"/api/salons/{acc_salon_id}")
+        _, salon_list, _ = call("GET", "/api/salons")
+        check("salon submit hote hi live list me, ETA khaali-se-queue",
+              any(x["id"] == acc_salon_id for x in salon_list)
+              and eta_b1.get("eta_range_minutes") == [0, 0]
+              and eta_b2.get("eta_range_minutes") == [20, 20]
+              and eta_b2.get("people_ahead") == 1
+              and eta_salon.get("waiting_count") == 2
+              and eta_salon.get("eta_range_minutes") == [40, 40]
+              and eta_salon.get("owner_recently_active") is True,
+              f"b2eta={eta_b2.get('eta_range_minutes')} "
+              f"saloneta={eta_salon.get('eta_range_minutes')}")
+        call("POST", f"/api/salons/{acc_salon_id}/next",
+             {"barber": "Acc"}, token=owner_tok)
+        _, eta_salon2, _ = call("GET", f"/api/salons/{acc_salon_id}")
+        _, eta_hist2, _ = call(
+            "GET", "/api/bookings/history?phone=9843000022")
+        _, eta_hist1, _ = call(
+            "GET", "/api/bookings/history?phone=9843000021")
+        check("ETA range serving ke baad salon+booking dono par sahi",
+              eta_salon2.get("eta_range_minutes") == [20, 40]
+              and eta_salon2["barber_queues"][0].get(
+                  "eta_range_minutes") == [20, 40]
+              # Booking2 ke aage sirf serving token1 hai: wait [0, 20].
+              and eta_hist2[0].get("eta_range_minutes") == [0, 20]
+              and eta_hist2[0].get("people_ahead") == 1
+              and eta_hist1[0].get("eta_range_minutes") == [0, 0],
+              f"salon={eta_salon2.get('eta_range_minutes')} "
+              f"hist2={eta_hist2[0].get('eta_range_minutes')}")
+        st_walk_dup, walk_dup, _ = call(
+            "POST", f"/api/salons/{acc_salon_id}/walk-in",
+            {"customer_name": "Walk Dup", "phone": "9843000022",
+             "service": "Haircut", "barber": "Acc"}, token=owner_tok)
+        st_walk, walk3, _ = call(
+            "POST", f"/api/salons/{acc_salon_id}/walk-in",
+            {"customer_name": "Walk Teen", "phone": "9843000023",
+             "service": "Haircut", "barber": "Acc"}, token=owner_tok)
+        _, eta_salon3, _ = call("GET", f"/api/salons/{acc_salon_id}")
+        check("walk-in duplicate phone 409, naya walk-in ek hi queue",
+              st_walk_dup == 409 and bool(walk_dup.get("detail"))
+              and st_walk == 200 and walk3.get("token") == 3
+              and walk3.get("source") == "walk_in"
+              and walk3.get("eta_range_minutes") == [20, 40]
+              and eta_salon3.get("waiting_count") == 2
+              and eta_salon3.get("eta_range_minutes") == [40, 60],
+              f"dup={st_walk_dup} walk={walk3.get('token')} "
+              f"eta={eta_salon3.get('eta_range_minutes')}")
+        # Stale owner: last-active 3 ghante purana kar do (DB se, jaise
+        # owner subah se panel khole hi na ho) -> salon par stale dikhe;
+        # owner action (panel bookings) par turant taaza ho jaye.
+        stale_db = sqlite3.connect(tmp.name)
+        stale_db.execute(
+            "UPDATE salons SET owner_last_active_at=? WHERE id=?",
+            ((datetime.now(IST) - timedelta(hours=3)).isoformat(
+                timespec="seconds"), acc_salon_id))
+        stale_db.commit()
+        stale_db.close()
+        _, stale_salon, _ = call("GET", f"/api/salons/{acc_salon_id}")
+        call("GET", f"/api/salons/{acc_salon_id}/bookings",
+             token=owner_tok)
+        _, fresh_salon, _ = call("GET", f"/api/salons/{acc_salon_id}")
+        _, closed_salon, _ = call("GET", "/api/salons/classic-cuts")
+        check("owner last-active stale dikhe, owner action par refresh",
+              (stale_salon.get("owner_last_active_minutes_ago") or 0) >= 170
+              and stale_salon.get("owner_recently_active") is False
+              and bool(stale_salon.get("owner_last_active_at"))
+              and (fresh_salon.get("owner_last_active_minutes_ago")
+                   if fresh_salon.get(
+                       "owner_last_active_minutes_ago") is not None
+                   else 99) <= 1
+              and fresh_salon.get("owner_recently_active") is True
+              and closed_salon.get("eta_range_minutes") is None,
+              f"stale={stale_salon.get('owner_last_active_minutes_ago')} "
+              f"fresh={fresh_salon.get('owner_last_active_minutes_ago')}")
+        # Dusra salon 409 ke baad edit ka rasta: owner PUT, me/salon me
+        # badla naam dikhe.
+        st_edit, edited, _ = call(
+            "PUT", f"/api/salons/{acc_salon_id}",
+            {"name": "Account Salon Edited"}, token=owner_tok)
+        st_my3, my_salon3, _ = call("GET", "/api/accounts/me/salon",
+                                    token=relogin["token"])
+        check("ek account ek salon: edit rasta owner PUT -> me/salon",
+              st_edit == 200
+              and edited.get("name") == "Account Salon Edited"
+              and st_my3 == 200
+              and my_salon3.get("name") == "Account Salon Edited",
+              f"edit={st_edit} my={my_salon3.get('name')}")
+
         # Trusted proxy mode (HAIRCUTTING_TRUST_PROXY=1): XFF ki
         # aakhri entry asal client; usi IP par limit, dusri IP alag,
         # aage jodi hui spoof entry se bypass nahi.
@@ -2504,6 +2843,14 @@ def main():
             check("cycle5 register spam limit (3 ok, chautha 429)",
                   reg_codes == [201, 201, 201, 429],
                   f"codes={reg_codes}")
+            # Account register par bhi wahi per-IP limit (is server par
+            # 3/hour; upar ke 3 salon ke auto-account se quota bhar gaya).
+            st_acc_reg, _, _ = call(
+                "POST", "/api/accounts/register",
+                {"name": "Spam Account", "phone": "9841000099",
+                 "password": "spam-account-pass"}, base=proxy_base)
+            check("account register rate limit -> 429",
+                  st_acc_reg == 429, f"st={st_acc_reg}")
         finally:
             proxy_proc.terminate()
             try:

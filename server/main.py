@@ -316,6 +316,8 @@ _register_attempts = {}
 _report_attempts = {}
 _reset_attempts = {}
 _recovery_attempts = {}
+_account_login_failures = {}
+_account_register_attempts = {}
 _rate_lock = threading.Lock()
 _auth_seq = 0
 
@@ -1011,6 +1013,12 @@ def _init_db_once():
             id INTEGER PRIMARY KEY AUTOINCREMENT, salon_id TEXT,
             reason TEXT, phone TEXT, created_date TEXT, created_at TEXT
         );
+        CREATE TABLE IF NOT EXISTS accounts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT,
+            phone TEXT UNIQUE, salt TEXT, pw_hash TEXT,
+            token_version INTEGER DEFAULT 0,
+            favourites TEXT DEFAULT '[]', created_at TEXT
+        );
     """)
     # Migrate a DB created by an older version (no data is lost).
     _ensure_columns(conn, "salons", {"photo_url": "TEXT", "upi_id": "TEXT",
@@ -1022,7 +1030,12 @@ def _init_db_once():
                                      "holidays": "TEXT",
                                      "queue_paused": "INTEGER DEFAULT 0",
                                      "verified": "INTEGER DEFAULT 0",
+                                     "account_id": "INTEGER",
                                      "whatsapp": "TEXT",
+                                     # Owner aakhri baar kab active tha
+                                     # (login/queue/edit) — stale salon
+                                     # pehchanne ke liye public field.
+                                     "owner_last_active_at": "TEXT",
                                      # token_date: current/last_token kis
                                      # IST din ke hain (roz reset).
                                      "token_date": "TEXT"})
@@ -1044,7 +1057,8 @@ def _init_db_once():
                                        "est_minutes": "INTEGER",
                                        "proof_code": "TEXT",
                                        "source": "TEXT DEFAULT 'online'",
-                                       "cancel_reason": "TEXT"})
+                                       "cancel_reason": "TEXT",
+                                       "account_id": "INTEGER"})
     _ensure_columns(conn, "reviews", {"booking_id": "INTEGER",
                                       "barber_rating": "INTEGER",
                                       "owner_reply": "TEXT",
@@ -1074,7 +1088,12 @@ def _init_db_once():
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_booking_proof "
             "ON bookings(proof_code) WHERE proof_code IS NOT NULL",
             "CREATE INDEX IF NOT EXISTS idx_reports_salon "
-            "ON reports(salon_id)"):
+            "ON reports(salon_id)",
+            "CREATE INDEX IF NOT EXISTS idx_bookings_account "
+            "ON bookings(account_id, id)",
+            # Ek account = ek salon, DB level par bhi.
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_salons_account "
+            "ON salons(account_id) WHERE account_id IS NOT NULL"):
         try:
             conn.execute(index_sql)
         except sqlite3.IntegrityError:
@@ -1131,6 +1150,33 @@ def _init_db_once():
     conn.close()
 
 
+def _row_est_minutes(row):
+    """Booking ka est_minutes; purani row me NULL/galat ho toh 30
+    (service duration ka default bhi 30 hi hai)."""
+    try:
+        value = row["est_minutes"]
+    except (KeyError, IndexError, TypeError):
+        value = None
+    try:
+        minutes = int(float(value)) if value is not None else 30
+    except (TypeError, ValueError, OverflowError):
+        minutes = 30
+    return minutes if minutes > 0 else 30
+
+
+def _eta_range(rows):
+    """Queue rows (waiting/serving) ke peeche khade naye customer ka
+    wait range [min, max] minute me. Waiting walo ka poora est dono
+    me gina jata hai; serving wala kabhi bhi khatam ho sakta hai
+    (kitna hua, backend ko nahi pata) isliye uska est sirf max me.
+    Khaali queue -> [0, 0]."""
+    waiting = sum(_row_est_minutes(r) for r in rows
+                  if r["status"] == "waiting")
+    serving = sum(_row_est_minutes(r) for r in rows
+                  if r["status"] == "serving")
+    return [waiting, waiting + serving]
+
+
 def _queues_from_rows(barbers, rows):
     """Queue hisaab pehle se laayi hui booking rows se (rows token order
     me hon). Salon list me sab salon ki rows ek hi query se aati hain,
@@ -1144,11 +1190,16 @@ def _queues_from_rows(barbers, rows):
         mine = [r for r in rows if r["barber"] == name]
         serving = [r["token_number"] for r in mine if r["status"] == "serving"]
         waiting = [r["token_number"] for r in mine if r["status"] == "waiting"]
+        eta = _eta_range(mine)
         queues.append({
             "barber": name,
             "now_serving": serving[0] if serving else None,
             "waiting": len(waiting),
             "next_token": waiting[0] if waiting else None,
+            # Is barber ki queue me abhi judne par wait range.
+            "eta_min_minutes": eta[0],
+            "eta_max_minutes": eta[1],
+            "eta_range_minutes": eta,
         })
     return queues
 
@@ -1158,7 +1209,7 @@ def barber_queues(salon_id, barbers, conn):
     [{barber, now_serving, waiting, next_token}] — tokens are salon-wise,
     now_serving/next_token are token numbers (or None)."""
     rows = conn.execute(
-        "SELECT barber, token_number, status FROM bookings "
+        "SELECT barber, token_number, status, est_minutes FROM bookings "
         "WHERE salon_id=? AND created_date=? AND status IN ('waiting','serving') "
         "ORDER BY token_number",
         (salon_id, today_local().isoformat()),
@@ -1207,20 +1258,83 @@ def salon_to_dict(row, conn=None, queue_rows=None):
         d["current_number"] = 0
         d["last_token"] = 0
     d.pop("token_date", None)  # andar ka hisaab hai, response me nahi
+    d.pop("account_id", None)  # malik account ka id public nahi
     d["is_open"] = effective_open(manual_open, d["holidays"],
                                   d["weekly_hours"])
+    # Card layout ke liye taiyaar field: sabse sasti active service ka
+    # daam (offer katkar, booking wala hi hisaab) — "₹X se shuru".
+    # Active service hi na ho toh None.
+    prices = []
+    for service in d["services"]:
+        if not isinstance(service, dict) or not service.get("active", True):
+            continue
+        try:
+            price = float(service.get("price"))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(price) and price >= 0:
+            prices.append(price)
+    d["price_from"] = _apply_offer(min(prices), d["offer"]) if prices else None
     if queue_rows is not None:
         # Caller ne sab salon ki queue rows ek query se la di hain.
-        d["barber_queues"] = _queues_from_rows(d["barbers"], queue_rows)
-        return d
-    own_conn = conn is None
-    if own_conn:
-        conn = connect()
-    try:
-        d["barber_queues"] = barber_queues(d["id"], d["barbers"], conn)
-    finally:
+        rows = queue_rows
+        d["barber_queues"] = _queues_from_rows(d["barbers"], rows)
+    else:
+        own_conn = conn is None
         if own_conn:
-            conn.close()
+            conn = connect()
+        try:
+            rows = conn.execute(
+                "SELECT barber, token_number, status, est_minutes "
+                "FROM bookings WHERE salon_id=? AND created_date=? "
+                "AND status IN ('waiting','serving') "
+                "ORDER BY token_number",
+                (d["id"], today_local().isoformat())).fetchall()
+            d["barber_queues"] = _queues_from_rows(d["barbers"], rows)
+        finally:
+            if own_conn:
+                conn.close()
+    # Kul waiting (sab barber jodkar) — card par ek number dikhane ke
+    # liye; barber-wise hisaab barber_queues me pehle jaisa hi hai.
+    # Bina-barber salon ki queue barber_queues me aati hi nahi, isliye
+    # waiting rows se seedha ginno (dono haal me sahi).
+    d["waiting_count"] = sum(1 for r in rows if r["status"] == "waiting")
+    # ETA range: abhi judne wale ko sabse khaali barber ki queue ka
+    # wait [min, max] minute. Bina barber -> poori salon queue ek hi.
+    # Band / queue-paused salon par ETA ka matlab nahi -> null, taaki
+    # frontend galti se "0 minute" na dikha de.
+    if not d["is_open"] or d["queue_paused"]:
+        d["eta_min_minutes"] = None
+        d["eta_max_minutes"] = None
+        d["eta_range_minutes"] = None
+    elif d["barber_queues"]:
+        eta = min((q["eta_range_minutes"] for q in d["barber_queues"]),
+                  key=lambda e: (e[1], e[0]))
+        d["eta_min_minutes"], d["eta_max_minutes"] = eta
+        d["eta_range_minutes"] = eta
+    else:
+        eta = _eta_range(rows)
+        d["eta_min_minutes"], d["eta_max_minutes"] = eta
+        d["eta_range_minutes"] = eta
+    # Owner stale haal: aakhri owner activity (login / queue badalna /
+    # walk-in / salon edit / owner panel khula hona). Kabhi active hi
+    # nahi (sample/purana salon) -> teeno null/False, frontend
+    # "owner ne haal me queue nahi dekhi" jaisa dikha sakta hai.
+    last_active = d.get("owner_last_active_at") or None
+    d["owner_last_active_at"] = last_active
+    minutes_ago = None
+    if last_active:
+        try:
+            seen = datetime.fromisoformat(str(last_active))
+            if seen.tzinfo is None:
+                seen = seen.replace(tzinfo=IST)
+            minutes_ago = max(
+                0, int((now_local() - seen).total_seconds() // 60))
+        except ValueError:
+            d["owner_last_active_at"] = None
+    d["owner_last_active_minutes_ago"] = minutes_ago
+    d["owner_recently_active"] = bool(
+        minutes_ago is not None and minutes_ago <= 30)
     return d
 
 
@@ -1274,7 +1388,82 @@ def booking_to_dict(row):
     d["note"] = d.get("note") or ""
     d["style_link"] = d.get("style_link") or ""
     d["cancel_reason"] = d.get("cancel_reason") or ""
+    # My Bookings card ke liye: booking chal rahi hai ya khatam.
+    d["is_active"] = d.get("status") in ("waiting", "serving")
+    d.setdefault("account_id", None)
+    d.setdefault("eta_min_minutes", None)
+    d.setdefault("eta_max_minutes", None)
+    d.setdefault("eta_range_minutes", None)
     return d
+
+
+def enrich_bookings(conn, bookings):
+    """History/detail card ke liye salon ki public jaankari jodo:
+    salon_name/area/city/photo_url, salon ka abhi ka number
+    (now_serving) aur is booking se aage kitne log (people_ahead,
+    sirf aaj ki active booking par; warna None). Ye sab public salon/
+    queue jaankari hai — customer ka personal data isse nahi badhta,
+    mask wala niyam jaisa tha waisa hi hai. Saath me ETA range
+    (eta_min/max/range_minutes): aage walo ke est_minutes se wait
+    [min, max]; serving booking ka wait [0, 0]; khatam/purani
+    booking par null."""
+    if not bookings:
+        return bookings
+    salon_ids = sorted({b["salon_id"] for b in bookings if b.get("salon_id")})
+    salons = {}
+    if salon_ids:
+        marks = ",".join("?" * len(salon_ids))
+        for row in conn.execute(
+                f"SELECT id, name, area, city, photo_url, current_number,"
+                f" token_date FROM salons WHERE id IN ({marks})",
+                salon_ids):
+            salons[row["id"]] = row
+    today = today_local().isoformat()
+    for booking in bookings:
+        salon = salons.get(booking.get("salon_id"))
+        booking["salon_name"] = salon["name"] if salon else ""
+        booking["salon_area"] = (salon["area"] or "") if salon else ""
+        booking["salon_city"] = (salon["city"] or "") if salon else ""
+        booking["salon_photo_url"] = salon["photo_url"] if salon else None
+        # Token roz reset: kal ka current_number aaj ka nahi hai.
+        booking["now_serving"] = (
+            (salon["current_number"] or 0)
+            if salon and salon["token_date"] == today else 0)
+        booking["people_ahead"] = None
+        booking["eta_min_minutes"] = None
+        booking["eta_max_minutes"] = None
+        booking["eta_range_minutes"] = None
+        if booking.get("is_active") and booking.get("created_date") == today:
+            if booking.get("status") == "serving":
+                booking["people_ahead"] = 0
+                booking["eta_min_minutes"] = 0
+                booking["eta_max_minutes"] = 0
+                booking["eta_range_minutes"] = [0, 0]
+            else:
+                # Apne barber ki queue me aage wale; barber na ho toh
+                # poore salon ki queue.
+                barber = booking.get("barber") or ""
+                if barber:
+                    ahead = conn.execute(
+                        "SELECT status, est_minutes FROM bookings"
+                        " WHERE salon_id=? AND created_date=? AND barber=?"
+                        " AND status IN ('waiting','serving')"
+                        " AND token_number < ?",
+                        (booking["salon_id"], today, barber,
+                         booking["token_number"])).fetchall()
+                else:
+                    ahead = conn.execute(
+                        "SELECT status, est_minutes FROM bookings"
+                        " WHERE salon_id=? AND created_date=?"
+                        " AND status IN ('waiting','serving')"
+                        " AND token_number < ?",
+                        (booking["salon_id"], today,
+                         booking["token_number"])).fetchall()
+                booking["people_ahead"] = len(ahead)
+                eta = _eta_range(ahead)
+                booking["eta_min_minutes"], booking["eta_max_minutes"] = eta
+                booking["eta_range_minutes"] = eta
+    return bookings
 
 
 def review_to_dict(row):
@@ -1379,6 +1568,30 @@ def check_token(authorization):
     return payload["salon_id"], tv
 
 
+def _touch_owner_active(conn, salon_id, current_value="__read__"):
+    """Owner activity ka samay salon par likho (stale pehchan ke
+    liye). Har owner-panel poll par DB write na ho, isliye 60 second
+    se taaza value par chhod do. Caller commit karega (ya yahi conn
+    band hone se pehle commit karna uski zimmedari hai)."""
+    if current_value == "__read__":
+        row = conn.execute(
+            "SELECT owner_last_active_at FROM salons WHERE id=?",
+            (salon_id,)).fetchone()
+        current_value = row["owner_last_active_at"] if row else None
+    if current_value:
+        try:
+            seen = datetime.fromisoformat(str(current_value))
+            if seen.tzinfo is None:
+                seen = seen.replace(tzinfo=IST)
+            if (now_local() - seen).total_seconds() < 60:
+                return
+        except ValueError:
+            pass
+    conn.execute(
+        "UPDATE salons SET owner_last_active_at=? WHERE id=?",
+        (now_local().isoformat(timespec="seconds"), salon_id))
+
+
 def require_owner(salon_id, authorization):
     # Owner of THIS salon only — one salon cannot touch another's queue.
     owner_salon, tv = check_token(authorization)
@@ -1387,11 +1600,84 @@ def require_owner(salon_id, authorization):
     # Recovery-code reset ke baad ke purane token yahan rukte hain.
     conn = connect()
     row = conn.execute(
-        "SELECT token_version FROM owners WHERE salon_id=?",
+        "SELECT o.token_version, s.owner_last_active_at FROM owners o"
+        " LEFT JOIN salons s ON s.id=o.salon_id WHERE o.salon_id=?",
         (salon_id,)).fetchone()
+    if row is None or (row["token_version"] or 0) != tv:
+        conn.close()
+        raise HTTPException(401, "login again")
+    # Sahi owner action = owner active hai (queue/edit/walk-in/panel).
+    # Galat token par upar hi ruk gaya, activity nahi banti.
+    _touch_owner_active(conn, salon_id, row["owner_last_active_at"])
+    conn.commit()
+    conn.close()
+
+
+# --- customer accounts -------------------------------------------------------
+# Mobile + password account (Google/OTP nahi hai). Guest browse/booking
+# bina account ke bhi chalta hai; account ho toh booking/favourite/
+# apna salon usi se judte hain. Token owner token jaisa hi signed hai
+# par payload me kind="account" hai — owner token account endpoint par
+# aur account token owner endpoint par nahi chalega (dono 401).
+def make_account_token(account_id, token_version=0):
+    payload = json.dumps({"kind": "account", "account_id": account_id,
+                          "exp": int(time.time()) + 86400 * 30,
+                          "tv": token_version or 0})
+    body = base64.urlsafe_b64encode(payload.encode()).decode()
+    sig = hmac.new(JWT_SECRET.encode(), body.encode(),
+                   hashlib.sha256).hexdigest()
+    return body + "." + sig
+
+
+def account_to_dict(row):
+    return {"id": row["id"], "name": row["name"], "phone": row["phone"]}
+
+
+def require_account(authorization):
+    """Authorization Bearer account-token -> account row, warna 401.
+    Logout token_version badha deta hai, isliye purane saare token
+    (sab device) turant band ho jate hain."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "login required")
+    token = authorization[7:]
+    try:
+        body, sig = token.rsplit(".", 1)
+        payload = json.loads(
+            base64.urlsafe_b64decode(body.encode()).decode())
+    except Exception:
+        raise HTTPException(401, "bad token")
+    good = hmac.new(JWT_SECRET.encode(), body.encode(),
+                    hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(good, sig):
+        raise HTTPException(401, "bad token")
+    if not isinstance(payload, dict) \
+            or payload.get("kind") != "account" \
+            or not isinstance(payload.get("account_id"), int) \
+            or isinstance(payload.get("account_id"), bool) \
+            or not isinstance(payload.get("exp"), (int, float)):
+        raise HTTPException(401, "bad token")
+    if payload["exp"] < time.time():
+        raise HTTPException(401, "token expired")
+    tv = payload.get("tv", 0)
+    if isinstance(tv, bool) or not isinstance(tv, int):
+        raise HTTPException(401, "bad token")
+    conn = connect()
+    row = conn.execute("SELECT * FROM accounts WHERE id=?",
+                       (payload["account_id"],)).fetchone()
     conn.close()
     if row is None or (row["token_version"] or 0) != tv:
         raise HTTPException(401, "login again")
+    return row
+
+
+def optional_account(authorization):
+    """Booking/salon-register par Authorization aaya ho toh valid
+    account hona hi chahiye (galat/expire token par chup-chaap guest
+    nahi banenge — booking account me dikhegi hi nahi, user confuse
+    hoga). Header hi na ho toh guest (None)."""
+    if not authorization:
+        return None
+    return require_account(authorization)
 
 
 # --- app --------------------------------------------------------------------
@@ -1419,6 +1705,184 @@ async def startup():
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+# --- accounts ----------------------------------------------------------------
+MAX_FAVOURITES = 100
+
+
+@app.post("/api/accounts/register", status_code=201)
+def account_register(body: dict, request: Request):
+    """Customer account: {name, phone, password} -> 201
+    {token, account:{id,name,phone}}. Phone unique (10-digit Indian,
+    +91 chalega, normalized save hota hai); password PBKDF2 hash,
+    kam se kam 6 akshar. Rate limit 30/hour per IP."""
+    init_db()
+    if _rate_limited(_account_register_attempts, client_ip(request),
+                     REGISTER_LIMIT_PER_HOUR, 3600):
+        raise HTTPException(429, "too many registrations, try again later")
+    name = clean_str(body.get("name"), "name", MAX_NAME, required=True)
+    phone = normalize_phone(body.get("phone"))
+    if phone is None:
+        raise HTTPException(
+            400, "phone must be a valid 10-digit Indian number")
+    password = body.get("password")
+    if not isinstance(password, str) or len(password) < 6:
+        raise HTTPException(400, "password must be at least 6 characters")
+    if len(password) > MAX_PASSWORD:
+        raise HTTPException(
+            400, f"password is too long (max {MAX_PASSWORD} characters)")
+    conn = connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("SELECT 1 FROM accounts WHERE phone=?",
+                        (phone,)).fetchone():
+            raise HTTPException(
+                409, "this phone already has an account, please login")
+        salt = secrets.token_hex(16)
+        cur = conn.execute(
+            "INSERT INTO accounts (name, phone, salt, pw_hash,"
+            " token_version, favourites, created_at)"
+            " VALUES (?,?,?,?,0,'[]',?)",
+            (name, phone, salt, hash_password(password, salt),
+             now_local().isoformat(timespec="seconds")))
+        conn.commit()
+        row = conn.execute("SELECT * FROM accounts WHERE id=?",
+                           (cur.lastrowid,)).fetchone()
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return JSONResponse(status_code=201, content={
+        "token": make_account_token(row["id"], row["token_version"]),
+        "account": account_to_dict(row)})
+
+
+@app.post("/api/accounts/login")
+def account_login(body: dict, request: Request):
+    """{phone, password} -> {token, account}. Galat phone/password
+    dono par ek hi saaf 401; account na mile tab bhi dummy PBKDF2
+    chalta hai (time se pata nahi chalta ki number registered hai).
+    Brute limit: 10 galat / 10 minute per IP+phone -> 429."""
+    init_db()
+    password = body.get("password")
+    if not isinstance(password, str) or len(password) > MAX_PASSWORD:
+        raise HTTPException(400, "password must be text")
+    phone = normalize_phone(body.get("phone"))
+    key = (client_ip(request), phone or str(body.get("phone"))[:MAX_PHONE_RAW])
+    seq = _auth_attempt_reserve(_account_login_failures, key, 10, 600)
+    if seq is None:
+        raise HTTPException(429, "too many failed logins, try again later")
+    row = None
+    if phone is not None:
+        conn = connect()
+        row = conn.execute("SELECT * FROM accounts WHERE phone=?",
+                           (phone,)).fetchone()
+        conn.close()
+    if row is None:
+        _dummy_hash(password)
+        _auth_attempt_failed(_account_login_failures, key, seq)
+        raise HTTPException(401, "wrong phone or password")
+    if not hmac.compare_digest(
+            hash_password(password, row["salt"]), row["pw_hash"]):
+        _auth_attempt_failed(_account_login_failures, key, seq)
+        raise HTTPException(401, "wrong phone or password")
+    _auth_attempt_clear(_account_login_failures, key)
+    return {"token": make_account_token(row["id"], row["token_version"]),
+            "account": account_to_dict(row)}
+
+
+@app.get("/api/accounts/me")
+def account_me(authorization: str = Header(None)):
+    init_db()
+    return {"account": account_to_dict(require_account(authorization))}
+
+
+@app.post("/api/accounts/logout")
+def account_logout(authorization: str = Header(None)):
+    """Token band: token_version badh jata hai, is account ke purane
+    saare token (sab device) turant invalid. Phir login karna hoga."""
+    init_db()
+    account = require_account(authorization)
+    conn = connect()
+    conn.execute(
+        "UPDATE accounts SET token_version=COALESCE(token_version,0)+1"
+        " WHERE id=?", (account["id"],))
+    conn.commit()
+    conn.close()
+    return {"ok": True}
+
+
+@app.get("/api/accounts/me/favourites")
+def account_favourites(authorization: str = Header(None)):
+    init_db()
+    account = require_account(authorization)
+    ids = _json_loads(account["favourites"], [])
+    return {"salon_ids": ids if isinstance(ids, list) else []}
+
+
+@app.put("/api/accounts/me/favourites")
+def account_favourites_put(body: dict,
+                           authorization: str = Header(None)):
+    """{salon_ids:[...]} poori list badal deta hai; wahi list wapas.
+    Duplicate hata diye jate hain, order bana rehta hai."""
+    init_db()
+    account = require_account(authorization)
+    raw = body.get("salon_ids")
+    if not isinstance(raw, list):
+        raise HTTPException(400, "salon_ids must be a list")
+    if len(raw) > MAX_FAVOURITES:
+        raise HTTPException(
+            400, f"too many favourites (max {MAX_FAVOURITES})")
+    salon_ids = []
+    for value in raw:
+        value = clean_str(value, "salon_id", MAX_USERNAME + 20,
+                          required=True)
+        if value not in salon_ids:
+            salon_ids.append(value)
+    conn = connect()
+    conn.execute("UPDATE accounts SET favourites=? WHERE id=?",
+                 (json.dumps(salon_ids), account["id"]))
+    conn.commit()
+    conn.close()
+    return {"salon_ids": salon_ids}
+
+
+@app.get("/api/accounts/me/bookings")
+def account_bookings(authorization: str = Header(None)):
+    """Account se judi bookings, nayi pehle, max 50 — salon
+    naam/area/city/photo, status, token_number, barber, services,
+    people_ahead, is_active aur proof_code (sirf malik ko, kyunki
+    token se hi khulta hai). Bina token 401; dusre ki booking kabhi
+    nahi milti."""
+    init_db()
+    account = require_account(authorization)
+    conn = connect()
+    rows = conn.execute(
+        "SELECT * FROM bookings WHERE account_id=?"
+        " ORDER BY created_at DESC, id DESC LIMIT 50",
+        (account["id"],)).fetchall()
+    result = enrich_bookings(conn, [booking_to_dict(r) for r in rows])
+    conn.close()
+    return result
+
+
+@app.get("/api/accounts/me/salon")
+def account_salon(authorization: str = Header(None)):
+    """Account se juda apna salon (poora salon object), na ho toh
+    404 {detail}. Ek account ka ek hi salon hota hai."""
+    init_db()
+    account = require_account(authorization)
+    conn = connect()
+    row = conn.execute("SELECT * FROM salons WHERE account_id=?",
+                       (account["id"],)).fetchone()
+    if row is None:
+        conn.close()
+        raise HTTPException(404, "no salon linked to this account")
+    salon = salon_to_dict(row, conn)
+    conn.close()
+    return salon
 
 
 # --- salons -----------------------------------------------------------------
@@ -1458,7 +1922,8 @@ def list_salons(lat: str = None, lng: str = None,
     # Sab salon ki aaj ki active queue rows EK query me (pehle har salon
     # ke liye alag query chalti thi — salon badhne par list slow hoti).
     queue_rows = conn.execute(
-        "SELECT salon_id, barber, token_number, status FROM bookings "
+        "SELECT salon_id, barber, token_number, status, est_minutes "
+        "FROM bookings "
         "WHERE created_date=? AND status IN ('waiting','serving') "
         "ORDER BY token_number",
         (today_local().isoformat(),),
@@ -1499,12 +1964,21 @@ def get_salon(salon_id: str):
 
 
 @app.post("/api/salons/register", status_code=201)
-def register_salon(body: dict, request: Request):
+def register_salon(body: dict, request: Request,
+                   authorization: str = Header(None)):
     """A real salon owner registers: salon + owner login in one step.
     Returns 201 {salon, token} — owner username is the salon id and the
     password is the one given here. Rate limit: REGISTER_LIMIT_PER_HOUR
-    (default 30) attempts/hour per IP — nakli salon spam rokne ke liye."""
+    (default 30) attempts/hour per IP — nakli salon spam rokne ke liye.
+    SAVE=ACCOUNT GATE: salon list/save ke liye account token zaroori
+    hai — bina account token 401 (frontend login page dikhayega).
+    Salon account se jud jata hai aur turant live hota hai (approval
+    nahi); ek account ka dusra salon -> 409 (badlav owner panel se
+    karo). Owner login (username+password) purana wala bhi banta hai
+    aur chalta hai. Guest sirf browse/booking kar sakta hai, save
+    nahi."""
     init_db()
+    account = require_account(authorization)
     if _rate_limited(_register_attempts, client_ip(request),
                      REGISTER_LIMIT_PER_HOUR, 3600):
         raise HTTPException(429, "too many registrations, try again later")
@@ -1550,6 +2024,12 @@ def register_salon(body: dict, request: Request):
         # BEGIN IMMEDIATE: parallel register me slug race / duplicate
         # username par crash nahi, ek-ek karke saaf faisla hoga.
         conn.execute("BEGIN IMMEDIATE")
+        if account is not None and conn.execute(
+                "SELECT 1 FROM salons WHERE account_id=?",
+                (account["id"],)).fetchone():
+            raise HTTPException(
+                409, "this account already has a salon; "
+                     "edit it from the owner panel")
         if chosen is not None:
             salon_id = slugify(chosen)
             if conn.execute("SELECT 1 FROM salons WHERE id=?",
@@ -1574,8 +2054,8 @@ def register_salon(body: dict, request: Request):
             " opening_time, closing_time, services, barbers, photo_url,"
             " upi_id, latitude, longitude, gallery, amenities, languages,"
             " offer, weekly_hours, holidays, queue_paused, verified,"
-            " whatsapp, token_date)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " whatsapp, token_date, account_id, owner_last_active_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (salon_id, name, area, city, 0, 0, 0, phone,
              1 if manual_open else 0, 0, 0,
              opening_time, closing_time, json.dumps(services),
@@ -1587,7 +2067,9 @@ def register_salon(body: dict, request: Request):
              if profile["weekly_hours"] else None,
              json.dumps(profile["holidays"]),
              1 if profile["queue_paused"] else 0, 0, whatsapp,
-             today_local().isoformat()),
+             today_local().isoformat(),
+             account["id"],
+             now_local().isoformat(timespec="seconds")),
         )
         salt = secrets.token_hex(16)
         conn.execute(
@@ -1832,7 +2314,8 @@ def _rollover_token_day(conn, row, today):
 
 
 def _insert_booking(conn, row, *, customer_name, phone, names, barber,
-                    auto_assigned, time_slot, note, style_link, source):
+                    auto_assigned, time_slot, note, style_link, source,
+                    account_id=None):
     """Token + proof_code ke saath booking insert (transaction ke andar,
     commit caller karega). price column = total_price snapshot, report
     ki kamai isi se banti hai."""
@@ -1855,14 +2338,15 @@ def _insert_booking(conn, row, *, customer_name, phone, names, barber,
         "INSERT INTO bookings (salon_id, token_number, service_name, barber,"
         " customer_name, customer_phone, time_slot, status, created_date,"
         " created_at, price, auto_assigned, note, style_link, services,"
-        " total_price, est_minutes, proof_code, source, cancel_reason)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        " total_price, est_minutes, proof_code, source, cancel_reason,"
+        " account_id)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (salon_id, token, service_name, barber or None, customer_name,
          phone, time_slot or None, "waiting", today,
          now.isoformat(timespec="seconds"), total_price,
          1 if auto_assigned else 0, note or "", style_link or "",
          json.dumps(names), total_price, est_minutes, proof_code, source,
-         None),
+         None, account_id),
     )
     conn.execute("UPDATE salons SET last_token=?, token_date=? WHERE id=?",
                  (token, today, salon_id))
@@ -1878,6 +2362,7 @@ def _insert_booking(conn, row, *, customer_name, phone, names, barber,
         "services": names, "total_price": total_price,
         "est_minutes": est_minutes, "proof_code": proof_code,
         "source": source, "cancel_reason": None,
+        "account_id": account_id,
     })
 
 
@@ -1893,8 +2378,13 @@ def _validate_style_link(raw):
 
 
 @app.post("/api/bookings")
-def create_booking(body: dict, request: Request):
+def create_booking(body: dict, request: Request,
+                   authorization: str = Header(None)):
+    """Guest booking bhi chalta hai; account token ho toh booking
+    account se jud jati hai (My Bookings me dikhegi). Galat/expire
+    token bheja toh 401 — chup-chaap guest nahi banenge."""
     init_db()
+    account = optional_account(authorization)
     salon_id = clean_str(body.get("salon_id"), "salon_id", MAX_USERNAME + 20)
     names = _parse_service_names(body)
     barber = clean_str(body.get("barber"), "barber", MAX_NAME)
@@ -1946,19 +2436,30 @@ def create_booking(body: dict, request: Request):
         today = today_local().isoformat()
         barber, auto_assigned = _assign_barber(
             conn, salon_id, today, barbers, barber)
-        # One active (waiting/serving) booking per phone per salon.
+        # One active (waiting/serving) booking per phone/account per
+        # salon — account se dusre phone par bhi dusri active booking
+        # nahi banegi.
         active = conn.execute(
-            "SELECT customer_phone FROM bookings WHERE salon_id=? AND created_date=? "
-            "AND status IN ('waiting','serving')", (salon_id, today)).fetchall()
-        if any(normalize_phone(r["customer_phone"]) == phone for r in active):
-            raise HTTPException(409, "this phone already has an active booking at this salon")
+            "SELECT customer_phone, account_id FROM bookings"
+            " WHERE salon_id=? AND created_date=?"
+            " AND status IN ('waiting','serving')",
+            (salon_id, today)).fetchall()
+        if any(normalize_phone(r["customer_phone"]) == phone
+               or (account is not None
+                   and r["account_id"] == account["id"])
+               for r in active):
+            raise HTTPException(
+                409, "you already have an active booking at this salon")
         booking = _insert_booking(
             conn, row, customer_name=customer_name, phone=phone, names=names,
             barber=barber, auto_assigned=auto_assigned,
             time_slot=time_slot, note=note, style_link=style_link,
-            source="online")
+            source="online",
+            account_id=account["id"] if account is not None else None)
         conn.commit()
-        return booking
+        # Jawab me hi ETA range + salon card fields (people_ahead
+        # samet) — frontend ko turant dusri call nahi karni padegi.
+        return enrich_bookings(conn, [booking])[0]
     except BaseException:
         conn.rollback()
         raise
@@ -1985,10 +2486,12 @@ def booking_history(request: Request, phone: str = None,
         row = conn.execute(
             "SELECT * FROM bookings WHERE UPPER(proof_code)=?",
             (given,)).fetchone() if given else None
-        conn.close()
         if row is None:
+            conn.close()
             raise HTTPException(404, "booking not found")
-        return [booking_to_dict(row)]
+        result = enrich_bookings(conn, [booking_to_dict(row)])
+        conn.close()
+        return result
     normalized = normalize_phone(phone)
     if normalized is None:
         raise HTTPException(400, "phone must be a valid 10-digit Indian number")
@@ -2014,8 +2517,9 @@ def booking_history(request: Request, phone: str = None,
         rows.sort(key=lambda r: (r["created_at"] or "", r["id"]),
                   reverse=True)
         rows = rows[:50]
+    result = enrich_bookings(conn, [booking_to_dict(r) for r in rows])
     conn.close()
-    return [booking_to_dict(r) for r in rows]
+    return result
 
 
 @app.post("/api/salons/{salon_id}/walk-in")
@@ -2024,7 +2528,9 @@ def walk_in_booking(salon_id: str, body: dict,
     """Owner dukaan par aaye customer ko queue me jode. Phone optional:
     na ho toh dummy unique internal phone (response me phone null).
     Owner khud jod raha hai, isliye closed/queue_paused online booking
-    rokta hai, walk-in nahi. Barber na do toh auto-assign."""
+    rokta hai, walk-in nahi. Barber na do toh auto-assign. Phone diya
+    ho aur usi phone ka active token pehle se ho -> 409 (ek phone ek
+    active token, online+walk-in ek hi queue)."""
     init_db()
     require_owner(salon_id, authorization)
     customer_name = clean_str(body.get("customer_name"), "customer_name",
@@ -2056,12 +2562,25 @@ def walk_in_booking(salon_id: str, body: dict,
         barbers = barbers if isinstance(barbers, list) else []
         barber, auto_assigned = _assign_barber(
             conn, salon_id, today_local().isoformat(), barbers, barber)
+        # Ek phone = ek active token, walk-in par bhi: online booking
+        # wala phone walk-in se dusra token nahi lega (bina phone
+        # wale walk-in par ye check nahi — dummy phone hai).
+        if not phone.startswith(WALK_IN_PHONE_PREFIX):
+            active = conn.execute(
+                "SELECT customer_phone FROM bookings WHERE salon_id=?"
+                " AND created_date=? AND status IN ('waiting','serving')",
+                (salon_id, today_local().isoformat())).fetchall()
+            if any(normalize_phone(r["customer_phone"]) == phone
+                   for r in active):
+                raise HTTPException(
+                    409, "this phone already has an active booking "
+                         "at this salon")
         booking = _insert_booking(
             conn, row, customer_name=customer_name, phone=phone, names=names,
             barber=barber, auto_assigned=auto_assigned, time_slot=None,
             note=note, style_link="", source="walk_in")
         conn.commit()
-        return booking
+        return enrich_bookings(conn, [booking])[0]
     except BaseException:
         conn.rollback()
         raise
@@ -2083,6 +2602,7 @@ def _mask_booking(booking):
     booking["note"] = ""
     booking["style_link"] = ""
     booking["cancel_reason"] = ""
+    booking["account_id"] = None
     booking["masked"] = True
     return booking
 
@@ -2117,23 +2637,31 @@ def get_booking(booking_id: int, request: Request, phone: str = None,
         raise HTTPException(404, "booking not found")
     conn = connect()
     row = conn.execute("SELECT * FROM bookings WHERE id=?", (booking_id,)).fetchone()
-    conn.close()
     if row is None:
+        conn.close()
         raise HTTPException(404, "booking not found")
     if phone is None and proof_code is None and code is None:
-        return _mask_booking(booking_to_dict(row))
+        # Mask pehle, phir public salon/queue jaankari — personal
+        # data bina saboot ke phir bhi nahi milta.
+        masked = enrich_bookings(
+            conn, [_mask_booking(booking_to_dict(row))])[0]
+        conn.close()
+        return masked
     key = (client_ip(request), booking_id)
     seq = _auth_attempt_reserve(_proof_attempts, key, 10, 600)
     if seq is None:
+        conn.close()
         raise HTTPException(429, "too many wrong proof attempts, "
                                  "try again later")
     if not _proof_matches(row, phone,
                           proof_code if proof_code is not None else code):
         _auth_attempt_failed(_proof_attempts, key, seq)
+        conn.close()
         raise HTTPException(
             403, "phone/proof_code does not match this booking")
     _auth_attempt_clear(_proof_attempts, key)
-    booking = booking_to_dict(row)
+    booking = enrich_bookings(conn, [booking_to_dict(row)])[0]
+    conn.close()
     booking["masked"] = False
     return booking
 
@@ -2652,6 +3180,10 @@ def login(body: dict, request: Request):
         _auth_attempt_failed(_login_failures, key, seq)
         raise HTTPException(401, "wrong username or password")
     _auth_attempt_clear(_login_failures, key)
+    conn = connect()
+    _touch_owner_active(conn, row["salon_id"])
+    conn.commit()
+    conn.close()
     return {"token": make_token(row["salon_id"], row["token_version"]),
             "salon_id": row["salon_id"]}
 
