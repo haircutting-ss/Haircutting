@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.1.0+2
+version: 1.3.0+4
 
 environment:
   sdk: ^3.13.5
@@ -41,6 +41,11 @@ dependencies:
   flutter_map: ^8.3.0
   latlong2: ^0.10.1
   flutter_local_notifications: ^23.0.4
+  # Gallery photo for the salon listing (system photo picker, no
+  # broad storage permission on modern Android) + pure-Dart resize /
+  # JPEG re-encode so the upload fits the backend photo limit.
+  image_picker: ^1.1.2
+  image: ^4.2.0
 
 dev_dependencies:
   flutter_test:
