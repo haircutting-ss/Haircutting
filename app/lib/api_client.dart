@@ -48,6 +48,15 @@ class OwnerSession {
   final String salonId;
 }
 
+/// Customer account session returned by POST /api/accounts/register
+/// and /api/accounts/login: {token, account:{id,name,phone}}.
+class AccountSession {
+  const AccountSession({required this.token, required this.account});
+
+  final String token;
+  final CustomerAccount account;
+}
+
 /// Thin client for the Haircutting backend (FastAPI).
 ///
 /// When [baseUrl] is empty the app runs in offline demo mode and this client
@@ -63,12 +72,31 @@ class ApiClient {
   /// Owner token from login, sent on owner-only endpoints.
   String? ownerToken;
 
+  /// Customer account token, sent on account endpoints and attached
+  /// to bookings / salon registration so they link to the account.
+  /// Kept separate from [ownerToken]: the backend rejects an account
+  /// token on owner endpoints and vice versa.
+  String? accountToken;
+
   bool get isOnline => baseUrl.isNotEmpty;
 
-  Map<String, String> get _headers {
+  /// Default bearer: the account token when logged in (bookings and
+  /// salon registration link to the account), else the owner token.
+  /// Owner-only calls pass [_ownerBearer] explicitly.
+  String? get _defaultBearer =>
+      (accountToken != null && accountToken!.isNotEmpty)
+      ? accountToken
+      : ownerToken;
+
+  String? get _ownerBearer =>
+      (ownerToken != null && ownerToken!.isNotEmpty)
+      ? ownerToken
+      : accountToken;
+
+  Map<String, String> _headersFor(String? bearer) {
     final headers = <String, String>{'Content-Type': 'application/json'};
-    if (ownerToken != null && ownerToken!.isNotEmpty) {
-      headers['Authorization'] = 'Bearer $ownerToken';
+    if (bearer != null && bearer.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $bearer';
     }
     return headers;
   }
@@ -76,12 +104,17 @@ class ApiClient {
   Future<dynamic> _get(
     String path, {
     Map<String, String> extraHeaders = const {},
+    String? bearer,
+    bool useDefaultBearer = true,
   }) async {
     try {
       final response = await http
           .get(
             Uri.parse('$baseUrl$path'),
-            headers: {..._headers, ...extraHeaders},
+            headers: {
+              ..._headersFor(bearer ?? (useDefaultBearer ? _defaultBearer : null)),
+              ...extraHeaders,
+            },
           )
           .timeout(const Duration(seconds: 10));
       return _decode(response);
@@ -92,12 +125,19 @@ class ApiClient {
     }
   }
 
-  Future<dynamic> _post(String path, Map<String, dynamic> body) async {
+  Future<dynamic> _post(
+    String path,
+    Map<String, dynamic> body, {
+    String? bearer,
+    bool useDefaultBearer = true,
+  }) async {
     try {
       final response = await http
           .post(
             Uri.parse('$baseUrl$path'),
-            headers: _headers,
+            headers: _headersFor(
+              bearer ?? (useDefaultBearer ? _defaultBearer : null),
+            ),
             body: jsonEncode(body),
           )
           .timeout(const Duration(seconds: 10));
@@ -109,12 +149,19 @@ class ApiClient {
     }
   }
 
-  Future<dynamic> _put(String path, Map<String, dynamic> body) async {
+  Future<dynamic> _put(
+    String path,
+    Map<String, dynamic> body, {
+    String? bearer,
+    bool useDefaultBearer = true,
+  }) async {
     try {
       final response = await http
           .put(
             Uri.parse('$baseUrl$path'),
-            headers: _headers,
+            headers: _headersFor(
+              bearer ?? (useDefaultBearer ? _defaultBearer : null),
+            ),
             body: jsonEncode(body),
           )
           .timeout(const Duration(seconds: 10));
@@ -284,6 +331,7 @@ class ApiClient {
         if (note.trim().isNotEmpty) 'note': note.trim(),
         // Price/time computed by the backend, as in createBooking.
       },
+      bearer: _ownerBearer,
     );
     return Booking.fromJson(_asMap(data));
   }
@@ -293,6 +341,7 @@ class ApiClient {
     await _put(
       '/api/salons/${Uri.encodeComponent(salonId)}/reviews/${Uri.encodeComponent(reviewId)}/reply',
       {'reply': reply},
+      bearer: _ownerBearer,
     );
   }
 
@@ -338,6 +387,7 @@ class ApiClient {
   Future<List<Booking>> fetchSalonBookings(String salonId) async {
     final data = await _get(
       '/api/salons/${Uri.encodeComponent(salonId)}/bookings',
+      bearer: _ownerBearer,
     );
     return _asMapList(data).map(Booking.fromJson).toList();
   }
@@ -352,15 +402,18 @@ class ApiClient {
     if (!const {'next', 'skip', 'no-show'}.contains(action)) {
       throw ApiException('Unknown queue action: $action');
     }
-    await _post('/api/salons/${Uri.encodeComponent(salonId)}/$action', {
-      if (barber.isNotEmpty) 'barber': barber,
-    });
+    await _post(
+      '/api/salons/${Uri.encodeComponent(salonId)}/$action',
+      {if (barber.isNotEmpty) 'barber': barber},
+      bearer: _ownerBearer,
+    );
   }
 
   /// Owner-only: today's report (totals, earnings estimate, busy hour).
   Future<SalonReport> fetchReport(String salonId) async {
     final data = await _get(
       '/api/salons/${Uri.encodeComponent(salonId)}/report',
+      bearer: _ownerBearer,
     );
     return SalonReport.fromJson(_asMap(data));
   }
@@ -395,7 +448,11 @@ class ApiClient {
   /// Owner-only: mint a fresh recovery code (old one stops working).
   /// Returned once; the app shows it and does not store it.
   Future<String> createRecoveryCode(String salonId) async {
-    final data = await _post('/api/auth/recovery-code', {'salon_id': salonId});
+    final data = await _post(
+      '/api/auth/recovery-code',
+      {'salon_id': salonId},
+      bearer: _ownerBearer,
+    );
     final map = _asMap(data);
     final code = (map['recovery_code'] ?? map['code'] ?? '').toString();
     if (code.isEmpty) {
@@ -410,11 +467,15 @@ class ApiClient {
     required String recoveryCode,
     required String newPassword,
   }) async {
-    await _post('/api/auth/reset-password', {
-      'salon_id': username,
-      'recovery_code': recoveryCode,
-      'new_password': newPassword,
-    });
+    await _post(
+      '/api/auth/reset-password',
+      {
+        'salon_id': username,
+        'recovery_code': recoveryCode,
+        'new_password': newPassword,
+      },
+      useDefaultBearer: false,
+    );
   }
 
   /// Owner-only: change password while logged in.
@@ -423,11 +484,15 @@ class ApiClient {
     required String currentPassword,
     required String newPassword,
   }) async {
-    await _post('/api/auth/change-password', {
-      'salon_id': salonId,
-      'current_password': currentPassword,
-      'new_password': newPassword,
-    });
+    await _post(
+      '/api/auth/change-password',
+      {
+        'salon_id': salonId,
+        'current_password': currentPassword,
+        'new_password': newPassword,
+      },
+      bearer: _ownerBearer,
+    );
   }
 
   Future<List<Review>> fetchReviews(String salonId) async {
@@ -469,10 +534,11 @@ class ApiClient {
   }
 
   Future<OwnerSession> login(String username, String password) async {
-    final data = await _post('/api/auth/login', {
-      'username': username,
-      'password': password,
-    });
+    final data = await _post(
+      '/api/auth/login',
+      {'username': username, 'password': password},
+      useDefaultBearer: false,
+    );
     final map = _asMap(data);
     final session = OwnerSession(
       token: map['token']?.toString() ?? '',
@@ -487,6 +553,124 @@ class ApiClient {
 
   /// Owner-only: update salon details, e.g. {'is_open': true}.
   Future<void> updateSalon(String salonId, Map<String, dynamic> body) async {
-    await _put('/api/salons/${Uri.encodeComponent(salonId)}', body);
+    await _put(
+      '/api/salons/${Uri.encodeComponent(salonId)}',
+      body,
+      bearer: _ownerBearer,
+    );
+  }
+
+  // ------------------------------------------------------- customer account
+  // Contract: POST /api/accounts/register {name,phone,password} and
+  // POST /api/accounts/login {phone,password} -> {token, account};
+  // GET /api/accounts/me; POST /api/accounts/logout;
+  // GET/PUT /api/accounts/me/favourites {salon_ids};
+  // GET /api/accounts/me/bookings; GET /api/accounts/me/salon
+  // (404 when the account has no salon yet).
+
+  AccountSession _parseAccountSession(dynamic data) {
+    final map = _asMap(data);
+    final nested = map['account'];
+    final account = nested is Map
+        ? CustomerAccount.fromJson(_asMap(nested))
+        : CustomerAccount.fromJson(map);
+    final token = (map['token'] ?? '').toString();
+    if (token.isEmpty || account.phone.isEmpty) {
+      throw ApiException('Account reply was incomplete. Try again.');
+    }
+    accountToken = token;
+    return AccountSession(token: token, account: account);
+  }
+
+  Future<AccountSession> registerAccount({
+    required String name,
+    required String phone,
+    required String password,
+  }) async {
+    final data = await _post(
+      '/api/accounts/register',
+      {'name': name, 'phone': phone, 'password': password},
+      useDefaultBearer: false,
+    );
+    return _parseAccountSession(data);
+  }
+
+  Future<AccountSession> loginAccount({
+    required String phone,
+    required String password,
+  }) async {
+    final data = await _post(
+      '/api/accounts/login',
+      {'phone': phone, 'password': password},
+      useDefaultBearer: false,
+    );
+    return _parseAccountSession(data);
+  }
+
+  Future<CustomerAccount> fetchAccountMe() async {
+    final data = await _get('/api/accounts/me', bearer: accountToken);
+    final map = _asMap(data);
+    final nested = map['account'];
+    return nested is Map
+        ? CustomerAccount.fromJson(_asMap(nested))
+        : CustomerAccount.fromJson(map);
+  }
+
+  Future<void> logoutAccount() async {
+    await _post(
+      '/api/accounts/logout',
+      const {},
+      bearer: accountToken,
+    );
+  }
+
+  Future<List<String>> fetchAccountFavourites() async {
+    final data = await _get(
+      '/api/accounts/me/favourites',
+      bearer: accountToken,
+    );
+    return _parseSalonIds(data);
+  }
+
+  Future<List<String>> putAccountFavourites(List<String> salonIds) async {
+    final data = await _put(
+      '/api/accounts/me/favourites',
+      {'salon_ids': salonIds},
+      bearer: accountToken,
+    );
+    return _parseSalonIds(data);
+  }
+
+  List<String> _parseSalonIds(dynamic data) {
+    final raw = data is Map
+        ? (data['salon_ids'] ?? data['favourites'] ?? data['ids'])
+        : data;
+    if (raw is! List) return const [];
+    return raw
+        .map((value) => value.toString().trim())
+        .where((value) => value.isNotEmpty)
+        .toList();
+  }
+
+  Future<List<Booking>> fetchAccountBookings() async {
+    final data = await _get('/api/accounts/me/bookings', bearer: accountToken);
+    final raw = data is Map ? data['bookings'] : data;
+    return _asMapList(raw).map(Booking.fromJson).toList();
+  }
+
+  /// The account's own salon, or null when it has none (404).
+  Future<Salon?> fetchAccountSalon() async {
+    try {
+      final data = await _get('/api/accounts/me/salon', bearer: accountToken);
+      if (data == null) return null;
+      final map = _asMap(data);
+      final nested = map['salon'];
+      if (nested is Map) return Salon.fromJson(_asMap(nested));
+      if ((map['id'] ?? '').toString().isEmpty) return null;
+      return Salon.fromJson(map);
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
   }
 }

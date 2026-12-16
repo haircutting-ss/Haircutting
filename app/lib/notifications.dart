@@ -1,12 +1,13 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 /// Wraps flutter_local_notifications. Real plugin wiring: the plugin is
-/// initialised once from main(), and [showTurnNext] posts a real local
-/// notification when the customer's turn is next.
+/// initialised once from main(), and [showTurnNear] / [showTurnNow]
+/// post real local notifications when the turn is 2-3 away and when
+/// it arrives.
 ///
 /// If initialisation fails (for example on a device without notification
-/// support), [_ready] stays false and [showTurnNext] silently does nothing —
-/// the app never crashes because of notifications.
+/// support), [_ready] stays false and the show calls silently do
+/// nothing — the app never crashes because of notifications.
 class NotificationService {
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -51,35 +52,54 @@ class NotificationService {
           >()
           ?.requestNotificationsPermission();
     } catch (_) {
-      // Permission state unknown; showTurnNext stays best-effort.
+      // Permission state unknown; notifications stay best-effort.
     }
   }
 
-  /// Shows "Your turn is next" for [salonName]. No-op until [init] succeeds.
-  Future<void> showTurnNext({required String salonName}) async {
+  NotificationDetails get _details => NotificationDetails(
+    android: AndroidNotificationDetails(
+      'queue',
+      hindi ? 'कतार की जानकारी' : 'Queue updates',
+      channelDescription: hindi
+          ? 'आपकी बारी आने पर बताता है।'
+          : 'Tells you when your turn is near.',
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+  );
+
+  /// Turn is 2-3 people away: head to the salon now.
+  Future<void> showTurnNear({
+    required String salonName,
+    required int peopleAhead,
+  }) async {
     if (!_ready) return;
     try {
-      // Title, body and the Android channel name all follow the UI
-      // language (kept in sync by the store's Hindi toggle).
-      final details = NotificationDetails(
-        android: AndroidNotificationDetails(
-          'queue',
-          hindi ? 'कतार की जानकारी' : 'Queue updates',
-          channelDescription: hindi
-              ? 'आपकी बारी आने पर बताता है।'
-              : 'Tells you when your turn is next.',
-          importance: Importance.high,
-          priority: Priority.high,
-        ),
-      );
       // flutter_local_notifications 23: show() takes named arguments only.
       await _plugin.show(
         id: 0,
-        title: hindi ? 'आपकी बारी आने वाली है' : 'Your turn is next',
+        title: hindi ? 'आपकी बारी पास है' : 'Your turn is near',
         body: hindi
-            ? '$salonName पहुँचो, आपका नंबर आने वाला है।'
-            : 'Please head to $salonName, your number is coming up.',
-        notificationDetails: details,
+            ? '$salonName में आपसे आगे $peopleAhead लोग हैं। अब निकलो।'
+            : '$peopleAhead people ahead of you at $salonName. Head there now.',
+        notificationDetails: _details,
+      );
+    } catch (_) {
+      // Notifications must never break booking or the queue.
+    }
+  }
+
+  /// The turn has arrived.
+  Future<void> showTurnNow({required String salonName}) async {
+    if (!_ready) return;
+    try {
+      await _plugin.show(
+        id: 1,
+        title: hindi ? 'आपकी बारी आ गई!' : 'Your turn now!',
+        body: hindi
+            ? '$salonName में आपका नंबर चल रहा है। अंदर जाओ।'
+            : 'Your number is being served at $salonName. Please go in.',
+        notificationDetails: _details,
       );
     } catch (_) {
       // Notifications must never break booking or the queue.

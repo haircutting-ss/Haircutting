@@ -5,11 +5,14 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'directions.dart';
 import 'map_view.dart';
+import 'shell_ui.dart';
 import 'models.dart';
 import 'store.dart';
 
@@ -60,6 +63,373 @@ abstract final class Hc {
   /// Hairline gold edge used on charcoal panels.
   static Border goldEdge([double alpha = 0.45]) =>
       Border.all(color: gold.withValues(alpha: alpha));
+}
+
+/// Opens the profile screen (header avatar, every screen). [onOpenTab]
+/// switches the shell's bottom tab (0 Home, 1 My Bookings, 2 List
+/// Salon) and [onShowFavourites] jumps Home with the favourites filter
+/// on; both are null on standalone pushed pages, where Profile pushes
+/// its own page instead.
+///
+/// Save-gate (user rule): a guest tapping Profile gets the
+/// login/create page first; Profile opens only after login.
+Future<void> openProfile(
+  BuildContext context,
+  HaircuttingStore store, {
+  ValueChanged<int>? onOpenTab,
+  VoidCallback? onShowFavourites,
+}) async {
+  if (!store.isLoggedIn) {
+    final loggedIn = await ensureAccount(context, store);
+    if (!loggedIn || !context.mounted) return;
+  }
+  Navigator.of(context).push(
+    fadeSlideRoute(
+      ProfileScreen(
+        store: store,
+        onOpenTab: onOpenTab,
+        onShowFavourites: onShowFavourites,
+      ),
+    ),
+  );
+}
+
+/// What the login gate returned: logged in, chose the guest-token
+/// option (booking only), or backed out.
+enum AccountGateResult { loggedIn, guest, cancelled }
+
+/// Save-gate: already logged in -> true at once. Guest -> the
+/// login/create page opens on top of the current screen (the screen
+/// underneath keeps its state, so form text never flies away) and
+/// this returns true only after a successful login, letting the
+/// caller finish the pending save by itself.
+Future<bool> ensureAccount(
+  BuildContext context,
+  HaircuttingStore store, {
+  String? reason,
+}) async {
+  if (store.isLoggedIn) return true;
+  final result = await Navigator.of(context).push<AccountGateResult>(
+    fadeSlideRoute(AccountLoginScreen(store: store, reason: reason)),
+  );
+  return result == AccountGateResult.loggedIn && store.isLoggedIn;
+}
+
+/// Booking gate: like [ensureAccount] but with the small
+/// "get token without account" option, clearly labelled that the
+/// booking will not be saved in an account.
+Future<AccountGateResult> ensureAccountForBooking(
+  BuildContext context,
+  HaircuttingStore store,
+) async {
+  if (store.isLoggedIn) return AccountGateResult.loggedIn;
+  final result = await Navigator.of(context).push<AccountGateResult>(
+    fadeSlideRoute(AccountLoginScreen(store: store, allowGuest: true)),
+  );
+  return result ?? AccountGateResult.cancelled;
+}
+
+/// Customer login / create-account page (mobile + password).
+/// Pops [AccountGateResult.loggedIn] on success so the pending work
+/// underneath resumes; with [allowGuest] also offers the guest-token
+/// option for booking.
+class AccountLoginScreen extends StatefulWidget {
+  const AccountLoginScreen({
+    super.key,
+    required this.store,
+    this.reason,
+    this.allowGuest = false,
+  });
+
+  final HaircuttingStore store;
+
+  /// Why login is needed right now (shown under the title).
+  final String? reason;
+  final bool allowGuest;
+
+  @override
+  State<AccountLoginScreen> createState() => _AccountLoginScreenState();
+}
+
+class _AccountLoginScreenState extends State<AccountLoginScreen> {
+  bool _createMode = false;
+  bool _busy = false;
+  bool _showPassword = false;
+  String? _error;
+  final _nameController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _passwordController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _phoneController.text = widget.store.displayPhone;
+    _nameController.text = widget.store.displayName;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return; // Double-tap guard.
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final store = widget.store;
+    final error = _createMode
+        ? await store.registerAccount(
+            name: _nameController.text,
+            phone: _phoneController.text,
+            password: _passwordController.text,
+          )
+        : await store.loginAccount(
+            phone: _phoneController.text,
+            password: _passwordController.text,
+          );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (error != null) {
+      // Error stays on the page with the form intact; the same
+      // button retries (backend down -> error + retry, no fake save).
+      setState(() => _error = error);
+      return;
+    }
+    Navigator.of(context).pop(AccountGateResult.loggedIn);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    final strings = store.strings;
+    final hindi = store.hindi;
+    return Scaffold(
+      appBar: AppHeader(
+        initials: initialsFor(store.displayName),
+        hindi: hindi,
+        showBack: true,
+        onProfileTap: () {},
+      ),
+      body: ListenableBuilder(
+        listenable: store,
+        builder: (context, _) => ListView(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
+          children: [
+            Text(
+              _createMode ? strings.createAccount : strings.loginTitle,
+              style: const TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              widget.reason ?? strings.loginNeededSave,
+              style: TextStyle(color: _muted(context), height: 1.45),
+            ),
+            const SizedBox(height: 16),
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(
+                  value: false,
+                  label: Text(strings.loginTitle),
+                ),
+                ButtonSegment(
+                  value: true,
+                  label: Text(strings.createAccount),
+                ),
+              ],
+              selected: {_createMode},
+              onSelectionChanged: _busy
+                  ? null
+                  : (selection) => setState(() {
+                      _createMode = selection.first;
+                      _error = null;
+                    }),
+            ),
+            const SizedBox(height: 16),
+            SectionCard(
+              icon: Icons.person_outline,
+              title: _createMode
+                  ? strings.createAccount
+                  : strings.loginTitle,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_createMode)
+                    LabelledField(
+                      label: strings.yourName,
+                      controller: _nameController,
+                      hint: hindi ? 'तुम्हारा नाम' : 'Your name',
+                      textCapitalization: TextCapitalization.words,
+                    ),
+                  LabelledField(
+                    label: strings.phoneNumber,
+                    controller: _phoneController,
+                    hint: strings.phoneHint,
+                    keyboardType: TextInputType.phone,
+                  ),
+                  LabelledField(
+                    label: strings.accountPassword,
+                    controller: _passwordController,
+                    hint: strings.accountPasswordHint,
+                    obscureText: !_showPassword,
+                    suffixIcon: IconButton(
+                      tooltip: _showPassword
+                          ? (hindi ? 'पासवर्ड छुपाओ' : 'Hide password')
+                          : (hindi ? 'पासवर्ड दिखाओ' : 'Show password'),
+                      onPressed: () =>
+                          setState(() => _showPassword = !_showPassword),
+                      icon: Icon(
+                        _showPassword
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                      ),
+                    ),
+                  ),
+                  if (_error != null) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFB3261E).withValues(alpha: 0.09),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: const Color(0xFFB3261E).withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(54),
+                    ),
+                    onPressed: _busy ? null : _submit,
+                    icon: _busy
+                        ? const SizedBox(
+                            width: 17,
+                            height: 17,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.lock_open_outlined),
+                    label: Text(
+                      _busy
+                          ? (hindi ? 'रुको...' : 'Please wait...')
+                          : (_error != null
+                                ? strings.retry
+                                : (_createMode
+                                      ? strings.createAccount
+                                      : strings.loginTitle)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (widget.allowGuest) ...[
+              const SizedBox(height: 18),
+              Center(
+                child: TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => Navigator.of(
+                          context,
+                        ).pop(AccountGateResult.guest),
+                  child: Text(strings.guestTokenOption),
+                ),
+              ),
+              Center(
+                child: Text(
+                  strings.guestTokenNote,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: _muted(context),
+                    fontSize: 12.5,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Picks a salon photo from the gallery and compresses it to a JPEG
+/// data URI the backend accepts (decoded photo max 200 KB): resize to
+/// at most 1024px, then step quality/size down until it fits.
+/// Returns (dataUri, error); both null when the picker was cancelled.
+Future<(String?, String?)> pickAndCompressSalonPhoto({
+  required bool hindi,
+}) async {
+  try {
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      maxHeight: 1600,
+    );
+    if (picked == null) return (null, null);
+    final bytes = await picked.readAsBytes();
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null) {
+      return (
+        null,
+        hindi
+            ? 'ये फ़ोटो नहीं खुली। दूसरी फ़ोटो चुनो।'
+            : 'This photo could not be opened. Pick another photo.',
+      );
+    }
+    var image = decoded;
+    if (image.width > 1024 || image.height > 1024) {
+      image = img.copyResize(
+        image,
+        width: image.width >= image.height ? 1024 : null,
+        height: image.height > image.width ? 1024 : null,
+      );
+    }
+    // Backend limit is 200 KB decoded; aim under 190 KB.
+    const maxBytes = 190 * 1024;
+    for (final quality in [82, 72, 62, 52, 42]) {
+      final jpg = img.encodeJpg(image, quality: quality);
+      if (jpg.length <= maxBytes) {
+        return ('data:image/jpeg;base64,${base64Encode(jpg)}', null);
+      }
+    }
+    final smaller = img.copyResize(
+      image,
+      width: (image.width * 0.7).round(),
+      height: (image.height * 0.7).round(),
+    );
+    final jpg = img.encodeJpg(smaller, quality: 55);
+    if (jpg.length <= maxBytes) {
+      return ('data:image/jpeg;base64,${base64Encode(jpg)}', null);
+    }
+    return (
+      null,
+      hindi
+          ? 'फ़ोटो बहुत बड़ी है। छोटी फ़ोटो चुनो।'
+          : 'Photo is too large. Pick a smaller photo.',
+    );
+  } catch (_) {
+    return (
+      null,
+      hindi
+          ? 'फ़ोटो नहीं जुड़ी। फिर कोशिश करो।'
+          : 'Photo was not added. Please try again.',
+    );
+  }
 }
 
 /// Section heading: small gold rule + title, same on every screen.
@@ -1019,8 +1389,10 @@ class OfferBanner extends StatelessWidget {
   }
 }
 
-/// Heart button for favourite salons (saved on this device).
-class FavouriteButton extends StatelessWidget {
+/// Heart button for favourite salons. Saving a favourite needs an
+/// account: a guest tap opens the login/create page, and after login
+/// the favourite saves by itself (pending work resumes).
+class FavouriteButton extends StatefulWidget {
   const FavouriteButton({
     super.key,
     required this.store,
@@ -1035,17 +1407,51 @@ class FavouriteButton extends StatelessWidget {
   final bool onDark;
 
   @override
+  State<FavouriteButton> createState() => _FavouriteButtonState();
+}
+
+class _FavouriteButtonState extends State<FavouriteButton> {
+  bool _busy = false;
+
+  Future<void> _tap() async {
+    if (_busy) return; // Double-tap guard.
+    final store = widget.store;
+    final wasFav = store.isFavourite(widget.salon);
+    setState(() => _busy = true);
+    try {
+      if (!store.isLoggedIn) {
+        final loggedIn = await ensureAccount(context, store);
+        if (!loggedIn || !mounted) return;
+        // Login sync may already have brought this favourite in;
+        // only toggle when the state is not what the tap asked for.
+        if (store.isFavourite(widget.salon) == !wasFav) return;
+      }
+      final error = await store.toggleFavourite(widget.salon);
+      if (!mounted) return;
+      if (error != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error)));
+      } else if (!wasFav) {
+        HapticFeedback.selectionClick();
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final store = widget.store;
+    final salon = widget.salon;
+    final onDark = widget.onDark;
     final fav = store.isFavourite(salon);
     final reduce = MediaQuery.disableAnimationsOf(context);
     final button = IconButton(
       tooltip: fav
           ? (store.hindi ? 'पसंदीदा से हटाओ' : 'Remove from favourites')
           : (store.hindi ? 'पसंदीदा में जोड़ो' : 'Add to favourites'),
-      onPressed: () {
-        store.toggleFavourite(salon);
-        if (!fav) HapticFeedback.selectionClick();
-      },
+      onPressed: _busy ? null : _tap,
       icon: AnimatedSwitcher(
         duration: reduce
             ? Duration.zero
@@ -1137,6 +1543,49 @@ String queueText(Salon salon, {bool hindi = false}) {
   return hindi
       ? 'अभी ${salon.currentNumber} चल रहा है · ${salon.waiting} इंतज़ार में'
       : 'Now serving ${salon.currentNumber} · ${salon.waiting} waiting';
+}
+
+/// Live strip text for the top of a salon card:
+/// "Khula · 4 waiting · lagbhag 20-40 min" / closed / paused / free.
+/// ETA range = people in queue per barber x shortest..longest active
+/// service time. It is a rough range, and says so.
+String liveStripText(Salon salon, {bool hindi = false}) {
+  if (salon.isHolidayToday) return hindi ? 'आज छुट्टी है' : 'Holiday today';
+  if (!salon.isOpen) {
+    return hindi
+        ? 'बंद · ${salon.hoursTextFor(hindi: true)}'
+        : 'Closed · ${salon.hoursText}';
+  }
+  if (salon.queuePaused) {
+    return hindi
+        ? 'खुला · नए नंबर थोड़ी देर बंद'
+        : 'Open · new tokens paused';
+  }
+  final waiting = salon.waiting;
+  if (waiting == 0) {
+    return hindi ? 'खुला · अभी खाली, सीधे आओ' : 'Open · free now, walk in';
+  }
+  final barberCount = salon.barbers.isEmpty ? 1 : salon.barbers.length;
+  final perBarber = (waiting + barberCount - 1) ~/ barberCount;
+  final pool = salon.activeServices.isNotEmpty
+      ? salon.activeServices
+      : salon.services;
+  var eta = '';
+  if (pool.isNotEmpty) {
+    final minutes = pool.map((s) => s.minutes).where((m) => m > 0).toList();
+    if (minutes.isNotEmpty) {
+      final low = perBarber * minutes.reduce((a, b) => a < b ? a : b);
+      final high = perBarber * minutes.reduce((a, b) => a > b ? a : b);
+      eta = low == high
+          ? (hindi ? ' · लगभग $low मिनट' : ' · about $low min')
+          : (hindi
+                ? ' · लगभग $low-$high मिनट'
+                : ' · about $low-$high min');
+    }
+  }
+  return hindi
+      ? 'खुला · $waiting इंतज़ार में$eta'
+      : 'Open · $waiting waiting$eta';
 }
 
 /// Fade + gentle slide page transition (detail / directions pushes).
@@ -1364,10 +1813,25 @@ class SalonListScreen extends StatefulWidget {
     super.key,
     required this.store,
     required this.onBooked,
+    this.onOpenTab,
+    this.onShowFavourites,
+    this.favouritesRequest = 0,
+    this.initialFavouritesOnly = false,
   });
 
   final HaircuttingStore store;
   final VoidCallback onBooked;
+
+  /// Shell tab switch / favourites jump, threaded to the detail and
+  /// profile screens so their menu actions land on the right tab.
+  final ValueChanged<int>? onOpenTab;
+  final VoidCallback? onShowFavourites;
+
+  /// Bumped by the shell when Profile asks for favourites; each new
+  /// value turns the favourites filter on (the tab stays mounted, so a
+  /// plain bool would not re-apply after the user toggles it off).
+  final int favouritesRequest;
+  final bool initialFavouritesOnly;
 
   @override
   State<SalonListScreen> createState() => _SalonListScreenState();
@@ -1399,6 +1863,20 @@ class _SalonListScreenState extends State<SalonListScreen> {
   /// Bumped per lookup so a slow earlier response cannot overwrite the
   /// suggestions for what the user typed later.
   int _placeSearchSeq = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _favouritesOnly = widget.initialFavouritesOnly;
+  }
+
+  @override
+  void didUpdateWidget(SalonListScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.favouritesRequest != oldWidget.favouritesRequest) {
+      _favouritesOnly = true;
+    }
+  }
 
   @override
   void dispose() {
@@ -1459,6 +1937,8 @@ class _SalonListScreenState extends State<SalonListScreen> {
           store: widget.store,
           salon: salon,
           onBooked: widget.onBooked,
+          onOpenTab: widget.onOpenTab,
+          onShowFavourites: widget.onShowFavourites,
         ),
       ),
     );
@@ -1574,6 +2054,718 @@ class _SalonListScreenState extends State<SalonListScreen> {
     );
   }
 
+  /// Refresh button in the location panel: pull the salon list again
+  /// and, when GPS is already on, take a fresh fix. It never pops a
+  /// permission dialog on its own — that is the Live location button.
+  Future<void> _refreshHome() async {
+    final store = widget.store;
+    await store.refreshFromServer();
+    if (store.hasRealLocation) {
+      await store.refreshLocation();
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          store.serverUnreachable
+              ? store.strings.serverUnreachable
+              : (store.hindi ? 'सैलून सूची ताज़ा हो गई।' : 'Salon list refreshed.'),
+        ),
+      ),
+    );
+  }
+
+  String _sortLabel(_SalonSort sort) {
+    final strings = widget.store.strings;
+    return switch (sort) {
+      _SalonSort.nearby => strings.nearbyFirst,
+      _SalonSort.rating => strings.ratingFirst,
+      _SalonSort.priceLow => strings.priceLowFirst,
+      _SalonSort.priceHigh => strings.priceHighFirst,
+    };
+  }
+
+  /// Dark charcoal location panel: place name, live-location state,
+  /// refresh, and the white search box inside it.
+  Widget _locationPanel(BuildContext context, String placeName) {
+    final store = widget.store;
+    final strings = store.strings;
+    final hindi = store.hindi;
+    final liveText = _place != null
+        ? (hindi
+              ? '${_place!.name} से दूरी दिख रही है'
+              : 'Distances are from ${_place!.name}')
+        : store.hasRealLocation
+        ? (hindi
+              ? 'Live location चालू · GPS से असली दूरी'
+              : 'Live location on · real GPS distance')
+        : (hindi
+              ? 'Live location बंद · नमूना दूरी दिख रही है'
+              : 'Live location off · sample distances shown');
+    return Container(
+      decoration: BoxDecoration(
+        gradient: Hc.charcoalGradient,
+        borderRadius: BorderRadius.circular(24),
+        border: Hc.goldEdge(0.40),
+        boxShadow: Hc.softShadow(context),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Stack(
+          children: [
+            const HeroShine(),
+            Positioned(
+              right: -34,
+              top: -46,
+              child: Container(
+                width: 140,
+                height: 140,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: gold.withValues(alpha: 0.13),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: gold.withValues(alpha: 0.18),
+                          border: Border.all(
+                            color: gold.withValues(alpha: 0.55),
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.place_outlined,
+                          color: gold,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              placeName.isNotEmpty
+                                  ? placeName
+                                  : (hindi ? 'तुम्हारे आस-पास' : 'Around you'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 21,
+                                fontWeight: FontWeight.w900,
+                                height: 1.15,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Row(
+                              children: [
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: store.hasRealLocation
+                                        ? const Color(0xFF4CAF50)
+                                        : gold,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    liveText,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(child: DemoChip(store: store)),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  // White search box inside the dark panel.
+                  TextField(
+                    controller: _searchController,
+                    onChanged: _onSearchChanged,
+                    textInputAction: TextInputAction.search,
+                    style: const TextStyle(color: ink, fontSize: 15),
+                    decoration: InputDecoration(
+                      hintText: strings.searchSalonHint,
+                      hintStyle: const TextStyle(color: Color(0xFF7A6F5F)),
+                      prefixIcon: const Icon(Icons.search, color: copper),
+                      suffixIcon: _placeSearching
+                          ? const Padding(
+                              padding: EdgeInsets.all(14),
+                              child: SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            )
+                          : _query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: strings.clearSearch,
+                              onPressed: () {
+                                _searchController.clear();
+                                _onSearchChanged('');
+                              },
+                              icon: const Icon(Icons.close, color: copper),
+                            ),
+                      filled: true,
+                      fillColor: Colors.white,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 15,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide.none,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide.none,
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: const BorderSide(color: gold, width: 1.8),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFE8C877),
+                            side: BorderSide(
+                              color: gold.withValues(alpha: 0.65),
+                            ),
+                            minimumSize: const Size(0, 46),
+                          ),
+                          onPressed: _locating ? null : _useMyLocation,
+                          icon: _locating
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Icon(
+                                  store.hasRealLocation
+                                      ? Icons.my_location
+                                      : Icons.location_searching,
+                                  size: 18,
+                                ),
+                          label: Text(
+                            strings.liveLocation,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Tooltip(
+                        message: hindi ? 'ताज़ा करो' : 'Refresh',
+                        child: InkWell(
+                          onTap: _refreshHome,
+                          customBorder: const CircleBorder(),
+                          child: Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withValues(alpha: 0.10),
+                              border: Border.all(
+                                color: gold.withValues(alpha: 0.55),
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.refresh,
+                              color: Color(0xFFE8C877),
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// One filter chip in the home row (soft pill, gold when on).
+  Widget _filterChip({
+    required String label,
+    required bool selected,
+    required ValueChanged<bool> onSelected,
+    IconData? icon,
+  }) {
+    return FilterChip(
+      avatar: icon == null ? null : Icon(icon, size: 16),
+      label: Text(label),
+      selected: selected,
+      onSelected: onSelected,
+    );
+  }
+
+  /// Listing card: tall photo on the left with the open/closed chip on
+  /// it, avatar initials + name, area, rating/offer badge, waiting and
+  /// distance, price big at the bottom-right, favourite heart in a
+  /// round button at the card's top-right corner.
+  Widget _salonCard(BuildContext context, Salon salon, int index) {
+    final store = widget.store;
+    final strings = store.strings;
+    final hindi = store.hindi;
+    final offer = salon.offer;
+    return StaggerIn(
+      index: index,
+      child: Container(
+        key: ValueKey(salon.id),
+        margin: const EdgeInsets.only(bottom: 14),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(Hc.rCard),
+          boxShadow: Hc.softShadow(context),
+        ),
+        child: Card(
+          margin: EdgeInsets.zero,
+          elevation: 0,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Hc.rCard),
+            side: BorderSide(color: _border(context)),
+          ),
+          child: InkWell(
+            onTap: () => _openSalon(salon),
+            child: Stack(
+              children: [
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        width: 116,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            SalonCover(salon: salon, height: 190),
+                            Positioned(
+                              left: 8,
+                              bottom: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: salon.isOpen
+                                      ? const Color(0xFF1E7A46)
+                                      : const Color(0xFFB3261E),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  salon.isOpen
+                                      ? (hindi ? 'खुला' : 'Open')
+                                      : (hindi ? 'बंद' : 'Closed'),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Live status strip, top of the card:
+                              // open/closed, waiting, ETA range.
+                              Padding(
+                                padding: const EdgeInsets.only(right: 42),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: (salon.isOpen &&
+                                            !salon.queuePaused &&
+                                            !salon.isHolidayToday)
+                                        ? const Color(0xFF1E7A46)
+                                              .withValues(alpha: 0.13)
+                                        : const Color(0xFFB3261E)
+                                              .withValues(alpha: 0.10),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: (salon.isOpen &&
+                                              !salon.queuePaused &&
+                                              !salon.isHolidayToday)
+                                          ? const Color(0xFF1E7A46)
+                                                .withValues(alpha: 0.5)
+                                          : const Color(0xFFB3261E)
+                                                .withValues(alpha: 0.4),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        width: 7,
+                                        height: 7,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: salon.isOpen &&
+                                                  !salon.queuePaused &&
+                                                  !salon.isHolidayToday
+                                              ? const Color(0xFF1E7A46)
+                                              : const Color(0xFFB3261E),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          liveStripText(salon, hindi: hindi),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 9),
+                              Padding(
+                                padding: const EdgeInsets.only(right: 42),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 34,
+                                      height: 34,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        gradient: Hc.charcoalGradient,
+                                        border: Border.all(
+                                          color: gold.withValues(alpha: 0.6),
+                                        ),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        initialsFor(salon.name),
+                                        maxLines: 1,
+                                        style: const TextStyle(
+                                          color: Color(0xFFE8C877),
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 9),
+                                    Expanded(
+                                      child: Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              salon.name,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 16.5,
+                                                fontWeight: FontWeight.w900,
+                                                height: 1.2,
+                                              ),
+                                            ),
+                                          ),
+                                          if (salon.verified) ...[
+                                            const SizedBox(width: 5),
+                                            VerifiedBadge(
+                                              salon: salon,
+                                              hindi: hindi,
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 7),
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.place_outlined,
+                                    size: 15,
+                                    color: _muted(context),
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Expanded(
+                                    child: Text(
+                                      salon.placeText.isNotEmpty
+                                          ? salon.placeText
+                                          : (hindi ? 'इलाका नहीं' : 'Area not set'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: _muted(context),
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: gold.withValues(alpha: 0.18),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: gold.withValues(alpha: 0.5),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.star,
+                                          size: 13,
+                                          color: Color(0xFFE3A008),
+                                        ),
+                                        const SizedBox(width: 3),
+                                        Text(
+                                          '${salon.rating.toStringAsFixed(1)} (${salon.reviewCount})',
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (offer != null)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF1E7A46)
+                                            .withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                        border: Border.all(
+                                          color: const Color(0xFF1E7A46)
+                                              .withValues(alpha: 0.45),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        hindi
+                                            ? '${offer.percent}% छूट'
+                                            : '${offer.percent}% off',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFF1E7A46),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                queueText(salon, hindi: hindi),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (salon.barberQueues.isNotEmpty) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  salon.barberQueues
+                                      .map(
+                                        (q) =>
+                                            '${q.barber}: ${q.waiting} ${hindi ? 'इंतज़ार में' : 'waiting'}',
+                                      )
+                                      .join(' · '),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: _muted(context),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                              if (salon.isOpen &&
+                                  !salon.queuePaused &&
+                                  salon.waiting > 0 &&
+                                  salon.lastToken > 0) ...[
+                                const SizedBox(height: 8),
+                                QueueProgressBar(
+                                  fraction:
+                                      salon.currentNumber / salon.lastToken,
+                                  onDark: false,
+                                ),
+                              ],
+                              const Spacer(),
+                              const SizedBox(height: 10),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Icon(
+                                              Icons.near_me_outlined,
+                                              size: 14,
+                                              color: _muted(context),
+                                            ),
+                                            const SizedBox(width: 3),
+                                            Flexible(
+                                              child: Text(
+                                                _distanceLabel(salon),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: _muted(context),
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Row(
+                                          children: [
+                                            Icon(
+                                              Icons.schedule_outlined,
+                                              size: 14,
+                                              color: _muted(context),
+                                            ),
+                                            const SizedBox(width: 3),
+                                            Flexible(
+                                              child: Text(
+                                                salon.hoursTextFor(
+                                                  hindi: hindi,
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: _muted(context),
+                                                  fontSize: 12.5,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        if (salon.isOpen &&
+                                            !salon.queuePaused &&
+                                            !salon.isHolidayToday)
+                                          Text(
+                                            '${strings.nextToken} ${salon.lastToken + 1}',
+                                            style: const TextStyle(
+                                              color: copper,
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    hindi
+                                        ? '₹${salon.cheapestPrice} से'
+                                        : '₹${salon.cheapestPrice} onwards',
+                                    textAlign: TextAlign.end,
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w900,
+                                      color: copper,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  right: 6,
+                  top: 6,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _surface(context),
+                      border: Border.all(color: _border(context)),
+                    ),
+                    child: FavouriteButton(store: store, salon: salon),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -1629,203 +2821,16 @@ class _SalonListScreenState extends State<SalonListScreen> {
           }
         }
 
+        final placeName =
+            _place?.name ??
+            store.salons
+                .map((salon) => salon.city.trim())
+                .firstWhere((city) => city.isNotEmpty, orElse: () => '');
+
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
           children: [
-            // ---- Royal hero header: layered glass/gold card ----
-            TiltCard(
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: Hc.softShadow(context),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(24),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      gradient: Hc.charcoalGradient,
-                      border: Hc.goldEdge(0.35),
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                child: Stack(
-                  children: [
-                    const HeroShine(),
-                    Positioned(
-                      right: -30,
-                      top: -40,
-                      child: Container(
-                        width: 150,
-                        height: 150,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: gold.withValues(alpha: 0.14),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      right: 34,
-                      bottom: -52,
-                      child: Container(
-                        width: 110,
-                        height: 110,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: gold.withValues(alpha: 0.35),
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  strings.nearbySalons,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: gold,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 2,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              const Spacer(),
-                              Flexible(child: DemoChip(store: store)),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            strings.heroTitle,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 28,
-                              fontWeight: FontWeight.w900,
-                              height: 1.15,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            strings.heroSub,
-                            style: const TextStyle(color: Colors.white70),
-                          ),
-                          const SizedBox(height: 16),
-                          // Glass-style live queue summary.
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.09),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: gold.withValues(alpha: 0.35),
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.18),
-                                  blurRadius: 14,
-                                  offset: const Offset(0, 6),
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.groups_outlined,
-                                  color: gold,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    store.hindi
-                                        ? '${openSalons.length} सैलून खुले · $totalWaiting इंतज़ार में'
-                                        : '${openSalons.length} salons open · $totalWaiting waiting',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                if (shortest != null)
-                                  Flexible(
-                                    child: Text(
-                                      store.hindi
-                                          ? 'सबसे छोटी लाइन: ${shortest.name}'
-                                          : 'Shortest line: ${shortest.name}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.end,
-                                      style: const TextStyle(
-                                        color: Colors.white70,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _searchController,
-              onChanged: _onSearchChanged,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                hintText: strings.searchHint,
-                prefixIcon: const Icon(Icons.search, color: copper),
-                suffixIcon: _placeSearching
-                    ? const Padding(
-                        padding: EdgeInsets.all(14),
-                        child: SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      )
-                    : _query.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: strings.clearSearch,
-                        onPressed: () {
-                          _searchController.clear();
-                          _onSearchChanged('');
-                        },
-                        icon: const Icon(Icons.close),
-                      ),
-                filled: true,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(color: _border(context)),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(color: _border(context)),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(color: copper, width: 1.6),
-                ),
-              ),
-            ),
+            _locationPanel(context, placeName),
             // City/place suggestions (OpenStreetMap). Local salon
             // matches filter the list below at the same time.
             if (_placeSuggestions.isNotEmpty) ...[
@@ -1906,150 +2911,154 @@ class _SalonListScreenState extends State<SalonListScreen> {
                 ],
               ),
             ],
-            const SizedBox(height: 12),
-            // Filter + sort bar. Wrap keeps every chip reachable on a
-            // small screen instead of overflowing sideways.
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                FilterChip(
-                  avatar: const Icon(
-                    Icons.favorite_border,
-                    size: 16,
-                    color: Color(0xFFB3261E),
+            const SizedBox(height: 14),
+            // Filter chips in one sideways row: open now, rating,
+            // free now, favourites, then the sort menu.
+            SizedBox(
+              height: 48,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  _filterChip(
+                    label: strings.openNow,
+                    icon: Icons.storefront_outlined,
+                    selected: _openOnly,
+                    onSelected: (value) => setState(() => _openOnly = value),
                   ),
-                  label: Text(strings.favourites),
-                  selected: _favouritesOnly,
-                  onSelected: (value) =>
-                      setState(() => _favouritesOnly = value),
-                ),
-                FilterChip(
-                  avatar: const Icon(Icons.storefront_outlined, size: 16),
-                  label: Text(strings.openOnly),
-                  selected: _openOnly,
-                  onSelected: (value) => setState(() => _openOnly = value),
-                ),
-                FilterChip(
-                  avatar: const Icon(Icons.event_available_outlined, size: 16),
-                  label: Text(strings.emptyNow),
-                  selected: _emptyNow,
-                  onSelected: (value) => setState(() => _emptyNow = value),
-                ),
-                FilterChip(
-                  avatar: const Icon(Icons.star, size: 16, color: gold),
-                  label: Text(strings.rating4Plus),
-                  selected: _rating4Plus,
-                  onSelected: (value) =>
-                      setState(() => _rating4Plus = value),
-                ),
-                ChoiceChip(
-                  avatar: const Icon(Icons.near_me_outlined, size: 16),
-                  label: Text(strings.nearbyFirst),
-                  selected: _sort == _SalonSort.nearby,
-                  onSelected: (_) =>
-                      setState(() => _sort = _SalonSort.nearby),
-                ),
-                ChoiceChip(
-                  avatar: const Icon(Icons.star_outline, size: 16),
-                  label: Text(strings.ratingFirst),
-                  selected: _sort == _SalonSort.rating,
-                  onSelected: (_) =>
-                      setState(() => _sort = _SalonSort.rating),
-                ),
-                ChoiceChip(
-                  avatar: const Icon(Icons.arrow_downward, size: 16),
-                  label: Text(strings.priceLowFirst),
-                  selected: _sort == _SalonSort.priceLow,
-                  onSelected: (_) =>
-                      setState(() => _sort = _SalonSort.priceLow),
-                ),
-                ChoiceChip(
-                  avatar: const Icon(Icons.arrow_upward, size: 16),
-                  label: Text(strings.priceHighFirst),
-                  selected: _sort == _SalonSort.priceHigh,
-                  onSelected: (_) =>
-                      setState(() => _sort = _SalonSort.priceHigh),
-                ),
-                if (_hasActiveFilters)
-                  TextButton.icon(
-                    onPressed: _clearFilters,
-                    icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
-                    label: Text(strings.clearFilters),
+                  const SizedBox(width: 8),
+                  _filterChip(
+                    label: strings.rating4Plus,
+                    icon: Icons.star,
+                    selected: _rating4Plus,
+                    onSelected: (value) =>
+                        setState(() => _rating4Plus = value),
                   ),
-              ],
+                  const SizedBox(width: 8),
+                  _filterChip(
+                    label: strings.emptyNow,
+                    icon: Icons.event_available_outlined,
+                    selected: _emptyNow,
+                    onSelected: (value) => setState(() => _emptyNow = value),
+                  ),
+                  const SizedBox(width: 8),
+                  _filterChip(
+                    label: strings.favourites,
+                    icon: Icons.favorite_border,
+                    selected: _favouritesOnly,
+                    onSelected: (value) async {
+                      // Favourites are account-saved: guest gets the
+                      // login page, filter turns on after login.
+                      if (value && !widget.store.isLoggedIn) {
+                        final loggedIn = await ensureAccount(
+                          context,
+                          widget.store,
+                        );
+                        if (!loggedIn || !mounted) return;
+                      }
+                      setState(() => _favouritesOnly = value);
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  PopupMenuButton<_SalonSort>(
+                    tooltip: strings.sortLabel,
+                    initialValue: _sort,
+                    onSelected: (value) => setState(() => _sort = value),
+                    itemBuilder: (context) => [
+                      for (final sort in _SalonSort.values)
+                        PopupMenuItem(
+                          value: sort,
+                          child: Row(
+                            children: [
+                              Icon(
+                                sort == _sort
+                                    ? Icons.check_circle
+                                    : Icons.circle_outlined,
+                                size: 18,
+                                color: copper,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(_sortLabel(sort)),
+                            ],
+                          ),
+                        ),
+                    ],
+                    child: Chip(
+                      avatar: const Icon(Icons.sort, size: 16),
+                      label: Text(
+                        '${strings.sortLabel}: ${_sortLabel(_sort)}',
+                      ),
+                    ),
+                  ),
+                  if (_hasActiveFilters) ...[
+                    const SizedBox(width: 4),
+                    TextButton.icon(
+                      onPressed: _clearFilters,
+                      icon: const Icon(
+                        Icons.filter_alt_off_outlined,
+                        size: 18,
+                      ),
+                      label: Text(strings.clearFilters),
+                    ),
+                  ],
+                ],
+              ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
+            // Full-width outlined map toggle (same inline map as before).
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+              ),
+              onPressed: () => setState(() => _showMap = !_showMap),
+              icon: Icon(
+                _showMap ? Icons.view_list_outlined : Icons.map_outlined,
+                size: 19,
+              ),
+              label: Text(_showMap ? strings.listView : strings.viewMap),
+            ),
+            const SizedBox(height: 18),
             Row(
               children: [
-                Flexible(
-                  child: PressScale(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                    ),
-                    onPressed: _locating ? null : _useMyLocation,
-                    icon: _locating
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Icon(
-                            store.hasRealLocation
-                                ? Icons.my_location
-                                : Icons.location_searching,
-                            size: 18,
-                          ),
-                    label: Text(
-                      store.hindi ? 'मेरी लोकेशन' : 'My location',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  ),
-                ),
-                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    _place != null
-                        ? (store.hindi
-                              ? '${_place!.name} से दूरी दिख रही है'
-                              : 'Distances are from ${_place!.name}')
-                        : store.hasRealLocation
-                        ? (store.hindi
-                              ? 'GPS दूरी चालू है · पास वाला सबसे ऊपर'
-                              : 'Real GPS distance on · nearest first')
-                        : (store.hindi
-                              ? 'दबाओ तो असली GPS दूरी से क्रम लगेगा'
-                              : 'Tap for real GPS distance sorting'),
-                    style: TextStyle(
-                      color: _muted(context),
-                      fontSize: 13,
+                    strings.nearYou,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: gold.withValues(alpha: 0.20),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: gold.withValues(alpha: 0.55)),
+                  ),
+                  child: Text(
+                    '${salons.length}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      color: copper,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            SegmentedButton<bool>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment<bool>(
-                  value: false,
-                  icon: const Icon(Icons.view_list_outlined, size: 18),
-                  label: Text(strings.listView),
-                ),
-                ButtonSegment<bool>(
-                  value: true,
-                  icon: const Icon(Icons.map_outlined, size: 18),
-                  label: Text(strings.mapView),
-                ),
-              ],
-              selected: {_showMap},
-              onSelectionChanged: (selection) =>
-                  setState(() => _showMap = selection.first),
+            const SizedBox(height: 4),
+            Text(
+              store.hindi
+                  ? '${openSalons.length} सैलून खुले · $totalWaiting इंतज़ार में'
+                        '${shortest == null ? '' : ' · सबसे छोटी लाइन: ${shortest.name}'}'
+                  : '${openSalons.length} salons open · $totalWaiting waiting'
+                        '${shortest == null ? '' : ' · Shortest line: ${shortest.name}'}',
+              style: TextStyle(color: _muted(context), fontSize: 13),
             ),
             if (store.serverUnreachable) ...[
               const SizedBox(height: 12),
@@ -2125,253 +3134,7 @@ class _SalonListScreenState extends State<SalonListScreen> {
               )
             else
               for (final (index, salon) in salons.indexed)
-              StaggerIn(
-                index: index,
-                child: Container(
-                key: ValueKey(salon.id),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(Hc.rCard),
-                  boxShadow: Hc.softShadow(context),
-                ),
-                child: Card(
-                margin: const EdgeInsets.only(bottom: 16),
-                elevation: 0,
-                clipBehavior: Clip.antiAlias,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: BorderSide(color: _border(context)),
-                ),
-                child: InkWell(
-                  onTap: () => _openSalon(salon),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Stack(
-                        children: [
-                          SalonCover(salon: salon),
-                          Positioned(
-                            left: 12,
-                            top: 12,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.45),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.star,
-                                    size: 15,
-                                    color: gold,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '${salon.rating.toStringAsFixed(1)} (${salon.reviewCount})',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            right: 12,
-                            top: 12,
-                            child: OpenBadge(
-                              isOpen: salon.isOpen,
-                              hindi: store.hindi,
-                            ),
-                          ),
-                          Positioned(
-                            right: 8,
-                            bottom: 8,
-                            child: FavouriteButton(
-                              store: store,
-                              salon: salon,
-                              onDark: true,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Row(
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          salon.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 19,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ),
-                                      if (salon.verified) ...[
-                                        const SizedBox(width: 6),
-                                        VerifiedBadge(
-                                          salon: salon,
-                                          hindi: store.hindi,
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    store.hindi
-                                        ? '₹${salon.cheapestPrice} से'
-                                        : 'From ₹${salon.cheapestPrice}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      color: copper,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Row(
-                              children: [
-                                Icon(
-                                  Icons.place_outlined,
-                                  size: 16,
-                                  color: _muted(context),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    [
-                                      if (salon.placeText.isNotEmpty)
-                                        salon.placeText,
-                                      _distanceLabel(salon),
-                                    ].join(' · '),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: _muted(context),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Icon(
-                                  Icons.schedule_outlined,
-                                  size: 16,
-                                  color: _muted(context),
-                                ),
-                                const SizedBox(width: 4),
-                                Flexible(
-                                  child: Text(
-                                    salon.hoursTextFor(hindi: store.hindi),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: _muted(context),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (salon.offer != null) ...[
-                              const SizedBox(height: 10),
-                              OfferBanner(salon: salon, hindi: store.hindi),
-                            ],
-                            const SizedBox(height: 12),
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: _border(context)),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    salon.isOpen
-                                        ? Icons.confirmation_number_outlined
-                                        : Icons.schedule_outlined,
-                                    size: 18,
-                                    color: copper,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      queueText(salon, hindi: store.hindi),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  if (salon.isOpen &&
-                                      !salon.queuePaused &&
-                                      !salon.isHolidayToday)
-                                    Text(
-                                      '${strings.nextToken} ${salon.lastToken + 1}',
-                                      style: const TextStyle(
-                                        color: copper,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            if (salon.isOpen &&
-                                !salon.queuePaused &&
-                                salon.waiting > 0 &&
-                                salon.lastToken > 0) ...[
-                              const SizedBox(height: 12),
-                              QueueProgressBar(
-                                fraction:
-                                    salon.currentNumber / salon.lastToken,
-                                onDark: false,
-                              ),
-                            ],
-                            if (salon.barberQueues.isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              Text(
-                                salon.barberQueues
-                                    .map(
-                                      (q) =>
-                                          '${q.barber}: ${q.waiting} ${store.hindi ? 'इंतज़ार में' : 'waiting'}',
-                                    )
-                                    .join(' · '),
-                                style: TextStyle(
-                                  color: _muted(context),
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                ),
-                ),
-              ),
+                _salonCard(context, salon, index),
           ],
         );
       },
@@ -2389,6 +3152,8 @@ class SalonDetailScreen extends StatefulWidget {
     this.initialName = '',
     this.initialPhone = '',
     this.initialBarber = '',
+    this.onOpenTab,
+    this.onShowFavourites,
   });
 
   final HaircuttingStore store;
@@ -2400,6 +3165,8 @@ class SalonDetailScreen extends StatefulWidget {
   final String initialName;
   final String initialPhone;
   final String initialBarber;
+  final ValueChanged<int>? onOpenTab;
+  final VoidCallback? onShowFavourites;
 
   @override
   State<SalonDetailScreen> createState() => _SalonDetailScreenState();
@@ -2430,10 +3197,12 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _nameController.text = widget.initialName;
+    _nameController.text = widget.initialName.isNotEmpty
+        ? widget.initialName
+        : widget.store.displayName;
     _phoneController.text = widget.initialPhone.isNotEmpty
         ? widget.initialPhone
-        : widget.store.customerPhone;
+        : widget.store.displayPhone;
     if (widget.initialBarber.isNotEmpty &&
         widget.salon.barbers.contains(widget.initialBarber)) {
       _barber = widget.initialBarber;
@@ -2477,6 +3246,27 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
             : 'Paste a valid style photo link (https://...), or leave it empty.',
       );
       return;
+    }
+    // Booking gate (user rule): no account -> login/create page with
+    // a small "token without account" option. The form underneath
+    // keeps every field; after login the booking continues by itself.
+    var guestBooking = false;
+    if (!widget.store.isLoggedIn) {
+      setState(() => _booking = true);
+      final gate = await ensureAccountForBooking(context, widget.store);
+      if (!mounted) return;
+      setState(() => _booking = false);
+      if (gate == AccountGateResult.cancelled) return;
+      guestBooking = gate == AccountGateResult.guest;
+      if (gate == AccountGateResult.loggedIn) {
+        // Fill empty fields from the account; typed text never flies.
+        if (_nameController.text.trim().isEmpty) {
+          _nameController.text = widget.store.displayName;
+        }
+        if (_phoneController.text.trim().isEmpty) {
+          _phoneController.text = widget.store.displayPhone;
+        }
+      }
     }
     final nameError = validateCustomerName(
       _nameController.text,
@@ -2525,6 +3315,12 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                   : 'This salon is closed right now.')),
       );
       return;
+    }
+    if (guestBooking && mounted) {
+      // Clear, once: this token is not saved in any account.
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(widget.store.strings.guestTokenNote)),
+      );
     }
     Navigator.of(context).pop();
     widget.onBooked();
@@ -2708,7 +3504,25 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
         return Scaffold(
           appBar: AppBar(
             title: Text(salon.name),
-            actions: [FavouriteButton(store: store, salon: salon)],
+            actions: [
+              FavouriteButton(store: store, salon: salon),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Center(
+                  child: ProfileAvatarButton(
+                    initials: initialsFor(store.displayName),
+                    hindi: store.hindi,
+                    size: 38,
+                    onTap: () => openProfile(
+                      context,
+                      store,
+                      onOpenTab: widget.onOpenTab,
+                      onShowFavourites: widget.onShowFavourites,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -3026,7 +3840,16 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              DirectionsCard(store: store, salon: salon),
+              DirectionsCard(
+                store: store,
+                salon: salon,
+                onProfileTap: () => openProfile(
+                  context,
+                  store,
+                  onOpenTab: widget.onOpenTab,
+                  onShowFavourites: widget.onShowFavourites,
+                ),
+              ),
               const SizedBox(height: 20),
               SectionTitle(strings.chooseService),
               const SizedBox(height: 10),
@@ -3267,7 +4090,22 @@ class _SalonDetailScreenState extends State<SalonDetailScreen> {
                 const SizedBox(height: 8),
                 Text(
                   _formError!,
-                  style: const TextStyle(color: Color(0xFFB3261E)),
+                  style: const TextStyle(
+                    color: Color(0xFFB3261E),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                // Backend down / rejected: explicit retry, form intact.
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                    ),
+                    onPressed: canBook && !_booking ? _book : null,
+                    icon: const Icon(Icons.refresh_outlined),
+                    label: Text(strings.retry),
+                  ),
                 ),
               ],
               const SizedBox(height: 16),
@@ -3591,10 +4429,61 @@ class _QueueStat extends StatelessWidget {
   }
 }
 
-class MyBookingScreen extends StatefulWidget {
-  const MyBookingScreen({super.key, required this.store});
+/// Full-screen save-gate shown instead of a saved-data screen when
+/// the user is a guest: login/create button opens the account page,
+/// and after login this same screen rebuilds with the real content.
+class AccountGateView extends StatelessWidget {
+  const AccountGateView({
+    super.key,
+    required this.store,
+    required this.title,
+    required this.subtitle,
+  });
 
   final HaircuttingStore store;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = store.strings;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+      children: [
+        EmptyState(
+          icon: Icons.lock_outline,
+          title: title,
+          subtitle: subtitle,
+        ),
+        const SizedBox(height: 18),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(54),
+          ),
+          onPressed: () => ensureAccount(context, store),
+          icon: const Icon(Icons.person_outline),
+          label: Text('${strings.loginTitle} / ${strings.createAccount}'),
+        ),
+      ],
+    );
+  }
+}
+
+class MyBookingScreen extends StatefulWidget {
+  const MyBookingScreen({
+    super.key,
+    required this.store,
+    this.onGoHome,
+    this.onOpenTab,
+    this.onShowFavourites,
+  });
+
+  final HaircuttingStore store;
+
+  /// Empty-state "Home" button; null on standalone pages (pops instead).
+  final VoidCallback? onGoHome;
+  final ValueChanged<int>? onOpenTab;
+  final VoidCallback? onShowFavourites;
 
   @override
   State<MyBookingScreen> createState() => _MyBookingScreenState();
@@ -3795,6 +4684,19 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
         final salon = widget.store.bookedSalon;
         final store = widget.store;
         final strings = store.strings;
+        // Save-gate: My Bookings needs an account. A guest WITH a
+        // live token still sees that token below (with a login
+        // banner) — hiding a token they just took would strand them;
+        // a guest with nothing saved gets the login gate.
+        if (!store.isLoggedIn && booking == null) {
+          return AccountGateView(
+            store: store,
+            title: strings.myBookingsTab,
+            subtitle: store.hindi
+                ? 'तुम्हारी बुकिंग अकाउंट में सेव होती है। लॉगिन करो, बुकिंग यहाँ दिखेगी।'
+                : 'Your bookings are saved in your account. Log in and they will show here.',
+          );
+        }
         if (booking == null || salon == null) {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -3807,8 +4709,30 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                     : 'Pick a nearby salon and book your number.',
               ),
               Center(child: DemoChip(store: store)),
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                ),
+                onPressed: () {
+                  final goHome = widget.onGoHome;
+                  if (goHome != null) {
+                    goHome();
+                  } else if (Navigator.of(context).canPop()) {
+                    Navigator.of(context).pop();
+                  }
+                },
+                icon: const Icon(Icons.storefront_outlined),
+                label: Text(
+                  store.hindi ? 'होम पर सैलून देखो' : 'See salons on Home',
+                ),
+              ),
               const SizedBox(height: 24),
-              _BookingHistorySection(store: store),
+              _BookingHistorySection(
+                store: store,
+                onOpenTab: widget.onOpenTab,
+                onShowFavourites: widget.onShowFavourites,
+              ),
             ],
           );
         }
@@ -3834,19 +4758,63 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    strings.myBooking,
+                    strings.myBookingsTab,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 26,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                Flexible(child: DemoChip(store: store)),
+                // Status pill, top-right of the booking card area.
+                _BookingStatusChip(
+                  status: store.isDone
+                      ? 'done'
+                      : store.isMyTurn
+                      ? 'serving'
+                      : booking.status,
+                  hindi: store.hindi,
+                ),
               ],
             ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: DemoChip(store: store),
+            ),
+            if (!store.isLoggedIn) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                decoration: BoxDecoration(
+                  color: gold.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: gold.withValues(alpha: 0.55)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      strings.guestTokenNote,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                      ),
+                      onPressed: () => ensureAccount(context, store),
+                      child: Text(
+                        '${strings.loginTitle} / ${strings.createAccount}',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             AnimatedSize(
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
@@ -4214,7 +5182,67 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            DirectionsCard(store: store, salon: salon),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 52),
+                    ),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        fadeSlideRoute(
+                          SalonDetailScreen(
+                            store: store,
+                            salon: salon,
+                            onBooked: () => widget.onOpenTab?.call(1),
+                            onOpenTab: widget.onOpenTab,
+                            onShowFavourites: widget.onShowFavourites,
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.groups_outlined, size: 19),
+                    label: Text(
+                      store.hindi ? 'Live कतार खोलो' : 'Open live queue',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 52),
+                    ),
+                    // Pending booking: confirm dialog first (with reason).
+                    onPressed: store.isDone
+                        ? () => store.cancelBooking()
+                        : _cancelWithReason,
+                    icon: const Icon(Icons.event_busy_outlined, size: 19),
+                    label: Text(
+                      store.isDone
+                          ? strings.clearBooking
+                          : strings.cancelBooking,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            DirectionsCard(
+              store: store,
+              salon: salon,
+              onProfileTap: () => openProfile(
+                context,
+                store,
+                onOpenTab: widget.onOpenTab,
+                onShowFavourites: widget.onShowFavourites,
+              ),
+            ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
@@ -4395,17 +5423,12 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                 ),
               ],
             ],
-            const SizedBox(height: 20),
-            OutlinedButton(
-              onPressed: store.isDone
-                  ? () => store.cancelBooking()
-                  : _cancelWithReason,
-              child: Text(
-                store.isDone ? strings.clearBooking : strings.cancelBooking,
-              ),
-            ),
             const SizedBox(height: 28),
-            _BookingHistorySection(store: store),
+            _BookingHistorySection(
+              store: store,
+              onOpenTab: widget.onOpenTab,
+              onShowFavourites: widget.onShowFavourites,
+            ),
           ],
         );
       },
@@ -4417,9 +5440,15 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
 /// Online the list comes from bookings/history; in demo mode it is
 /// this device's saved bookings.
 class _BookingHistorySection extends StatefulWidget {
-  const _BookingHistorySection({required this.store});
+  const _BookingHistorySection({
+    required this.store,
+    this.onOpenTab,
+    this.onShowFavourites,
+  });
 
   final HaircuttingStore store;
+  final ValueChanged<int>? onOpenTab;
+  final VoidCallback? onShowFavourites;
 
   @override
   State<_BookingHistorySection> createState() =>
@@ -4498,13 +5527,15 @@ class _BookingHistorySectionState extends State<_BookingHistorySection> {
         SalonDetailScreen(
           store: store,
           salon: salon,
-          onBooked: () {},
+          onBooked: () => widget.onOpenTab?.call(1),
           initialServiceNames: entry.services.isNotEmpty
               ? entry.services
               : [entry.serviceName],
           initialName: entry.customerName,
           initialPhone: entry.customerPhone,
           initialBarber: entry.barber,
+          onOpenTab: widget.onOpenTab,
+          onShowFavourites: widget.onShowFavourites,
         ),
       ),
     );
@@ -4795,9 +5826,20 @@ Future<void> showRecoveryCodeDialog(
 }
 
 class OwnerLoginScreen extends StatefulWidget {
-  const OwnerLoginScreen({super.key, required this.store});
+  const OwnerLoginScreen({
+    super.key,
+    required this.store,
+    this.onLoggedIn,
+    this.initialUsername = '',
+  });
 
   final HaircuttingStore store;
+
+  /// Called after a successful login when this screen was pushed (the
+  /// wrapper swaps in the owner panel). Null in the old tab position,
+  /// where the shell itself swapped the page.
+  final VoidCallback? onLoggedIn;
+  final String initialUsername;
 
   @override
   State<OwnerLoginScreen> createState() => _OwnerLoginScreenState();
@@ -4825,6 +5867,14 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
   double? _regLatitude;
   double? _regLongitude;
   bool _capturingLocation = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialUsername.isNotEmpty) {
+      _usernameController.text = widget.initialUsername;
+    }
+  }
 
   Future<void> _captureRegisterLocation() async {
     if (_capturingLocation) return;
@@ -4973,8 +6023,11 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen> {
                 ? 'यूज़रनेम या पासवर्ड ग़लत है। फिर कोशिश करो।'
                 : 'Wrong username or password. Please try again.'),
       );
+    } else {
+      // Pushed from Profile / List Salon: the wrapper swaps in the
+      // owner panel. In a tab the shell did the same on notify.
+      widget.onLoggedIn?.call();
     }
-    // On success the store notifies and HomeShell swaps in the panel.
   }
 
   @override
@@ -5285,6 +6338,48 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
   /// True while a NEXT/skip/no-show request is in flight. Without this a
   /// double-tap online sends two queue actions and skips a customer.
   bool _queueBusy = false;
+  bool _pauseBusy = false;
+
+  /// Walk-in form anchor: the big Walk-in button scrolls to it.
+  final _walkInKey = GlobalKey();
+
+  Future<void> _togglePause() async {
+    if (_pauseBusy) return; // Double-tap guard.
+    setState(() => _pauseBusy = true);
+    final salon = widget.salon;
+    final error = await widget.store.setQueuePaused(
+      salon,
+      !salon.queuePaused,
+    );
+    if (!mounted) return;
+    setState(() => _pauseBusy = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          error ??
+              (salon.queuePaused
+                  ? (widget.store.hindi
+                        ? 'कतार रोक दी। नए नंबर बंद।'
+                        : 'Queue paused. No new tokens.')
+                  : (widget.store.hindi
+                        ? 'कतार फिर चालू।'
+                        : 'Queue running again.')),
+        ),
+      ),
+    );
+  }
+
+  void _scrollToWalkIn() {
+    final target = _walkInKey.currentContext;
+    if (target != null) {
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeOutCubic,
+        alignment: 0.05,
+      );
+    }
+  }
 
   Future<void> _queueAction(String action) async {
     if (_queueBusy) return;
@@ -5720,8 +6815,82 @@ class _SalonPanelScreenState extends State<SalonPanelScreen> {
               textAlign: TextAlign.center,
               style: TextStyle(color: _muted(context)),
             ),
+            const SizedBox(height: 14),
+            // Big clear owner actions next to NEXT: Walk-in, Skip,
+            // Pause/Resume. Same actions as the detailed cards below.
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 58),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                    ),
+                    onPressed: _scrollToWalkIn,
+                    icon: const Icon(Icons.directions_walk_outlined),
+                    label: Text(
+                      store.hindi ? 'वॉक-इन' : 'Walk-in',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 58),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                    ),
+                    onPressed: salon.isOpen && !queueEmpty && !_queueBusy
+                        ? () => _queueAction('skip')
+                        : null,
+                    icon: const Icon(Icons.skip_next_outlined),
+                    label: Text(
+                      store.hindi ? 'छोड़ो' : 'Skip',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 58),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                    ),
+                    onPressed: _pauseBusy ? null : _togglePause,
+                    icon: Icon(
+                      salon.queuePaused
+                          ? Icons.play_arrow_outlined
+                          : Icons.pause_circle_outline,
+                    ),
+                    label: Text(
+                      salon.queuePaused
+                          ? (store.hindi ? 'चालू करो' : 'Resume')
+                          : (store.hindi ? 'रोको' : 'Pause'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
             _OwnerExtrasSection(
-              key: ValueKey('queue-${salon.id}'),
+              key: _walkInKey,
               store: store,
               salon: salon,
               group: _OwnerGroup.queue,
@@ -7764,6 +8933,1574 @@ class _BookingStatusChip extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(color: color, fontWeight: FontWeight.w700),
       ),
+    );
+  }
+}
+
+/// Profile screen, opened from the round avatar in the header's right
+/// corner. Name/phone are remembered on this device only (learned from
+/// the last booking, editable here) — there is no customer account.
+/// Menu is grouped white cards: title, subtitle, chevron.
+class ProfileScreen extends StatelessWidget {
+  const ProfileScreen({
+    super.key,
+    required this.store,
+    this.onOpenTab,
+    this.onShowFavourites,
+  });
+
+  final HaircuttingStore store;
+  final ValueChanged<int>? onOpenTab;
+  final VoidCallback? onShowFavourites;
+
+  void _goTab(BuildContext context, int tab) {
+    final openTab = onOpenTab;
+    if (openTab != null) {
+      Navigator.of(context).pop();
+      openTab(tab);
+      return;
+    }
+    // Standalone (no shell tabs behind us): push the page itself.
+    final Widget page = switch (tab) {
+      1 => Scaffold(
+        appBar: AppHeader(
+          initials: initialsFor(store.displayName),
+          hindi: store.hindi,
+          showBack: true,
+          onProfileTap: () => Navigator.of(context).pop(),
+        ),
+        body: MyBookingScreen(
+          store: store,
+          onOpenTab: onOpenTab,
+          onShowFavourites: onShowFavourites,
+        ),
+      ),
+      2 => Scaffold(
+        appBar: AppHeader(
+          initials: initialsFor(store.displayName),
+          hindi: store.hindi,
+          showBack: true,
+          onProfileTap: () => Navigator.of(context).pop(),
+        ),
+        body: ListSalonScreen(
+          store: store,
+          onOpenTab: onOpenTab,
+          onShowFavourites: onShowFavourites,
+        ),
+      ),
+      _ => Scaffold(
+        appBar: AppHeader(
+          initials: initialsFor(store.displayName),
+          hindi: store.hindi,
+          showBack: true,
+          onProfileTap: () => Navigator.of(context).pop(),
+        ),
+        body: SalonListScreen(
+          store: store,
+          onBooked: () => _goTab(context, 1),
+          onOpenTab: onOpenTab,
+          onShowFavourites: onShowFavourites,
+        ),
+      ),
+    };
+    Navigator.of(context).push(fadeSlideRoute(page));
+  }
+
+  void _showFavourites(BuildContext context) {
+    final show = onShowFavourites;
+    if (show != null) {
+      Navigator.of(context).pop();
+      show();
+      return;
+    }
+    Navigator.of(context).push(
+      fadeSlideRoute(
+        Scaffold(
+          appBar: AppHeader(
+            initials: initialsFor(store.displayName),
+            hindi: store.hindi,
+            showBack: true,
+            onProfileTap: () => Navigator.of(context).pop(),
+          ),
+          body: SalonListScreen(
+            store: store,
+            onBooked: () => _goTab(context, 1),
+            initialFavouritesOnly: true,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _editProfile(BuildContext context) async {
+    final hindi = store.hindi;
+    final nameController = TextEditingController(text: store.displayName);
+    final phoneController = TextEditingController(text: store.displayPhone);
+    String? error;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              title: Text(hindi ? 'नाम और फ़ोन बदलो' : 'Edit name and phone'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      hindi
+                          ? 'नाम-फ़ोन बुकिंग में अपने आप भर जाएगा। अकाउंट का फ़ोन बदलना हो तो नए नंबर से नया अकाउंट बनाना होगा।'
+                          : 'Name and phone fill into bookings automatically. To change the account phone, create an account with the new number.',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    const SizedBox(height: 14),
+                    LabelledField(
+                      label: store.strings.yourName,
+                      controller: nameController,
+                      hint: hindi ? 'तुम्हारा नाम' : 'Your name',
+                      textCapitalization: TextCapitalization.words,
+                    ),
+                    LabelledField(
+                      label: store.strings.phoneNumber,
+                      controller: phoneController,
+                      hint: store.strings.phoneHint,
+                      keyboardType: TextInputType.phone,
+                    ),
+                    if (error != null)
+                      Text(
+                        error!,
+                        style: const TextStyle(color: Color(0xFFB3261E)),
+                      ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: Text(hindi ? 'रहने दो' : 'Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    final name = nameController.text.trim();
+                    final phone = phoneController.text.trim();
+                    if (name.isNotEmpty &&
+                        validateCustomerName(name, hindi: hindi) != null) {
+                      setDialogState(
+                        () => error = validateCustomerName(
+                          name,
+                          hindi: hindi,
+                        ),
+                      );
+                      return;
+                    }
+                    if (phone.isNotEmpty &&
+                        validateCustomerPhone(phone, hindi: hindi) != null) {
+                      setDialogState(
+                        () => error = validateCustomerPhone(
+                          phone,
+                          hindi: hindi,
+                        ),
+                      );
+                      return;
+                    }
+                    Navigator.of(dialogContext).pop(true);
+                  },
+                  child: Text(hindi ? 'सेव करो' : 'Save'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    final name = nameController.text;
+    final phone = phoneController.text;
+    nameController.dispose();
+    phoneController.dispose();
+    if (saved != true) return;
+    await store.setProfile(name: name, phone: phone);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            hindi ? 'प्रोफ़ाइल सेव हो गई।' : 'Profile saved on this phone.',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final strings = store.strings;
+        final hindi = store.hindi;
+        final name = store.displayName;
+        final phone = store.displayPhone;
+        final booking = store.booking;
+        final bookedSalon = store.bookedSalon;
+        final ownerSalon = store.ownerSalon;
+        return Scaffold(
+          appBar: AppHeader(
+            initials: initialsFor(name),
+            hindi: hindi,
+            showBack: true,
+            onProfileTap: () {},
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+            children: [
+              // Identity card: avatar, name, phone, edit.
+              Container(
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+                decoration: BoxDecoration(
+                  gradient: Hc.charcoalGradient,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Hc.goldEdge(0.45),
+                  boxShadow: Hc.softShadow(context),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: const LinearGradient(
+                          colors: [gold, Color(0xFFE8C877)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.65),
+                          width: 1.6,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: name.isEmpty
+                          ? const Icon(
+                              Icons.person_outline,
+                              size: 34,
+                              color: ink,
+                            )
+                          : Text(
+                              initialsFor(name),
+                              style: const TextStyle(
+                                color: ink,
+                                fontSize: 23,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name.isNotEmpty
+                                ? name
+                                : (hindi ? 'नाम जोड़ो' : 'Add your name'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            phone.isNotEmpty
+                                ? phone
+                                : (hindi
+                                      ? 'फ़ोन नंबर अभी याद नहीं है'
+                                      : 'Phone not saved yet'),
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            store.isLoggedIn
+                                ? (hindi
+                                      ? 'अकाउंट से लॉगिन है · बुकिंग सेव होती है'
+                                      : 'Logged in · bookings are saved')
+                                : (hindi
+                                      ? 'बिना अकाउंट · सेव नहीं होगा'
+                                      : 'Guest · nothing is saved'),
+                            style: const TextStyle(
+                              color: Colors.white60,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: hindi ? 'बदलो' : 'Edit',
+                      onPressed: () => _editProfile(context),
+                      icon: const Icon(
+                        Icons.edit_outlined,
+                        color: Color(0xFFE8C877),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Center(child: DemoChip(store: store)),
+              const SizedBox(height: 18),
+              MenuGroup(
+                children: [
+                  MenuRow(
+                    icon: Icons.confirmation_number_outlined,
+                    title: strings.myBookingsTab,
+                    subtitle: booking != null && bookedSalon != null
+                        ? (hindi
+                              ? 'टोकन ${booking.token} · ${bookedSalon.name}'
+                              : 'Token ${booking.token} · ${bookedSalon.name}')
+                        : (hindi
+                              ? 'आज की बुकिंग और पुरानी बुकिंग'
+                              : "Today's booking and past bookings"),
+                    onTap: () => _goTab(context, 1),
+                  ),
+                  MenuRow(
+                    icon: Icons.favorite_border,
+                    title: strings.favourites,
+                    subtitle: hindi
+                        ? '${store.favouriteIds.length} सैलून पसंद में हैं'
+                        : '${store.favouriteIds.length} salons saved',
+                    onTap: () => _showFavourites(context),
+                  ),
+                  MenuRow(
+                    icon: Icons.add_business_outlined,
+                    title: strings.listSalonTab,
+                    subtitle: store.accountSalon != null
+                        ? (hindi
+                              ? 'तुम्हारा सैलून: ${store.accountSalon!.name} · बदलो'
+                              : 'Your salon: ${store.accountSalon!.name} · edit')
+                        : (hindi
+                              ? 'अपना सैलून जोड़ो, ग्राहक बुक करेंगे'
+                              : 'List your salon, customers will book'),
+                    onTap: () => _goTab(context, 2),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              MenuGroup(
+                children: [
+                  MenuRow(
+                    icon: Icons.admin_panel_settings_outlined,
+                    title: ownerSalon != null
+                        ? (hindi ? 'सैलून पैनल' : 'Salon panel')
+                        : strings.ownerLogin,
+                    subtitle: ownerSalon != null
+                        ? ownerSalon.name
+                        : (hindi
+                              ? 'अपने सैलून की कतार संभालो'
+                              : 'Manage your salon queue'),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        fadeSlideRoute(
+                          OwnerAccessPage(
+                            store: store,
+                            onOpenTab: onOpenTab,
+                            onShowFavourites: onShowFavourites,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  MenuRow(
+                    icon: Icons.language_outlined,
+                    title: hindi ? 'भाषा' : 'Language',
+                    subtitle: hindi ? 'हिंदी / English' : 'English / Hindi',
+                    trailing: SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      style: SegmentedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('EN')),
+                        ButtonSegment(value: true, label: Text('हिंदी')),
+                      ],
+                      selected: {store.hindi},
+                      onSelectionChanged: (selection) =>
+                          store.setHindi(selection.first),
+                    ),
+                  ),
+                  MenuRow(
+                    icon: Icons.dark_mode_outlined,
+                    title: strings.themeLabel,
+                    subtitle: switch (store.themeMode) {
+                      AppThemeMode.system => strings.themeSystem,
+                      AppThemeMode.light => strings.themeLight,
+                      AppThemeMode.dark => strings.themeDark,
+                    },
+                    trailing: PopupMenuButton<AppThemeMode>(
+                      tooltip: strings.themeLabel,
+                      initialValue: store.themeMode,
+                      onSelected: store.setThemeMode,
+                      itemBuilder: (context) => [
+                        PopupMenuItem(
+                          value: AppThemeMode.system,
+                          child: Text(strings.themeSystem),
+                        ),
+                        PopupMenuItem(
+                          value: AppThemeMode.light,
+                          child: Text(strings.themeLight),
+                        ),
+                        PopupMenuItem(
+                          value: AppThemeMode.dark,
+                          child: Text(strings.themeDark),
+                        ),
+                      ],
+                      child: Chip(
+                        label: Text(switch (store.themeMode) {
+                          AppThemeMode.system => strings.themeSystem,
+                          AppThemeMode.light => strings.themeLight,
+                          AppThemeMode.dark => strings.themeDark,
+                        }),
+                      ),
+                    ),
+                  ),
+                  if (store.isLoggedIn)
+                    MenuRow(
+                      icon: Icons.logout_outlined,
+                      title: strings.logoutAccount,
+                      subtitle: store.displayPhone,
+                      onTap: () async {
+                        await store.logoutAccount();
+                        if (context.mounted) {
+                          Navigator.of(context).pop();
+                        }
+                      },
+                    ),
+                  MenuRow(
+                    icon: Icons.help_outline,
+                    title: hindi ? 'मदद / गाइड' : 'Help / guide',
+                    subtitle: hindi
+                        ? 'बुकिंग, टोकन और कतार कैसे चलती है'
+                        : 'How booking, token and queue work',
+                    onTap: () {
+                      Navigator.of(context).push(
+                        fadeSlideRoute(HelpGuideScreen(store: store)),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Short how-it-works guide, opened from Profile.
+class HelpGuideScreen extends StatelessWidget {
+  const HelpGuideScreen({super.key, required this.store});
+
+  final HaircuttingStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final hindi = store.hindi;
+    final steps = hindi
+        ? const [
+            (
+              Icons.storefront_outlined,
+              'सैलून चुनो',
+              'होम पर पास के सैलून देखो। खुला/बंद, इंतज़ार में कितने लोग और दाम कार्ड पर दिखता है। मैप से भी देख सकते हो।',
+            ),
+            (
+              Icons.confirmation_number_outlined,
+              'नंबर बुक करो',
+              'सर्विस और बार्बर चुनो, नाम-फ़ोन डालो। टोकन नंबर मिलेगा — लाइन में खड़े रहने की ज़रूरत नहीं।',
+            ),
+            (
+              Icons.groups_outlined,
+              'Live कतार देखो',
+              'मेरी बुकिंग में दिखेगा आगे कितने लोग हैं। बारी पास आने पर फ़ोन पर सूचना आएगी। प्रूफ़ कोड कुर्सी पर बताना।',
+            ),
+            (
+              Icons.event_busy_outlined,
+              'रद्द करना हो तो',
+              'मेरी बुकिंग से बुकिंग रद्द करो और वजह बताओ, ताकि सैलून को पता चले।',
+            ),
+            (
+              Icons.add_business_outlined,
+              'अपना सैलून जोड़ो',
+              'सैलून जोड़ें टैब से कोई भी सैलून मालिक अपना सैलून, सर्विस, बार्बर और समय जोड़ सकता है। फिर Owner login से कतार संभालो।',
+            ),
+          ]
+        : const [
+            (
+              Icons.storefront_outlined,
+              'Pick a salon',
+              'Home shows nearby salons with open/closed, how many are waiting and prices on the card. You can also view them on the map.',
+            ),
+            (
+              Icons.confirmation_number_outlined,
+              'Book your number',
+              'Choose a service and barber, enter name and phone. You get a token number — no standing in line.',
+            ),
+            (
+              Icons.groups_outlined,
+              'Watch the live queue',
+              'My Bookings shows how many people are ahead. You get a phone notification when your turn is near. Tell the proof code at the chair.',
+            ),
+            (
+              Icons.event_busy_outlined,
+              'Need to cancel?',
+              'Cancel from My Bookings and tell the reason, so the salon knows.',
+            ),
+            (
+              Icons.add_business_outlined,
+              'List your salon',
+              'From the List Salon tab any salon owner can add their salon, services, barbers and timings, then manage the queue with Owner login.',
+            ),
+          ];
+    return Scaffold(
+      appBar: AppHeader(
+        initials: initialsFor(store.displayName),
+        hindi: hindi,
+        showBack: true,
+        onProfileTap: () => Navigator.of(context).pop(),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+        children: [
+          Text(
+            hindi ? 'मदद / गाइड' : 'Help / guide',
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 14),
+          for (final (icon, title, body) in steps) ...[
+            SectionCard(
+              icon: icon,
+              title: title,
+              child: Text(
+                body,
+                style: TextStyle(color: _muted(context), height: 1.45),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Owner login / panel as a pushed page (from Profile or List Salon).
+/// The store notifies on login/logout, so this swaps between the login
+/// form and the panel by itself — the same swap the old owner tab did.
+class OwnerAccessPage extends StatelessWidget {
+  const OwnerAccessPage({
+    super.key,
+    required this.store,
+    this.onOpenTab,
+    this.onShowFavourites,
+    this.initialUsername = '',
+  });
+
+  final HaircuttingStore store;
+  final ValueChanged<int>? onOpenTab;
+  final VoidCallback? onShowFavourites;
+  final String initialUsername;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final ownerSalon = store.ownerSalon;
+        return Scaffold(
+          appBar: AppHeader(
+            initials: initialsFor(store.displayName),
+            hindi: store.hindi,
+            showBack: true,
+            onProfileTap: () => openProfile(
+              context,
+              store,
+              onOpenTab: onOpenTab,
+              onShowFavourites: onShowFavourites,
+            ),
+          ),
+          body: store.isOwnerLoggedIn && ownerSalon != null
+              ? SalonPanelScreen(
+                  store: store,
+                  salon: ownerSalon,
+                  isActive: true,
+                )
+              : OwnerLoginScreen(
+                  store: store,
+                  initialUsername: initialUsername,
+                ),
+        );
+      },
+    );
+  }
+}
+
+/// One editable service row in the list-your-salon form.
+class _ServiceRow {
+  _ServiceRow(String name, String price, String minutes)
+    : nameController = TextEditingController(text: name),
+      priceController = TextEditingController(text: price),
+      minutesController = TextEditingController(text: minutes);
+
+  final TextEditingController nameController;
+  final TextEditingController priceController;
+  final TextEditingController minutesController;
+
+  void dispose() {
+    nameController.dispose();
+    priceController.dispose();
+    minutesController.dispose();
+  }
+}
+
+/// List Salon tab: anyone can add their own salon. Section cards with
+/// the label above each input and a sticky save bar at the bottom.
+/// Uses the existing register flow (POST /api/salons/register online,
+/// local demo salon offline) — services, barbers, timings, photo link
+/// and WhatsApp are the optional fields that endpoint already accepts.
+class ListSalonScreen extends StatefulWidget {
+  const ListSalonScreen({
+    super.key,
+    required this.store,
+    this.onOpenTab,
+    this.onShowFavourites,
+  });
+
+  final HaircuttingStore store;
+  final ValueChanged<int>? onOpenTab;
+  final VoidCallback? onShowFavourites;
+
+  @override
+  State<ListSalonScreen> createState() => _ListSalonScreenState();
+}
+
+class _ListSalonScreenState extends State<ListSalonScreen> {
+  final _nameController = TextEditingController();
+  final _cityController = TextEditingController();
+  final _areaController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _whatsappController = TextEditingController();
+  final _usernameController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _upiController = TextEditingController();
+  final _photoController = TextEditingController();
+  final _openingController = TextEditingController(text: '9:00 AM');
+  final _closingController = TextEditingController(text: '9:00 PM');
+  final _barbersController = TextEditingController();
+  final List<_ServiceRow> _services = [_ServiceRow('Haircut', '150', '20')];
+
+  double? _latitude;
+  double? _longitude;
+  bool _capturingLocation = false;
+  bool _busy = false;
+  String? _message;
+  bool _done = false;
+
+  /// Uploaded photo (compressed JPEG data URI), '' when none picked.
+  /// Publishing without a photo is fine.
+  String _photoDataUri = '';
+  bool _photoPicking = false;
+  bool _photoRemoved = false;
+
+  /// Salon id the form was prefilled for (edit mode). One account,
+  /// one salon: when the account already has a salon this form edits
+  /// it instead of listing a second one.
+  String _prefilledFor = '';
+
+  bool get _editMode => widget.store.accountSalon != null;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.addListener(_maybePrefill);
+    _maybePrefill();
+  }
+
+  /// Prefills the form from the account's salon once it is known
+  /// (login sync can land after this tab first builds). Never
+  /// clobbers a form the user already started typing in for a
+  /// different salon.
+  void _maybePrefill() {
+    final salon = widget.store.accountSalon;
+    if (salon == null || _prefilledFor == salon.id) return;
+    _prefilledFor = salon.id;
+    // Form already typed in (guest filled it, then logged in):
+    // never throw their typing away. Save becomes an edit of the
+    // account's salon with exactly what they typed.
+    if (_nameController.text.trim().isNotEmpty) return;
+    _nameController.text = salon.name;
+    _cityController.text = salon.city;
+    _areaController.text = salon.area;
+    _phoneController.text = salon.phone;
+    _whatsappController.text = salon.whatsapp;
+    _upiController.text = salon.upiId;
+    _openingController.text = salon.openTime;
+    _closingController.text = salon.closeTime;
+    _barbersController.text = salon.barbers.join(', ');
+    _latitude = salon.latitude;
+    _longitude = salon.longitude;
+    _photoDataUri = salon.photoUrl.startsWith('data:')
+        ? salon.photoUrl
+        : '';
+    _photoController.text = salon.photoUrl.startsWith('data:')
+        ? ''
+        : salon.photoUrl;
+    _photoRemoved = false;
+    for (final row in _services) {
+      row.dispose();
+    }
+    _services
+      ..clear()
+      ..addAll(
+        salon.services.isEmpty
+            ? [_ServiceRow('Haircut', '150', '20')]
+            : [
+                for (final service in salon.services)
+                  _ServiceRow(
+                    service.name,
+                    '${service.price}',
+                    '${service.minutes}',
+                  ),
+              ],
+      );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _pickPhoto() async {
+    if (_photoPicking) return;
+    setState(() => _photoPicking = true);
+    final (dataUri, error) = await pickAndCompressSalonPhoto(
+      hindi: widget.store.hindi,
+    );
+    if (!mounted) return;
+    setState(() {
+      _photoPicking = false;
+      if (dataUri != null) {
+        _photoDataUri = dataUri;
+        _photoRemoved = false;
+        _message = widget.store.hindi
+            ? 'फ़ोटो जुड़ गई। सेव करने पर कार्ड पर दिखेगी।'
+            : 'Photo added. It will show on the card after saving.';
+        _done = true;
+      } else if (error != null) {
+        _message = error;
+        _done = false;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_maybePrefill);
+    _nameController.dispose();
+    _cityController.dispose();
+    _areaController.dispose();
+    _phoneController.dispose();
+    _whatsappController.dispose();
+    _usernameController.dispose();
+    _passwordController.dispose();
+    _upiController.dispose();
+    _photoController.dispose();
+    _openingController.dispose();
+    _closingController.dispose();
+    _barbersController.dispose();
+    for (final row in _services) {
+      row.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _captureLocation() async {
+    if (_capturingLocation) return;
+    setState(() => _capturingLocation = true);
+    final (access, lat, lng) = await captureOwnerLocation();
+    if (!mounted) return;
+    setState(() {
+      _capturingLocation = false;
+      if (lat != null && lng != null) {
+        _latitude = lat;
+        _longitude = lng;
+        _message = widget.store.hindi
+            ? 'सैलून की location जुड़ गई। ग्राहकों को यही pin दिखेगा।'
+            : 'Salon location added. Customers will see this pin.';
+      } else {
+        _message = ownerLocationError(access, widget.store.hindi);
+      }
+    });
+  }
+
+  /// Parses the service rows; returns (services, error). A fully empty
+  /// row is skipped, a half-filled one is an error the owner can fix.
+  (List<SalonService>, String?) _parseServices() {
+    final hindi = widget.store.hindi;
+    final services = <SalonService>[];
+    final seen = <String>{};
+    for (final row in _services) {
+      final name = row.nameController.text.trim();
+      final priceText = row.priceController.text.trim();
+      final minutesText = row.minutesController.text.trim();
+      if (name.isEmpty && priceText.isEmpty && minutesText.isEmpty) {
+        continue;
+      }
+      if (name.isEmpty) {
+        return (
+          const [],
+          hindi ? 'हर सर्विस का नाम लिखो।' : 'Write a name for every service.',
+        );
+      }
+      if (!seen.add(name.toLowerCase())) {
+        return (
+          const [],
+          hindi
+              ? 'एक ही नाम की दो सर्विस मत रखो: $name'
+              : 'Two services cannot share a name: $name',
+        );
+      }
+      final price = int.tryParse(priceText);
+      if (price == null || price < 0) {
+        return (
+          const [],
+          hindi
+              ? '$name का सही दाम लिखो (₹ में)।'
+              : 'Write a valid price for $name (in ₹).',
+        );
+      }
+      final minutes = int.tryParse(minutesText);
+      if (minutes == null || minutes < 5 || minutes > 480) {
+        return (
+          const [],
+          hindi
+              ? '$name का समय 5 से 480 मिनट के बीच रखो।'
+              : 'Keep $name time between 5 and 480 minutes.',
+        );
+      }
+      services.add(SalonService(name: name, price: price, minutes: minutes));
+    }
+    if (services.isEmpty) {
+      return (
+        const [],
+        hindi
+            ? 'कम से कम एक सर्विस और उसका दाम लिखो।'
+            : 'Add at least one service with its price.',
+      );
+    }
+    return (services, null);
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final store = widget.store;
+    final hindi = store.hindi;
+    final (services, serviceError) = _parseServices();
+    if (serviceError != null) {
+      setState(() => _message = serviceError);
+      return;
+    }
+    final whatsapp = _whatsappController.text.trim();
+    if (whatsapp.isNotEmpty && validateCustomerPhone(whatsapp) != null) {
+      setState(
+        () => _message = hindi
+            ? 'WhatsApp नंबर सही 10 अंकों का लिखो, या खाली छोड़ो।'
+            : 'Write a valid 10-digit WhatsApp number, or leave it empty.',
+      );
+      return;
+    }
+    // Uploaded photo wins over a pasted link; no photo at all still
+    // publishes (initial cover is used).
+    final photoLink = _photoController.text.trim();
+    final photo = _photoRemoved
+        ? ''
+        : (_photoDataUri.isNotEmpty ? _photoDataUri : photoLink);
+    if (_photoDataUri.isEmpty &&
+        photoLink.isNotEmpty &&
+        !photoLink.startsWith('https://') &&
+        !photoLink.startsWith('http://')) {
+      setState(
+        () => _message = hindi
+            ? 'फ़ोटो का सही link (https://...) डालो, या खाली छोड़ो।'
+            : 'Paste a valid photo link (https://...), or leave it empty.',
+      );
+      return;
+    }
+    if (timeToMinutes(_openingController.text) == null ||
+        timeToMinutes(_closingController.text) == null) {
+      setState(
+        () => _message = hindi
+            ? 'समय ऐसे लिखो: 9:00 AM और 9:00 PM।'
+            : 'Write timings like 9:00 AM and 9:00 PM.',
+      );
+      return;
+    }
+    final barbers = _barbersController.text
+        .split(',')
+        .map((name) => name.trim())
+        .where((name) => name.isNotEmpty)
+        .toSet()
+        .toList();
+    // Save-gate: guest Save opens login/create; the form underneath
+    // keeps every field, and after login this save finishes itself.
+    if (!store.isLoggedIn) {
+      setState(() => _busy = true);
+      final loggedIn = await ensureAccount(context, store);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (!loggedIn) {
+        setState(
+          () => _message = hindi
+              ? 'सैलून सेव नहीं हुआ। लॉगिन करने पर यही जानकारी सेव हो जाएगी।'
+              : 'Salon not saved. Log in and this same form will save.',
+        );
+        return;
+      }
+      // Login may reveal this account already has a salon: the form
+      // switches to edit mode (prefill) instead of a second listing.
+      _maybePrefill();
+    }
+    final editing = _editMode;
+    setState(() {
+      _busy = true;
+      _message = null;
+      _done = false;
+    });
+    final error = editing
+        ? await store.updateMySalon(
+            name: _nameController.text,
+            area: _areaController.text,
+            city: _cityController.text,
+            phone: _phoneController.text,
+            upiId: _upiController.text,
+            latitude: _latitude,
+            longitude: _longitude,
+            services: services,
+            barbers: barbers,
+            openingTime: _openingController.text.trim(),
+            closingTime: _closingController.text.trim(),
+            photoUrl: photo,
+            photoChanged:
+                _photoRemoved ||
+                _photoDataUri.isNotEmpty ||
+                photoLink.isNotEmpty,
+            whatsapp: whatsapp,
+          )
+        : await store.registerSalon(
+      name: _nameController.text,
+      area: _areaController.text,
+      city: _cityController.text,
+      phone: _phoneController.text,
+      username: _usernameController.text,
+      password: _passwordController.text,
+      upiId: _upiController.text,
+      latitude: _latitude,
+      longitude: _longitude,
+      services: services,
+      barbers: barbers,
+      openingTime: _openingController.text.trim(),
+      closingTime: _closingController.text.trim(),
+            photoUrl: photo,
+            whatsapp: whatsapp,
+          );
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _done = error == null;
+      _message =
+          error ??
+          (editing
+              ? (hindi
+                    ? 'बदलाव सेव हो गया! ग्राहकों को नया दिखेगा।'
+                    : 'Changes saved! Customers will see the update.')
+              : (hindi
+                    ? 'सैलून जुड़ गया! अब Owner login करके कतार संभालो।'
+                    : 'Salon listed! Now log in as owner to manage the queue.'));
+    });
+    // Recovery code comes back only this once: show it, let the owner
+    // copy it, then forget it on this device.
+    final code = store.lastRecoveryCode;
+    if (error == null && code.isNotEmpty && mounted) {
+      store.lastRecoveryCode = '';
+      await showRecoveryCodeDialog(context, code, hindi: hindi);
+    }
+  }
+
+  void _openOwner({String username = ''}) {
+    Navigator.of(context).push(
+      fadeSlideRoute(
+        OwnerAccessPage(
+          store: widget.store,
+          onOpenTab: widget.onOpenTab,
+          onShowFavourites: widget.onShowFavourites,
+          initialUsername: username,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.store,
+      builder: (context, _) {
+        final store = widget.store;
+        final strings = store.strings;
+        final hindi = store.hindi;
+        final ownerSalon = store.ownerSalon;
+        final editing = _editMode;
+        return Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
+                children: [
+                  Text(
+                    editing
+                        ? (hindi ? 'मेरा सैलून बदलो' : 'Edit my salon')
+                        : strings.listSalonTab,
+                    style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    editing
+                        ? (hindi
+                              ? 'एक अकाउंट का एक ही सैलून होता है। जानकारी बदलकर नीचे सेव करो — ग्राहकों को नया दिखेगा।'
+                              : 'One account has one salon. Change the details and save below — customers will see the update.')
+                        : (hindi
+                              ? 'जानकारी भरो, नीचे "सैलून जोड़ें" दबाओ — ग्राहक होम पर सैलून देखकर नंबर बुक करेंगे। सेव के लिए अकाउंट चाहिए, फ़ॉर्म नहीं उड़ेगा।'
+                              : 'Fill the details and tap "List Salon" below — customers will see it on Home and book. Saving needs an account; your form stays filled.'),
+                    style: TextStyle(color: _muted(context), height: 1.45),
+                  ),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: DemoChip(store: store),
+                  ),
+                  if (ownerSalon != null) ...[
+                    const SizedBox(height: 14),
+                    SectionCard(
+                      icon: Icons.admin_panel_settings_outlined,
+                      title: hindi
+                          ? 'तुम्हारा सैलून: ${ownerSalon.name}'
+                          : 'Your salon: ${ownerSalon.name}',
+                      subtitle: hindi
+                          ? 'तुम Owner login हो। कतार पैनल से संभालो।'
+                          : 'You are logged in as owner. Manage the queue from the panel.',
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(50),
+                        ),
+                        onPressed: () => _openOwner(),
+                        icon: const Icon(Icons.groups_outlined, size: 19),
+                        label: Text(hindi ? 'सैलून पैनल खोलो' : 'Open salon panel'),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  SectionCard(
+                    icon: Icons.storefront_outlined,
+                    title: hindi ? 'सैलून की जानकारी' : 'Salon details',
+                    child: Column(
+                      children: [
+                        LabelledField(
+                          label: hindi ? 'सैलून का नाम' : 'Salon name',
+                          controller: _nameController,
+                          hint: hindi ? 'जैसे: Royal Look Salon' : 'e.g. Royal Look Salon',
+                          textCapitalization: TextCapitalization.words,
+                        ),
+                        LabelledField(
+                          label: hindi ? 'शहर' : 'City',
+                          controller: _cityController,
+                          hint: hindi ? 'जैसे: Aurangabad' : 'e.g. Aurangabad',
+                          textCapitalization: TextCapitalization.words,
+                        ),
+                        LabelledField(
+                          label: hindi ? 'इलाका / पता' : 'Area / address',
+                          controller: _areaController,
+                          hint: hindi
+                              ? 'जैसे: Station Road'
+                              : 'e.g. Station Road',
+                          textCapitalization: TextCapitalization.words,
+                        ),
+                        LabelledField(
+                          label: strings.phoneNumber,
+                          controller: _phoneController,
+                          hint: strings.phoneHint,
+                          keyboardType: TextInputType.phone,
+                        ),
+                        LabelledField(
+                          label: strings.whatsappNumberLabel,
+                          controller: _whatsappController,
+                          hint: hindi
+                              ? 'वैकल्पिक · खाली हो तो फ़ोन नंबर चलेगा'
+                              : 'Optional · phone number is used if empty',
+                          keyboardType: TextInputType.phone,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SectionCard(
+                    icon: Icons.place_outlined,
+                    title: hindi ? 'सैलून की location' : 'Salon location',
+                    subtitle: hindi
+                        ? 'सिर्फ़ बटन दबाने पर location ली जाएगी और सैलून की public location बनेगी — ग्राहक इसी pin तक रास्ता देखेंगे। घर की location मत जोड़ो, सैलून पर खड़े होकर ही दबाओ।'
+                        : 'Location is taken only when you tap, and becomes the salon public location — customers navigate to this pin. Stand at the salon, not at home.',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(50),
+                          ),
+                          onPressed: _capturingLocation
+                              ? null
+                              : _captureLocation,
+                          icon: _capturingLocation
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.my_location, size: 18),
+                          label: Text(
+                            _latitude == null
+                                ? (hindi
+                                      ? 'सैलून पर खड़े होकर मेरी current location use करो'
+                                      : 'Use my current location (stand at the salon)')
+                                : (hindi
+                                      ? 'Location जुड़ी है · फिर से लो'
+                                      : 'Location added · capture again'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (_latitude != null) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${_latitude!.toStringAsFixed(5)}, ${_longitude!.toStringAsFixed(5)}',
+                                  style: TextStyle(
+                                    color: _muted(context),
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => setState(() {
+                                  _latitude = null;
+                                  _longitude = null;
+                                }),
+                                child: Text(
+                                  hindi ? 'लोकेशन हटाओ' : 'Remove location',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SectionCard(
+                    icon: Icons.content_cut,
+                    title: hindi ? 'सर्विस और दाम' : 'Services and prices',
+                    subtitle: hindi
+                        ? 'हर सर्विस का नाम, दाम (₹) और अंदाज़ समय (मिनट)।'
+                        : 'Name, price (₹) and rough time (minutes) for each service.',
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < _services.length; i++) ...[
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 5,
+                                child: LabelledField(
+                                  label: hindi ? 'सर्विस' : 'Service',
+                                  controller: _services[i].nameController,
+                                  hint: hindi ? 'जैसे: Haircut' : 'e.g. Haircut',
+                                  textCapitalization:
+                                      TextCapitalization.words,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 3,
+                                child: LabelledField(
+                                  label: hindi ? 'दाम ₹' : 'Price ₹',
+                                  controller: _services[i].priceController,
+                                  hint: '150',
+                                  keyboardType: TextInputType.number,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 3,
+                                child: LabelledField(
+                                  label: hindi ? 'मिनट' : 'Minutes',
+                                  controller: _services[i].minutesController,
+                                  hint: '20',
+                                  keyboardType: TextInputType.number,
+                                ),
+                              ),
+                              if (_services.length > 1)
+                                IconButton(
+                                  tooltip: hindi
+                                      ? 'ये सर्विस हटाओ'
+                                      : 'Remove this service',
+                                  onPressed: () {
+                                    setState(() {
+                                      _services.removeAt(i).dispose();
+                                    });
+                                  },
+                                  icon: const Icon(
+                                    Icons.remove_circle_outline,
+                                    color: Color(0xFFB3261E),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () {
+                              setState(
+                                () => _services.add(_ServiceRow('', '', '')),
+                              );
+                            },
+                            icon: const Icon(Icons.add, size: 18),
+                            label: Text(
+                              hindi ? 'और सर्विस जोड़ो' : 'Add another service',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SectionCard(
+                    icon: Icons.people_alt_outlined,
+                    title: hindi ? 'बार्बर' : 'Barbers',
+                    subtitle: hindi
+                        ? 'बार्बरों के नाम कॉमा लगाकर लिखो। ग्राहक बुकिंग में बार्बर चुन सकेगा।'
+                        : 'Write barber names separated by commas. Customers can pick a barber while booking.',
+                    child: LabelledField(
+                      label: hindi ? 'बार्बरों के नाम' : 'Barber names',
+                      controller: _barbersController,
+                      hint: hindi
+                          ? 'जैसे: Ramesh, Suresh'
+                          : 'e.g. Ramesh, Suresh',
+                      textCapitalization: TextCapitalization.words,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SectionCard(
+                    icon: Icons.schedule_outlined,
+                    title: hindi ? 'समय' : 'Timings',
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: LabelledField(
+                            label: hindi ? 'खुलने का समय' : 'Opening time',
+                            controller: _openingController,
+                            hint: '9:00 AM',
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: LabelledField(
+                            label: hindi ? 'बंद होने का समय' : 'Closing time',
+                            controller: _closingController,
+                            hint: '9:00 PM',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SectionCard(
+                    icon: Icons.photo_outlined,
+                    title: hindi ? 'फ़ोटो और UPI' : 'Photo and UPI',
+                    subtitle: hindi
+                        ? 'दोनों वैकल्पिक हैं। फ़ोटो न हो तो भी सैलून जुड़ जाएगा — नाम के अक्षर वाला कवर बनेगा।'
+                        : 'Both are optional. The salon publishes without a photo too — an initial cover is used.',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (_photoDataUri.isNotEmpty && !_photoRemoved) ...[
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: SizedBox(
+                              height: 150,
+                              width: double.infinity,
+                              child: _photoWidget(
+                                _photoDataUri,
+                                Container(
+                                  color: ink,
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.photo_outlined,
+                                      color: gold,
+                                      size: 36,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 52),
+                                ),
+                                onPressed: _photoPicking ? null : _pickPhoto,
+                                icon: _photoPicking
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.photo_library_outlined),
+                                label: Text(
+                                  _photoDataUri.isNotEmpty
+                                      ? (hindi
+                                            ? 'फ़ोटो बदलो'
+                                            : 'Change photo')
+                                      : (hindi
+                                            ? 'गैलरी से फ़ोटो जोड़ो'
+                                            : 'Add photo from gallery'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                            if (_photoDataUri.isNotEmpty &&
+                                !_photoRemoved) ...[
+                              const SizedBox(width: 10),
+                              TextButton(
+                                onPressed: () => setState(() {
+                                  _photoRemoved = true;
+                                  _photoDataUri = '';
+                                }),
+                                child: Text(
+                                  hindi ? 'फ़ोटो हटाओ' : 'Remove photo',
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        LabelledField(
+                          label: hindi
+                              ? 'या फ़ोटो link (URL)'
+                              : 'Or photo link (URL)',
+                          controller: _photoController,
+                          hint: 'https://...',
+                          keyboardType: TextInputType.url,
+                        ),
+                        LabelledField(
+                          label: hindi
+                              ? 'UPI ID (₹20 एडवांस के लिए)'
+                              : 'UPI ID (for ₹20 advance)',
+                          controller: _upiController,
+                          hint: hindi ? 'वैकल्पिक' : 'Optional',
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!editing) ...[
+                    const SizedBox(height: 14),
+                    SectionCard(
+                    icon: Icons.lock_outline,
+                    title: hindi ? 'Owner login बनाओ' : 'Create owner login',
+                    subtitle: hindi
+                        ? 'इसी यूज़रनेम-पासवर्ड से बाद में कतार संभालोगे। पासवर्ड कम से कम 6 अक्षर का रखो।'
+                        : 'You will manage the queue with this username and password. Keep the password at least 6 characters.',
+                    child: Column(
+                      children: [
+                        LabelledField(
+                          label: hindi ? 'यूज़रनेम चुनो' : 'Choose a username',
+                          controller: _usernameController,
+                          hint: hindi
+                              ? 'जैसे: royal-look'
+                              : 'e.g. royal-look',
+                        ),
+                        LabelledField(
+                          label: hindi ? 'पासवर्ड चुनो' : 'Choose a password',
+                          controller: _passwordController,
+                          obscureText: true,
+                        ),
+                      ],
+                    ),
+                    ),
+                  ],
+                  if (_message != null) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                      decoration: BoxDecoration(
+                        color: (_done
+                                ? const Color(0xFF1E7A46)
+                                : const Color(0xFFB3261E))
+                            .withValues(alpha: 0.09),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: (_done
+                                  ? const Color(0xFF1E7A46)
+                                  : const Color(0xFFB3261E))
+                              .withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _message!,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (!_done) ...[
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 48),
+                              ),
+                              onPressed: _busy ? null : _submit,
+                              icon: const Icon(Icons.refresh_outlined),
+                              label: Text(strings.retry),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (_done) ...[
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                      ),
+                      onPressed: () => _openOwner(
+                        username: store.lastRegisteredSalonId.isNotEmpty
+                            ? store.lastRegisteredSalonId
+                            : _usernameController.text.trim(),
+                      ),
+                      icon: const Icon(Icons.admin_panel_settings_outlined),
+                      label: Text(
+                        hindi ? 'Owner login करो' : 'Log in as owner',
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  Center(
+                    child: TextButton(
+                      onPressed: () => _openOwner(),
+                      child: Text(
+                        hindi
+                            ? 'पहले से सैलून जुड़ा है? Owner login करो'
+                            : 'Salon already listed? Owner login',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Sticky save bar, always visible above the bottom nav.
+            Container(
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                border: Border(top: BorderSide(color: _border(context))),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.08),
+                    blurRadius: 14,
+                    offset: const Offset(0, -4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          editing
+                              ? (hindi
+                                    ? 'बदलाव सेव करो'
+                                    : 'Save changes')
+                              : (hindi
+                                    ? 'सैलून जोड़ना मुफ़्त है'
+                                    : 'Listing is free'),
+                          style: TextStyle(
+                            color: _muted(context),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 52),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 22,
+                          ),
+                        ),
+                        onPressed: _busy ? null : _submit,
+                        icon: _busy
+                            ? const SizedBox(
+                                width: 17,
+                                height: 17,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.add_business_outlined),
+                        label: Text(
+                          _busy
+                              ? strings.registering
+                              : (editing
+                                    ? (hindi ? 'सेव करो' : 'Save')
+                                    : strings.listSalonTab),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

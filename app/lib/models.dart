@@ -1036,3 +1036,28 @@ class Review {
     'owner_reply': ownerReply,
   };
 }
+
+/// Customer account (mobile + password, no OTP/Google). Returned by
+/// POST /api/accounts/register|login and GET /api/accounts/me as
+/// {id, name, phone}; the id may arrive as a number or a string.
+class CustomerAccount {
+  const CustomerAccount({
+    required this.id,
+    required this.name,
+    required this.phone,
+  });
+
+  final String id;
+  final String name;
+  final String phone;
+
+  factory CustomerAccount.fromJson(Map<String, dynamic> json) {
+    return CustomerAccount(
+      id: _jsonString(json['id']),
+      name: _jsonString(json['name']),
+      phone: _jsonString(json['phone']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'phone': phone};
+}

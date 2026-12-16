@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api_client.dart';
 import 'notifications.dart';
 import 'screens.dart';
+import 'shell_ui.dart';
 import 'store.dart';
 
 /// Backend base URL, passed at build/run time:
@@ -454,7 +455,33 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   late final HaircuttingStore _store;
+
+  /// 0 Home, 1 My Bookings, 2 List Salon. No plans tab.
   int _tab = 0;
+
+  /// Bumped when Profile asks for favourites, so the (kept-mounted)
+  /// home list turns its favourites filter on again.
+  int _favouritesRequest = 0;
+
+  Future<void> _openTab(int tab) async {
+    // My Bookings is a save screen: a guest with no live token gets
+    // the login/create page first, then lands on the tab. A guest
+    // WITH a token goes straight there (token + login banner), and
+    // List Salon stays open to fill — only its Save is gated.
+    if (tab == 1 && !_store.isLoggedIn && _store.booking == null) {
+      final loggedIn = await ensureAccount(context, _store);
+      if (!loggedIn || !mounted) return;
+    }
+    if (mounted) setState(() => _tab = tab);
+  }
+
+  void _showFavourites() {
+    if (!mounted) return;
+    setState(() {
+      _tab = 0;
+      _favouritesRequest++;
+    });
+  }
 
   @override
   void initState() {
@@ -478,116 +505,42 @@ class _HomeShellState extends State<HomeShell> {
     return ListenableBuilder(
       listenable: _store,
       builder: (context, _) {
-        final ownerSalon = _store.ownerSalon;
         final pages = [
           SalonListScreen(
             store: _store,
-            onBooked: () {
-              if (mounted) setState(() => _tab = 1);
-            },
+            onBooked: () => _openTab(1),
+            onOpenTab: _openTab,
+            onShowFavourites: _showFavourites,
+            favouritesRequest: _favouritesRequest,
           ),
-          MyBookingScreen(store: _store),
-          // The salon panel is only reachable after owner login, and it
-          // shows only that owner's salon.
-          if (_store.isOwnerLoggedIn && ownerSalon != null)
-            SalonPanelScreen(
-              store: _store,
-              salon: ownerSalon,
-              isActive: _tab == 2,
-            )
-          else
-            OwnerLoginScreen(store: _store),
+          MyBookingScreen(
+            store: _store,
+            onGoHome: () => _openTab(0),
+            onOpenTab: _openTab,
+            onShowFavourites: _showFavourites,
+          ),
+          // Anyone can list their own salon from here; owner login /
+          // panel lives in Profile (and at the end of this form).
+          ListSalonScreen(
+            store: _store,
+            onOpenTab: _openTab,
+            onShowFavourites: _showFavourites,
+          ),
         ];
 
         final strings = _store.strings;
         return Scaffold(
-          appBar: AppBar(
-            title: Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    gradient: Hc.charcoalGradient,
-                    borderRadius: BorderRadius.circular(11),
-                    border: Border.all(
-                      color: gold.withValues(alpha: 0.55),
-                    ),
-                    boxShadow: Hc.softShadow(context),
-                  ),
-                  child: const Icon(
-                    Icons.content_cut,
-                    color: gold,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                const Flexible(
-                  child: Text(
-                    'Haircutting',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
+          // Dark branded header: logo + name left, round profile
+          // button in the right corner.
+          appBar: AppHeader(
+            initials: initialsFor(_store.displayName),
+            hindi: _store.hindi,
+            onProfileTap: () => openProfile(
+              context,
+              _store,
+              onOpenTab: _openTab,
+              onShowFavourites: _showFavourites,
             ),
-            actions: [
-              // Theme: System / Light / Dark, remembered on the device.
-              PopupMenuButton<AppThemeMode>(
-                tooltip: strings.themeLabel,
-                icon: Icon(switch (_store.themeMode) {
-                  AppThemeMode.dark => Icons.dark_mode_outlined,
-                  AppThemeMode.light => Icons.light_mode_outlined,
-                  AppThemeMode.system => Icons.brightness_auto_outlined,
-                }),
-                initialValue: _store.themeMode,
-                onSelected: _store.setThemeMode,
-                itemBuilder: (context) => [
-                  PopupMenuItem(
-                    value: AppThemeMode.system,
-                    child: Text(strings.themeSystem),
-                  ),
-                  PopupMenuItem(
-                    value: AppThemeMode.light,
-                    child: Text(strings.themeLight),
-                  ),
-                  PopupMenuItem(
-                    value: AppThemeMode.dark,
-                    child: Text(strings.themeDark),
-                  ),
-                ],
-              ),
-              // Small Hindi / English switch, remembered on the device.
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: Semantics(
-                  label: _store.hindi
-                      ? 'भाषा चुनो: English या हिंदी'
-                      : 'Choose language: English or Hindi',
-                  child: SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  style: SegmentedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    selectedBackgroundColor:
-                        Theme.of(context).brightness == Brightness.dark
-                        ? gold
-                        : ink,
-                    selectedForegroundColor:
-                        Theme.of(context).brightness == Brightness.dark
-                        ? ink
-                        : Colors.white,
-                  ),
-                  segments: const [
-                    ButtonSegment(value: false, label: Text('EN')),
-                    ButtonSegment(value: true, label: Text('हिंदी')),
-                  ],
-                    selected: {_store.hindi},
-                    onSelectionChanged: (selection) =>
-                        _store.setHindi(selection.first),
-                  ),
-                ),
-              ),
-            ],
           ),
           // Tab change: fade + gentle slide. Pages stay mounted (Stack,
           // not AnimatedSwitcher) so scroll position and form text in
@@ -626,26 +579,16 @@ class _HomeShellState extends State<HomeShell> {
                 ),
             ],
           ),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _tab,
-            onDestinationSelected: (index) => setState(() => _tab = index),
-            destinations: [
-              NavigationDestination(
-                icon: const Icon(Icons.storefront_outlined),
-                selectedIcon: const Icon(Icons.storefront),
-                label: strings.salons,
-              ),
-              NavigationDestination(
-                icon: const Icon(Icons.confirmation_number_outlined),
-                selectedIcon: const Icon(Icons.confirmation_number),
-                label: strings.myBooking,
-              ),
-              NavigationDestination(
-                icon: const Icon(Icons.admin_panel_settings_outlined),
-                selectedIcon: const Icon(Icons.admin_panel_settings),
-                label: strings.salonOwner,
-              ),
+          // Text-only bottom bar; a soft pill slides behind the
+          // selected tab. Home | My Bookings | List Salon.
+          bottomNavigationBar: TextPillBottomNav(
+            labels: [
+              strings.homeTab,
+              strings.myBookingsTab,
+              strings.listSalonTab,
             ],
+            selectedIndex: _tab,
+            onTap: _openTab,
           ),
         );
       },
