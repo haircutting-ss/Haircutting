@@ -22,27 +22,27 @@ try {
 
 const STRINGS = {
   en: {
-    tabSalons: 'Salons', tabBooking: 'My Number', tabPanel: 'Salon Panel',
+    tabSalons: 'Home', tabBooking: 'My Bookings', tabList: 'List Salon', tabPanel: 'Salon Panel',
     addSalon: 'Add your salon',
     heroKicker: 'Live salon queue',
     heroTitle: 'Your chair is waiting. Skip the wait.',
     heroSub: 'See the live number at nearby salons, book your token from home, and walk in when your turn comes.',
-    searchPlaceholder: 'Search salon, city, area or service',
-    openOnly: 'Open only',
+    searchPlaceholder: 'Search salon or area',
+    openOnly: 'Open now',
     demoChip: 'Sample data · demo',
     liveNow: 'Live now',
     nowServing: 'Now serving', waiting: 'Waiting', nextToken: 'Next token',
     heroQueueNote: 'Book from home — reach the salon just before your number.',
     heroArtLabel: 'Live chair · Live number',
-    nearbySalons: 'Nearby salons',
+    nearbySalons: 'Salons near you',
     nearbySub: 'Live queue, honest prices — pay at the salon.',
     emptyTitle: 'No salon found',
     emptySub: 'Try another name, city, area or service — or clear the search and filters.',
     backAll: '← All salons',
-    myBooking: 'My booking',
+    myBooking: 'My Bookings',
     salonPanel: 'Salon panel',
     panelSub: 'For the salon owner. One tap on Next and every customer sees the new number live.',
-    addSalonTitle: 'Add your salon',
+    addSalonTitle: 'List your salon',
     addSalonSub: 'Register your salon so customers nearby can see your live queue and book their number.',
     open: 'Open', closed: 'Closed', closedNow: 'Closed now',
     walkIn: 'No one waiting — walk in',
@@ -149,7 +149,7 @@ const STRINGS = {
     regPhone: 'Salon phone (10-digit)',
     regPassword: 'Owner password', regPasswordPh: 'Set a password for the owner panel',
     regBarbers: 'Barbers (comma separated)', regBarbersPh: 'e.g. Ramesh Kumar, Imran Khan',
-    regSubmit: 'Register my salon', regSubmitting: 'Registering…',
+    regSubmit: 'List salon', regSubmitting: 'Listing…',
     regDemoMsg: 'Registration needs the live backend. Connect the backend (website/config.js) and then register — your salon will appear for every customer.',
     errRegFields: 'Please fill salon name, city, area, 10-digit phone and owner password.',
     errRegService: 'Please add at least one service with name and price.',
@@ -159,7 +159,7 @@ const STRINGS = {
     barberQueueLine: '{barber}: now serving {now} · {waiting} waiting · about {mins} min wait',
     bookBar: 'Book',
     back: '← Back',
-    nearMe: 'Near me — use my location',
+    nearMe: 'Live location',
     nearMeLocating: 'Finding your location…',
     nearMeOn: 'Sorted by real distance from you. Location stays in your browser.',
     nearMeDenied: 'Location permission was denied, so sample distances are shown.',
@@ -228,7 +228,7 @@ const STRINGS = {
     freeNow: 'Free right now',
     sortDefault: 'Sort: nearby first',
     sortRating: 'Rating: high first',
-    placePlaceholder: 'Search your city or place — e.g. Aurangabad, Patna',
+    placePlaceholder: 'Search city or place — e.g. Aurangabad, Patna',
     placeNote: 'Place search text goes to OpenStreetMap Nominatim to find the place. Your GPS location is never sent to our server.',
     placeSearching: 'Searching places…',
     placeNoResults: 'No place found for that search. Try the city or area name again.',
@@ -236,7 +236,7 @@ const STRINGS = {
     placeSelected: 'Showing salons nearest to {place} first.',
     placeClear: 'Clear place',
     fromPlace: 'from {place}',
-    viewList: 'List', viewMap: 'Map',
+    viewList: 'Hide map', viewMap: 'View map',
     legendOpen: 'Open salon', legendClosed: 'Closed salon', legendYou: 'You',
     mapNoSalons: 'No salon with a map location matches these filters. Clear filters to see all pins.',
     errCityArea: 'Please fill city and area.',
@@ -348,23 +348,85 @@ const STRINGS = {
     proofVerifySub: 'The salon system asked for proof before showing this booking. Enter your mobile number or proof code — it stays on this phone.',
     proofVerifyBtn: 'Confirm and load',
     proofVerifyFailed: 'That mobile number / proof code did not match. Please check and try again.',
+    profileTitle: 'Profile', guestName: 'Guest',
+    profileGuestSub: 'Book once and your name and phone stay saved on this phone.',
+    profileSavedSub: 'Saved on this phone only — no account, no password.',
+    profileEditTitle: 'Your details', saveProfile: 'Save details',
+    profileSaved: 'Saved on this phone.', errProfilePhone: 'Phone should be a correct 10-digit mobile number, or left empty.',
+    menuBookingsSub: 'Your live token and past bookings',
+    menuFav: 'Favourites', menuFavSub: 'Salons you marked with a heart',
+    menuListSub: 'Anyone can list their own salon',
+    menuOwner: 'Owner login / panel', menuOwnerSub: 'Manage your salon queue and bookings',
+    menuLang: 'Language', menuLangSub: 'English or Hindi',
+    menuDark: 'Dark mode', menuDarkSub: 'Easy on the eyes at night',
+    menuHelp: 'Help / guide', menuHelpSub: 'How booking and tokens work',
+    helpStep1: '1. Pick a nearby salon and choose your service and barber.',
+    helpStep2: '2. Book your number from home — your token and proof code appear in My Bookings.',
+    helpStep3: '3. Watch the live queue and reach the salon just before your number. Pay at the salon.',
+    helpOwner: 'Salon owners: use List Salon to add your salon, then Owner login to run the queue.',
+    locationDefault: 'Nearby salons', locationLiveSub: 'Live location on — nearest first',
+    locationPlaceSub: 'Showing salons nearest to this place first',
+    locationIdleSub: 'Live queue near you — tap Live location for real distance',
+    salonCount: '{n} salons', salonCountOne: '1 salon',
+    priceFrom: '\u20b9{n} onwards', waitingChip: '{n} waiting',
+    etaRange: '~{low}\u2013{high} min wait',
+    accountSub: 'Your account \u2014 bookings, favourites and your salon stay saved here.',
+    goHome: 'See salons', activeBookingTitle: 'Your booking today',
+    secSalonDetails: 'Salon details', secLocation: 'Salon location (GPS)',
+    secServices: 'Services and prices', secBarberTiming: 'Barbers and timing',
+    secPhoto: 'Salon photo (optional)', secOwner: 'Owner account',
+    regPhotoNote: 'Add a photo of your salon front or chairs. It is shrunk on your phone before saving.',
+    statusPillWaiting: 'Waiting', statusPillTurn: 'Your turn',
+    authLoginTitle: 'Log in', authRegisterTitle: 'Create account',
+    authSub: 'Name, mobile and password — no OTP, no spam.',
+    authReasonFav: 'Log in to save favourites to your account.',
+    authReasonBookings: 'Log in to see your bookings with live status.',
+    authReasonList: 'Log in first, then list your salon. It goes live at once.',
+    authReasonProfile: 'Log in to open this part of your profile.',
+    authReasonGeneric: 'Log in to continue.',
+    authCreate: 'Create account', authHaveAccount: 'Already have an account? Log in',
+    authNoAccount: 'New here? Create account',
+    authDemoNote: 'Demo mode: this account is saved on this device only. With the live backend it becomes a real account.',
+    authErrFields: 'Please fill name, correct 10-digit mobile and password (6+ characters).',
+    authErrLoginFields: 'Please fill correct 10-digit mobile and password.',
+    authErrExists: 'An account with this mobile already exists. Please log in.',
+    authErrWrong: 'Wrong mobile number or password. Please try again.',
+    authErrBackend: 'Could not reach the server. Check internet and try again.',
+    authWorking: 'Please wait…', retry: 'Retry',
+    guestHistoryLink: 'No account? See bookings with mobile number',
+    signOut: 'Sign out', signOutSub: 'Log out of this device',
+    mySalon: 'My Salon', mySalonSub: 'Edit details, open/close, queue and report',
+    loginRow: 'Log in / Create account',
+    loginRowSub: 'Bookings, favourites and your salon in one place',
+    favouritesTitle: 'Favourites', favouritesEmpty: 'No favourite salon yet. Tap the heart on a salon to save it here.',
+    backendDown: 'Could not connect to the server. Showing sample salons — check internet and tap Retry.',
+    createAccountCta: 'Create account so this booking always shows in My Bookings',
+    createAccountBtn: 'Create account',
+    editMySalon: 'Edit salon details', openCloseSalon: 'Salon open / closed',
+    salonLiveNote: 'Your salon is live. Customers nearby can see it and book.',
+    ownerQueue: 'Queue', ownerReport: 'Report',
+    peopleAheadShort: '{n} ahead', mapStripBook: 'Book',
+    authReasonBooking: 'Log in so this booking saves to your account and always shows in My Bookings.',
+    authReasonSave: 'Create an account first — without an account this will not save.',
+    guestTokenLink: 'Take token without account',
+    guestTokenNote: 'This booking will not save to an account.',
     themeDark: 'Switch to dark mode',
     themeLight: 'Switch to light mode',
   },
   hi: {
-    tabSalons: 'सैलून', tabBooking: 'मेरा नंबर', tabPanel: 'सैलून पैनल',
+    tabSalons: 'होम', tabBooking: 'मेरी बुकिंग', tabList: 'सैलून जोड़ें', tabPanel: 'सैलून पैनल',
     addSalon: 'अपना सैलून जोड़ो',
     heroKicker: 'लाइव सैलून कतार',
     heroTitle: 'आपकी कुर्सी तैयार है। इंतज़ार छोड़ो।',
     heroSub: 'पास के सैलून का लाइव नंबर देखो, घर से अपना टोकन बुक करो, और नंबर आने पर सीधे पहुँचो।',
-    searchPlaceholder: 'सैलून, शहर, इलाका या सर्विस खोजो',
+    searchPlaceholder: 'सैलून या इलाका खोजो',
     openOnly: 'सिर्फ़ खुले हुए',
     demoChip: 'सैंपल डेटा · डेमो',
     liveNow: 'अभी लाइव',
     nowServing: 'अभी चल रहा', waiting: 'इंतज़ार में', nextToken: 'अगला टोकन',
     heroQueueNote: 'घर से बुक करो — अपने नंबर से ठीक पहले सैलून पहुँचो।',
     heroArtLabel: 'लाइव कुर्सी · लाइव नंबर',
-    nearbySalons: 'पास के सैलून',
+    nearbySalons: 'आस-पास के सैलून',
     nearbySub: 'लाइव कतार, सही दाम — पैसा सैलून पर दो।',
     emptyTitle: 'कोई सैलून नहीं मिला',
     emptySub: 'दूसरा नाम, शहर, इलाका या सर्विस आज़माओ — या खोज और फ़िल्टर साफ़ करो।',
@@ -372,9 +434,9 @@ const STRINGS = {
     myBooking: 'मेरी बुकिंग',
     salonPanel: 'सैलून पैनल',
     panelSub: 'सैलून मालिक के लिए। अगला दबाते ही हर ग्राहक को नया नंबर लाइव दिखता है।',
-    addSalonTitle: 'अपना सैलून जोड़ो',
+    addSalonTitle: 'अपना सैलून जोड़ें',
     addSalonSub: 'अपना सैलून रजिस्टर करो ताकि पास के ग्राहक आपकी लाइव कतार देखकर नंबर बुक कर सकें।',
-    open: 'खुला है', closed: 'बंद है', closedNow: 'अभी बंद है',
+    open: 'खुला', closed: 'बंद', closedNow: 'अभी बंद है',
     walkIn: 'कोई इंतज़ार में नहीं — सीधे आ जाओ',
     from: 'शुरू', directions: 'रास्ता देखो',
     sampleLocation: 'सैंपल लोकेशन',
@@ -479,7 +541,7 @@ const STRINGS = {
     regPhone: 'सैलून का फ़ोन (10 अंक)',
     regPassword: 'मालिक का पासवर्ड', regPasswordPh: 'मालिक पैनल के लिए पासवर्ड रखो',
     regBarbers: 'नाई (कॉमा से अलग करो)', regBarbersPh: 'जैसे Ramesh Kumar, Imran Khan',
-    regSubmit: 'मेरा सैलून रजिस्टर करो', regSubmitting: 'रजिस्टर हो रहा है…',
+    regSubmit: 'सैलून जोड़ो', regSubmitting: 'जोड़ रहे हैं…',
     regDemoMsg: 'रजिस्ट्रेशन के लिए लाइव बैकएंड चाहिए। बैकएंड जुड़ने के बाद रजिस्टर करो — आपका सैलून हर ग्राहक को दिखेगा।',
     errRegFields: 'कृपया सैलून का नाम, शहर, इलाका, 10 अंकों का फ़ोन और मालिक पासवर्ड भरो।',
     errRegService: 'कृपया नाम और दाम के साथ कम से कम एक सर्विस जोड़ो।',
@@ -489,7 +551,7 @@ const STRINGS = {
     barberQueueLine: '{barber}: अभी {now} चल रहा · {waiting} इंतज़ार में · लगभग {mins} मिनट लगेंगे',
     bookBar: 'बुक करो',
     back: '← वापस',
-    nearMe: 'मेरे स्थान से पास वाले',
+    nearMe: 'लाइव लोकेशन',
     nearMeLocating: 'आपका स्थान ढूँढ रहे हैं…',
     nearMeOn: 'आपसे असली दूरी के हिसाब से क्रम लगा है। स्थान सिर्फ़ आपके ब्राउज़र में रहता है।',
     nearMeDenied: 'स्थान की अनुमति नहीं मिली, इसलिए सैंपल दूरी दिखाई जा रही है।',
@@ -555,7 +617,7 @@ const STRINGS = {
     yourBarber: 'आपका नाई',
     autoAssignedNote: '(अपने आप मिला — सबसे खाली नाई)',
     rating4: 'रेटिंग 4+',
-    freeNow: 'अभी खाली है',
+    freeNow: 'अभी खाली',
     sortDefault: 'क्रम: सबसे पास पहले',
     sortRating: 'रेटिंग: ज़्यादा पहले',
     placePlaceholder: 'अपना शहर या जगह खोजो — जैसे Aurangabad, Patna',
@@ -566,7 +628,7 @@ const STRINGS = {
     placeSelected: '{place} से सबसे पास वाले सैलून पहले दिखा रहे हैं।',
     placeClear: 'जगह हटाओ',
     fromPlace: '{place} से',
-    viewList: 'सूची', viewMap: 'नक्शा',
+    viewList: 'नक्शा बंद करो', viewMap: 'नक्शा देखो',
     legendOpen: 'खुला सैलून', legendClosed: 'बंद सैलून', legendYou: 'आप',
     mapNoSalons: 'इन फ़िल्टर से नक्शे वाले स्थान वाला कोई सैलून नहीं मिला। सारे पिन देखने के लिए फ़िल्टर साफ़ करो।',
     errCityArea: 'कृपया शहर और इलाका भरो।',
@@ -678,6 +740,68 @@ const STRINGS = {
     proofVerifySub: 'सैलून सिस्टम ने यह बुकिंग दिखाने से पहले सबूत माँगा है। अपना मोबाइल नंबर या प्रूफ़ कोड लिखो — यह इसी फ़ोन पर रहता है।',
     proofVerifyBtn: 'पक्का करके लाओ',
     proofVerifyFailed: 'वह मोबाइल नंबर / प्रूफ़ कोड नहीं मिला। जाँचकर फिर कोशिश करो।',
+    profileTitle: 'प्रोफ़ाइल', guestName: 'मेहमान',
+    profileGuestSub: 'एक बार बुक करो, नाम और फ़ोन इसी फ़ोन पर सेव रहेंगे।',
+    profileSavedSub: 'सिर्फ़ इसी फ़ोन पर सेव है — कोई अकाउंट नहीं, कोई पासवर्ड नहीं।',
+    profileEditTitle: 'आपकी जानकारी', saveProfile: 'जानकारी सेव करो',
+    profileSaved: 'इस फ़ोन पर सेव हो गया।', errProfilePhone: 'फ़ोन सही 10 अंकों का मोबाइल नंबर रखो, या खाली छोड़ दो।',
+    menuBookingsSub: 'आपका लाइव टोकन और पुरानी बुकिंग',
+    menuFav: 'पसंदीदा', menuFavSub: 'जिन सैलून पर दिल लगाया है',
+    menuListSub: 'कोई भी अपना सैलून जोड़ सकता है',
+    menuOwner: 'मालिक लॉगिन / पैनल', menuOwnerSub: 'अपनी सैलून कतार और बुकिंग संभालो',
+    menuLang: 'भाषा', menuLangSub: 'हिंदी या English',
+    menuDark: 'डार्क मोड', menuDarkSub: 'रात में आँखों के लिए आरामदायक',
+    menuHelp: 'मदद / गाइड', menuHelpSub: 'बुकिंग और टोकन कैसे काम करते हैं',
+    helpStep1: '1. पास का सैलून चुनो, सर्विस और नाई चुनो।',
+    helpStep2: '2. घर से नंबर बुक करो — टोकन और प्रूफ़ कोड मेरी बुकिंग में दिखेगा।',
+    helpStep3: '3. लाइव कतार देखो और अपने नंबर से ठीक पहले सैलून पहुँचो। पैसा सैलून पर दो।',
+    helpOwner: 'सैलून मालिक: सैलून जोड़ें से अपना सैलून जोड़ो, फिर मालिक लॉगिन से कतार चलाओ।',
+    locationDefault: 'आस-पास के सैलून', locationLiveSub: 'लाइव लोकेशन चालू है — सबसे पास पहले',
+    locationPlaceSub: 'इस जगह से सबसे पास वाले सैलून पहले दिखा रहे हैं',
+    locationIdleSub: 'आपके पास की लाइव कतार — असली दूरी के लिए लाइव लोकेशन दबाओ',
+    salonCount: '{n} सैलून', salonCountOne: '1 सैलून',
+    priceFrom: '\u20b9{n} से', waitingChip: '{n} इंतज़ार में',
+    etaRange: '~{low}\u2013{high} मिनट लगेंगे',
+    accountSub: 'आपका अकाउंट \u2014 बुकिंग, पसंदीदा और आपका सैलून यहाँ सेव रहते हैं।',
+    goHome: 'सैलून देखो', activeBookingTitle: 'आज की आपकी बुकिंग',
+    secSalonDetails: 'सैलून की जानकारी', secLocation: 'सैलून का स्थान (GPS)',
+    secServices: 'सर्विस और दाम', secBarberTiming: 'नाई और समय',
+    secPhoto: 'सैलून की फोटो (वैकल्पिक)', secOwner: 'मालिक खाता',
+    regPhotoNote: 'अपने सैलून के सामने या कुर्सियों की फोटो जोड़ो। सेव होने से पहले फोटो आपके फ़ोन पर छोटी कर दी जाती है।',
+    statusPillWaiting: 'इंतज़ार में', statusPillTurn: 'आपकी बारी',
+    authLoginTitle: 'लॉगिन करो', authRegisterTitle: 'अकाउंट बनाओ',
+    authSub: 'नाम, मोबाइल और पासवर्ड — कोई OTP नहीं, कोई स्पैम नहीं।',
+    authReasonFav: 'पसंदीदा अपने अकाउंट में सेव करने के लिए लॉगिन करो।',
+    authReasonBookings: 'लाइव स्थिति के साथ अपनी बुकिंग देखने के लिए लॉगिन करो।',
+    authReasonList: 'पहले लॉगिन करो, फिर सैलून जोड़ो। सैलून तुरंत लाइव हो जाएगा।',
+    authReasonProfile: 'प्रोफ़ाइल का यह हिस्सा खोलने के लिए लॉगिन करो।',
+    authReasonGeneric: 'आगे बढ़ने के लिए लॉगिन करो।',
+    authCreate: 'अकाउंट बनाओ', authHaveAccount: 'पहले से अकाउंट है? लॉगिन करो',
+    authNoAccount: 'नए हो? अकाउंट बनाओ',
+    authDemoNote: 'डेमो मोड: यह अकाउंट सिर्फ़ इसी डिवाइस पर सेव है। लाइव बैकएंड जुड़ते ही असली अकाउंट बन जाएगा।',
+    authErrFields: 'कृपया नाम, सही 10 अंकों का मोबाइल और पासवर्ड (6+ अक्षर) भरो।',
+    authErrLoginFields: 'कृपया सही 10 अंकों का मोबाइल और पासवर्ड भरो।',
+    authErrExists: 'इस मोबाइल से अकाउंट पहले से है। कृपया लॉगिन करो।',
+    authErrWrong: 'मोबाइल नंबर या पासवर्ड गलत है। फिर कोशिश करो।',
+    authErrBackend: 'सर्वर से संपर्क नहीं हुआ। इंटरनेट जाँचकर फिर कोशिश करो।',
+    authWorking: 'रुको…', retry: 'फिर कोशिश करो',
+    guestHistoryLink: 'अकाउंट नहीं है? मोबाइल नंबर से बुकिंग देखो',
+    signOut: 'साइन आउट', signOutSub: 'इस डिवाइस से लॉगआउट करो',
+    mySalon: 'मेरा सैलून', mySalonSub: 'जानकारी बदलो, खुला/बंद, कतार और रिपोर्ट',
+    loginRow: 'लॉगिन / अकाउंट बनाओ',
+    loginRowSub: 'बुकिंग, पसंदीदा और आपका सैलून एक जगह',
+    favouritesTitle: 'पसंदीदा', favouritesEmpty: 'अभी कोई पसंदीदा सैलून नहीं है। सैलून पर दिल दबाकर यहाँ सेव करो।',
+    backendDown: 'सर्वर से संपर्क नहीं हो रहा। सैंपल सैलून दिख रहे हैं — इंटरनेट जाँचकर फिर कोशिश करो।',
+    createAccountCta: 'अकाउंट बनाओ ताकि यह बुकिंग मेरी बुकिंग में हमेशा दिखे',
+    createAccountBtn: 'अकाउंट बनाओ',
+    editMySalon: 'सैलून की जानकारी बदलो', openCloseSalon: 'सैलून खुला / बंद',
+    salonLiveNote: 'आपका सैलून लाइव है। पास के ग्राहक इसे देखकर बुक कर सकते हैं।',
+    ownerQueue: 'कतार', ownerReport: 'रिपोर्ट',
+    peopleAheadShort: 'आगे {n}', mapStripBook: 'बुक करो',
+    authReasonBooking: 'लॉगिन करो ताकि यह बुकिंग आपके अकाउंट में सेव हो और मेरी बुकिंग में हमेशा दिखे।',
+    authReasonSave: 'पहले अकाउंट बनाओ — अकाउंट नहीं है तो यह सेव नहीं होगा।',
+    guestTokenLink: 'बिना अकाउंट टोकन लो',
+    guestTokenNote: 'यह बुकिंग अकाउंट में सेव नहीं होगी।',
     themeDark: 'डार्क मोड चालू करो',
     themeLight: 'लाइट मोड चालू करो',
   },
@@ -741,6 +865,25 @@ function applyStaticStrings() {
     btn.classList.toggle('active', btn.dataset.lang === lang);
     btn.setAttribute('aria-pressed', btn.dataset.lang === lang ? 'true' : 'false');
   });
+  updateLocationHead();
+  updateProfileAvatar();
+}
+
+// Dark location panel head: chosen place / live location / default.
+function updateLocationHead() {
+  const title = $('location-title');
+  const status = $('location-status');
+  if (!title || !status) return;
+  if (placeSearch) {
+    title.textContent = placeSearch.label;
+    status.textContent = t('locationPlaceSub');
+  } else if (nearMeActive && userLocation) {
+    title.textContent = t('locationDefault');
+    status.textContent = t('locationLiveSub');
+  } else {
+    title.textContent = t('locationDefault');
+    status.textContent = t('locationIdleSub');
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -997,6 +1140,8 @@ let placeSearch = null; // { label, lat, lng } — Nominatim se chuni jagah
 let placeMsgKey = '';
 let listViewMode = 'list'; // 'list' | 'map'
 let regLocation = null; // owner-captured salon location (register form)
+let regPhoto = ''; // shrunk salon photo data URI (register form, optional)
+let regPhotoStatus = '';
 let editLocation = null; // owner-captured salon location (edit form)
 const reducedMotion = () =>
   window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1176,6 +1321,10 @@ function normaliseBooking(b, salonId) {
     proofCode: b.proof_code || b.proofCode || b.proof || '',
     cancelReason: b.cancel_reason || b.cancelReason || '',
     source: b.source || 'online',
+    peopleAhead: b.people_ahead != null ? b.people_ahead
+      : (b.peopleAhead != null ? b.peopleAhead : null),
+    isActive: b.is_active != null ? Boolean(b.is_active)
+      : (b.isActive != null ? Boolean(b.isActive) : null),
     createdAt: b.created_at || b.createdAt || null,
   };
 }
@@ -1215,6 +1364,8 @@ function applyDemoPhotos() {
 function updateBackendNote() {
   const chip = $('demo-note');
   if (chip) chip.hidden = backendConnected;
+  const banner = $('backend-banner');
+  if (banner) banner.hidden = !(API_BASE_URL && backendFailed);
   const footer = $('footer-note');
   if (footer) footer.textContent = backendConnected ? t('footerLive') : t('footerDemo');
 }
@@ -1327,6 +1478,8 @@ function displayDistanceKm(salon) {
   return salon.distanceKm;
 }
 function distanceText(salon) {
+  // Location band ho toh doori mat dikhao (sample doori jhooth lagegi).
+  if (!placeSearch && !(nearMeActive && userLocation)) return '';
   const km = displayDistanceKm(salon);
   if (!Number.isFinite(km)) return '— ' + (lang === 'hi' ? 'किमी' : 'km');
   return km.toFixed(1) + ' ' + (lang === 'hi' ? 'किमी' : 'km') +
@@ -1465,7 +1618,7 @@ function initTiltParallax() {
 }
 
 // Cover area: real photo when the salon has one, else gradient + big initial.
-function coverHtml(salon, extraClass) {
+function coverHtml(salon, extraClass, statusOnly) {
   const inner = '<span class="cover-ring" aria-hidden="true"></span>' +
     '<span class="cover-scissors" aria-hidden="true">' + scissorsSvg(30) + '</span>' +
     '<span class="initial" aria-hidden="true">' +
@@ -1476,7 +1629,8 @@ function coverHtml(salon, extraClass) {
       : '');
   return '<div class="cover ' + (extraClass || '') + '" style="background:' +
     coverGradient(salon) + '">' + inner +
-    '<div class="cover-badges">' + badge(salon) + ratingBadge(salon) + '</div></div>';
+    '<div class="cover-badges">' + badge(salon) +
+    (statusOnly ? '' : ratingBadge(salon)) + '</div></div>';
 }
 
 function starsText(stars) {
@@ -1514,7 +1668,404 @@ function liveQueueUrl() {
 // dabane par grahak site se hi bahar chala jata tha. popstate par wahi
 // screen dobara khulti hai (detail/direction salon ke saath).
 let navFromPop = false;
+
+
+// ---------------------------------------------------------------------------
+// Account (naam + mobile + password, token). Backend contract:
+//   POST /api/accounts/register {name, phone, password}
+//     -> {token, account:{id,name,phone}}
+//   POST /api/accounts/login {phone, password} -> wahi
+//   GET  /api/accounts/me (Bearer) -> account
+//   POST /api/accounts/logout
+//   GET/PUT /api/accounts/me/favourites {salon_ids:[...]}
+//   GET  /api/accounts/me/bookings -> list (salon_name, status, token,
+//        people_ahead, is_active)
+//   GET  /api/accounts/me/salon -> apna salon ya 404/null
+// Backend URL na ho toh device-par demo account (UI me saaf note).
+// Guest browse khula hai; favourite/My Bookings/List Salon/profile ke
+// personal hisso par login manga jata hai, pending action yaad rehta hai.
+// ---------------------------------------------------------------------------
+let account = null; // {id, name, phone}
+let accountToken = '';
+let mySalonId = null;
+let pendingAuthAction = null;
+let guestAuthAction = null; // bina-account wala rasta (sirf booking/history)
+let authMode = 'login'; // login | register
+let authReasonKey = 'authReasonGeneric';
+let authBusy = false;
+let accountBookings = [];
+try {
+  accountToken = localStorage.getItem('hc-account-token') || '';
+  const savedAccount = JSON.parse(localStorage.getItem('hc-account') || 'null');
+  if (accountToken && savedAccount && savedAccount.phone) account = savedAccount;
+} catch (err) { account = null; accountToken = ''; }
+const isDemoAccountMode = () => !API_BASE_URL;
+
+function persistAccount() {
+  try {
+    if (account && accountToken) {
+      localStorage.setItem('hc-account-token', accountToken);
+      localStorage.setItem('hc-account', JSON.stringify(account));
+    } else {
+      localStorage.removeItem('hc-account-token');
+      localStorage.removeItem('hc-account');
+    }
+  } catch (err) { /* private mode */ }
+  updateProfileAvatar();
+}
+function demoAccounts() {
+  try { return JSON.parse(localStorage.getItem('hc-demo-accounts') || '{}'); }
+  catch (err) { return {}; }
+}
+function saveDemoAccounts(all) {
+  try { localStorage.setItem('hc-demo-accounts', JSON.stringify(all)); }
+  catch (err) { /* ignore */ }
+}
+async function accountRegister(name, phone, password) {
+  if (isDemoAccountMode()) {
+    const all = demoAccounts();
+    if (all[phone]) { const e = new Error('exists'); e.status = 409; throw e; }
+    all[phone] = { id: 'demo-' + phone, name, pass: demoHash(password) };
+    saveDemoAccounts(all);
+    return { token: 'demo-token-' + phone,
+      account: { id: all[phone].id, name, phone } };
+  }
+  return apiPost('/api/accounts/register', { name, phone, password });
+}
+async function accountLogin(phone, password) {
+  if (isDemoAccountMode()) {
+    const saved = demoAccounts()[phone];
+    if (!saved || saved.pass !== demoHash(password)) {
+      const e = new Error('wrong'); e.status = 401; throw e;
+    }
+    return { token: 'demo-token-' + phone,
+      account: { id: saved.id, name: saved.name, phone } };
+  }
+  return apiPost('/api/accounts/login', { phone, password });
+}
+async function afterAccountLogin(data) {
+  accountToken = data.token || data.access_token || '';
+  const acc = data.account || data.user || {};
+  account = {
+    id: acc.id || null,
+    name: acc.name || '',
+    phone: cleanPhone(acc.phone || ''),
+  };
+  persistAccount();
+  saveProfile(account.name, account.phone);
+  await syncAccountData();
+  profileSignature = '';
+  renderAll();
+}
+async function syncAccountData() {
+  if (!account) return;
+  // Favourites: account wale hi sach hain.
+  if (isDemoAccountMode()) {
+    try {
+      favourites = new Set(JSON.parse(
+        localStorage.getItem('hc-demo-fav-' + account.phone) || '[]').map(String));
+    } catch (err) { favourites = new Set(); }
+    mySalonId = null;
+    try {
+      mySalonId = localStorage.getItem('hc-demo-my-salon-' + account.phone) || null;
+    } catch (err) { /* ignore */ }
+    accountBookings = localBookings.filter(
+      (b) => cleanPhone(b.customerPhone) === account.phone);
+  } else {
+    try {
+      const fav = await apiGet('/api/accounts/me/favourites', accountToken);
+      const ids = Array.isArray(fav) ? fav
+        : (fav.salon_ids || fav.favourites || []);
+      favourites = new Set(ids.map(String));
+    } catch (err) { /* purane local favourites rehne do */ }
+    try {
+      const mine = await apiGet('/api/accounts/me/salon', accountToken);
+      const salonObj = mine && (mine.salon || mine);
+      mySalonId = salonObj && salonObj.id ? salonObj.id : null;
+      if (mySalonId && !salonById(mySalonId) && salonObj.name) {
+        salons = [...salons, normaliseSalon(salonObj)];
+      }
+    } catch (err) { mySalonId = null; } // 404 = abhi salon nahi hai
+    await loadAccountBookings();
+  }
+  if (mySalonId && salonById(mySalonId)) {
+    owner = { salonId: mySalonId, token: accountToken };
+  }
+  listSignature = '';
+}
+async function loadAccountBookings() {
+  if (!account) { accountBookings = []; return; }
+  if (isDemoAccountMode()) {
+    accountBookings = localBookings.filter(
+      (b) => cleanPhone(b.customerPhone) === account.phone);
+    return;
+  }
+  try {
+    const data = await apiGet('/api/accounts/me/bookings', accountToken);
+    const list = Array.isArray(data) ? data : (data.bookings || []);
+    accountBookings = list.map((b) => normaliseBooking(b, b.salon_id));
+    historyBookings = mergeHistory(accountBookings, historyBookings);
+    const active = accountBookings.find((b) => b.isActive ||
+      ['waiting', 'serving'].includes(b.status));
+    if (active && !booking) booking = active;
+    else if (active && booking && String(booking.id) === String(active.id)) {
+      booking = { ...booking, ...active };
+    }
+  } catch (err) { /* polling par phir koshish */ }
+}
+async function saveAccountFavourites() {
+  if (!account) return;
+  if (isDemoAccountMode()) {
+    try {
+      localStorage.setItem('hc-demo-fav-' + account.phone,
+        JSON.stringify([...favourites]));
+    } catch (err) { /* ignore */ }
+    return;
+  }
+  try {
+    await apiPut('/api/accounts/me/favourites',
+      { salon_ids: [...favourites] }, accountToken);
+  } catch (err) { /* agle toggle par phir jayega */ }
+}
+async function signOut() {
+  if (account && !isDemoAccountMode()) {
+    try { await apiPost('/api/accounts/logout', {}, accountToken); }
+    catch (err) { /* local sign out phir bhi */ }
+  }
+  account = null;
+  accountToken = '';
+  mySalonId = null;
+  accountBookings = [];
+  if (owner && owner.token && String(owner.token).startsWith('demo-token-')) {
+    owner = null;
+  } else if (owner) owner = null;
+  try {
+    favourites = new Set(JSON.parse(
+      localStorage.getItem('hc-favourites') || '[]').map(String));
+  } catch (err) { favourites = new Set(); }
+  persistAccount();
+  profileSignature = '';
+  listSignature = '';
+  renderAll();
+  showView('salons');
+}
+// Login-gate: kaam yaad rakho, login ke baad wahi aage badhao.
+function requireAccount(action, reasonKey, guestAction) {
+  if (account) { if (action) action(); return true; }
+  pendingAuthAction = action || null;
+  guestAuthAction = guestAction || null;
+  openAuthModal(reasonKey || 'authReasonGeneric');
+  return false;
+}
+function closeAuthModal() {
+  const box = $('auth-modal');
+  if (box) box.remove();
+}
+function openAuthModal(reasonKey, mode, prefill) {
+  authReasonKey = reasonKey || 'authReasonGeneric';
+  authMode = mode || (account ? 'login' : 'login');
+  closeAuthModal();
+  const profile = loadProfile();
+  const nameVal = (prefill && prefill.name) || profile.name || '';
+  const phoneVal = (prefill && prefill.phone) || profile.phone || '';
+  const box = document.createElement('div');
+  box.id = 'auth-modal';
+  box.className = 'auth-backdrop';
+  box.innerHTML =
+    '<div class="card form auth-card" role="dialog" aria-modal="true" aria-label="' +
+      t(authMode === 'register' ? 'authRegisterTitle' : 'authLoginTitle') + '">' +
+      '<button type="button" class="auth-close" id="auth-close" aria-label="Close">&times;</button>' +
+      '<h2>' + t(authMode === 'register' ? 'authRegisterTitle' : 'authLoginTitle') + '</h2>' +
+      '<p class="auth-reason">' + t(authReasonKey) + '</p>' +
+      '<p class="geo-note">' + t('authSub') + '</p>' +
+      (isDemoAccountMode()
+        ? '<p class="auth-demo-note">' + t('authDemoNote') + '</p>' : '') +
+      (authMode === 'register'
+        ? '<label>' + t('yourName') +
+          '<input id="auth-name" type="text" maxlength="60" autocomplete="name" value="' +
+          esc(nameVal) + '" placeholder="' + t('yourNamePh') + '"></label>'
+        : '') +
+      '<label>' + t('mobileNumber') +
+        '<input id="auth-phone" type="tel" inputmode="numeric" maxlength="13" autocomplete="tel" value="' +
+        esc(phoneVal) + '" placeholder="' + t('mobilePh') + '"></label>' +
+      '<label>' + t('password') +
+        '<input id="auth-pass" type="password" autocomplete="' +
+        (authMode === 'register' ? 'new-password' : 'current-password') +
+        '" placeholder="' + t('passwordPh') + '"></label>' +
+      '<p id="auth-error" class="error" role="alert" hidden></p>' +
+      '<button id="auth-submit" class="primary" type="button">' +
+        t(authMode === 'register' ? 'authCreate' : 'login') + '</button>' +
+      '<button id="auth-switch" class="ghost" type="button">' +
+        t(authMode === 'register' ? 'authHaveAccount' : 'authNoAccount') + '</button>' +
+      (guestAuthAction
+        ? '<button id="auth-guest-history" class="auth-guest-link" type="button">' +
+          t(authReasonKey === 'authReasonBooking'
+            ? 'guestTokenLink' : 'guestHistoryLink') + '</button>' +
+          (authReasonKey === 'authReasonBooking'
+            ? '<p class="auth-guest-note">' + t('guestTokenNote') + '</p>' : '')
+        : '') +
+      '<div class="auth-footer">' +
+        '<span class="lang-toggle" role="group" aria-label="Language / भाषा">' +
+          '<button type="button" data-auth-lang="en" class="lang-btn' +
+            (lang === 'en' ? ' active' : '') + '">EN</button>' +
+          '<button type="button" data-auth-lang="hi" class="lang-btn' +
+            (lang === 'hi' ? ' active' : '') + '">हिं</button>' +
+        '</span>' +
+        '<button type="button" id="auth-theme" class="theme-btn" aria-label="' +
+          t(document.documentElement.dataset.theme === 'dark'
+            ? 'themeLight' : 'themeDark') + '">' +
+          (document.documentElement.dataset.theme === 'dark' ? '☀' : '☾') +
+        '</button>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(box);
+  $('auth-close').addEventListener('click', () => {
+    pendingAuthAction = null;
+    guestAuthAction = null;
+    closeAuthModal();
+  });
+  box.addEventListener('click', (event) => {
+    if (event.target === box) { pendingAuthAction = null; guestAuthAction = null; closeAuthModal(); }
+  });
+  $('auth-switch').addEventListener('click', () => {
+    const keepName = $('auth-name') ? $('auth-name').value : nameVal;
+    const keepPhone = $('auth-phone').value;
+    openAuthModal(authReasonKey,
+      authMode === 'register' ? 'login' : 'register',
+      { name: keepName, phone: keepPhone });
+  });
+  const guestLink = $('auth-guest-history');
+  if (guestLink) {
+    guestLink.addEventListener('click', () => {
+      const guest = guestAuthAction;
+      pendingAuthAction = null;
+      guestAuthAction = null;
+      closeAuthModal();
+      if (guest) guest();
+    });
+  }
+  box.querySelectorAll('[data-auth-lang]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setLanguage(btn.dataset.authLang);
+      openAuthModal(authReasonKey, authMode,
+        { name: $('auth-name') ? $('auth-name').value : '',
+          phone: $('auth-phone') ? $('auth-phone').value : '' });
+    });
+  });
+  const authTheme = $('auth-theme');
+  if (authTheme) {
+    authTheme.addEventListener('click', () => {
+      applyTheme(document.documentElement.dataset.theme === 'dark'
+        ? 'light' : 'dark', true);
+      openAuthModal(authReasonKey, authMode,
+        { name: $('auth-name') ? $('auth-name').value : '',
+          phone: $('auth-phone') ? $('auth-phone').value : '' });
+    });
+  }
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      pendingAuthAction = null; guestAuthAction = null; closeAuthModal();
+    }
+  });
+  $('auth-pass').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') submitAuth();
+  });
+  $('auth-submit').addEventListener('click', submitAuth);
+  const first = $(authMode === 'register' ? 'auth-name' : 'auth-phone');
+  if (first) first.focus();
+}
+async function submitAuth() {
+  if (authBusy) return; // double-tap guard
+  const name = $('auth-name') ? $('auth-name').value.trim() : '';
+  const phone = cleanPhone($('auth-phone').value);
+  const password = $('auth-pass').value;
+  const errEl = $('auth-error');
+  const showErr = (key) => {
+    if (errEl) { errEl.textContent = t(key); errEl.hidden = false; }
+  };
+  if (authMode === 'register' &&
+      (!name || !validPhone(phone) || password.length < 6)) {
+    showErr('authErrFields'); return;
+  }
+  if (authMode === 'login' && (!validPhone(phone) || !password)) {
+    showErr('authErrLoginFields'); return;
+  }
+  authBusy = true;
+  const btn = $('auth-submit');
+  if (btn) { btn.disabled = true; btn.textContent = t('authWorking'); }
+  try {
+    const data = authMode === 'register'
+      ? await accountRegister(name, phone, password)
+      : await accountLogin(phone, password);
+    await afterAccountLogin(data);
+    closeAuthModal();
+    const action = pendingAuthAction;
+    pendingAuthAction = null;
+    guestAuthAction = null;
+    if (action) action();
+  } catch (err) {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = t(authMode === 'register' ? 'authCreate' : 'login');
+    }
+    if (err && err.status === 409) showErr('authErrExists');
+    else if (err && (err.status === 401 || err.status === 403)) {
+      showErr('authErrWrong');
+    } else showErr('authErrBackend');
+  } finally {
+    authBusy = false;
+  }
+}
+
+// Profile = name + phone remembered on THIS phone only (from a booking or
+// typed here). No account is created anywhere.
+function loadProfile() {
+  if (account) return { name: account.name, phone: account.phone };
+  try {
+    const saved = JSON.parse(localStorage.getItem('hc-profile') || '{}');
+    if (saved && (saved.name || saved.phone)) {
+      return { name: saved.name || '', phone: saved.phone || '' };
+    }
+  } catch (err) { /* private mode */ }
+  const fromBooking = booking ||
+    (typeof localBookings !== 'undefined' ? localBookings[0] : null);
+  if (fromBooking) {
+    return {
+      name: fromBooking.customerName || '',
+      phone: fromBooking.customerPhone || '',
+    };
+  }
+  return { name: '', phone: '' };
+}
+function saveProfile(name, phone) {
+  try {
+    localStorage.setItem('hc-profile',
+      JSON.stringify({ name: name || '', phone: phone || '' }));
+  } catch (err) { /* private mode */ }
+  updateProfileAvatar();
+}
+function initialsOf(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'HC';
+  return (parts[0].charAt(0) +
+    (parts[1] ? parts[1].charAt(0) : '')).toUpperCase();
+}
+function updateProfileAvatar() {
+  const el = $('profile-avatar-text');
+  if (!el) return;
+  const profile = loadProfile();
+  el.textContent = initialsOf(profile.name);
+  const btn = $('profile-btn');
+  if (btn) {
+    btn.setAttribute('aria-label',
+      t('profileTitle') + (profile.name ? ' — ' + profile.name : ''));
+  }
+}
+let homeScrollY = 0;
 function showView(name, salonId) {
+  if (currentView === 'salons' && name !== 'salons') {
+    homeScrollY = window.scrollY; // search/filter/scroll bacha rahe
+  }
   if (currentView === 'direction' && name !== 'direction') teardownDirection();
   currentView = name;
   if (!navFromPop && window.history && history.pushState) {
@@ -1528,21 +2079,49 @@ function showView(name, salonId) {
       try { history.pushState(state, ''); } catch (err) { /* file:// */ }
     }
   }
-  for (const view of ['salons', 'detail', 'direction', 'booking', 'panel', 'register']) {
+  for (const view of ['salons', 'detail', 'direction', 'booking', 'panel', 'register', 'profile', 'favourites']) {
     $('view-' + view).hidden = view !== name;
   }
+  const activeFor = name === 'detail' || name === 'direction' ? 'salons'
+    : name === 'panel' || name === 'profile' ? '' : name;
   document.querySelectorAll('.tab').forEach((tab) => {
-    const activeFor = name === 'detail' || name === 'direction' ? 'salons' : name;
     tab.classList.toggle('active', tab.dataset.view === activeFor);
   });
+  moveNavPills(activeFor);
+  const profileBtn = $('profile-btn');
+  if (profileBtn) {
+    profileBtn.classList.toggle('active', name === 'profile' || name === 'panel');
+  }
   const section = $('view-' + name);
   if (section && !reducedMotion()) {
     section.classList.remove('view-enter');
     void section.offsetWidth; // restart the fade-slide
     section.classList.add('view-enter');
   }
-  window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  if (name === 'salons' && homeScrollY > 0) {
+    window.scrollTo({ top: homeScrollY, behavior: 'auto' });
+  } else {
+    window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  }
 }
+
+// Sliding soft pill behind the selected tab (bottom nav + desktop nav).
+function moveNavPills(activeFor) {
+  document.querySelectorAll('.bottom-nav, .desktop-tabs').forEach((nav) => {
+    const pill = nav.querySelector('.nav-pill');
+    const active = activeFor
+      ? nav.querySelector('.tab[data-view="' + activeFor + '"]') : null;
+    if (!pill) return;
+    if (!active) { pill.style.opacity = '0'; return; }
+    pill.style.opacity = '1';
+    pill.style.width = active.offsetWidth + 'px';
+    pill.style.transform = 'translateX(' + active.offsetLeft + 'px)';
+  });
+}
+window.addEventListener('resize', () => {
+  const active = document.querySelector('.bottom-nav .tab.active');
+  moveNavPills(active ? active.dataset.view : '');
+});
 
 // Keep typed form values across re-renders (live polling, language switch).
 function captureFormValues(root) {
@@ -1577,6 +2156,19 @@ function isFavourite(id) { return favourites.has(String(id)); }
 let lastFavPopId = '';
 let lastFavPopAt = 0;
 function toggleFavourite(id) {
+  if (!account) {
+    requireAccount(() => {
+      toggleFavourite(id);
+      const card = document.querySelector(
+        '.listing-card[data-salon="' + CSS.escape(String(id)) + '"]');
+      if (card) {
+        card.classList.add('map-highlight');
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => card.classList.remove('map-highlight'), 2200);
+      }
+    }, 'authReasonSave');
+    return;
+  }
   const key = String(id);
   lastFavPopId = key;
   lastFavPopAt = Date.now();
@@ -1584,6 +2176,7 @@ function toggleFavourite(id) {
   try {
     localStorage.setItem('hc-favourites', JSON.stringify([...favourites]));
   } catch (err) { /* private mode */ }
+  saveAccountFavourites();
   listSignature = '';
   detailSignature = '';
   renderList();
@@ -1911,7 +2504,8 @@ function renderHeroQueue() {
   el.innerHTML =
     '<div class="hq-label"><span class="live-dot"></span>' + t('liveNow') + '</div>' +
     '<div class="hq-salon">' + esc(salon.name) + '</div>' +
-    '<div class="hq-area">' + esc(salonPlaceText(salon)) + ' · ' + distanceText(salon) +
+    '<div class="hq-area">' + esc(salonPlaceText(salon)) +
+      (distanceText(salon) ? ' · ' + distanceText(salon) : '') +
       ' · ' + hoursText(salon) + '</div>' +
     '<div class="hq-numbers">' +
       '<div><div class="value gold" data-hq="0">' + (numbers[0] == null ? '—' : numbers[0]) +
@@ -1962,12 +2556,12 @@ function queueLineHtml(salon) {
 function skeletonHtml() {
   let cards = '';
   for (let i = 0; i < 6; i++) {
-    cards += '<div class="card skeleton-card">' +
+    cards += '<div class="card skeleton-card listing-card">' +
       '<div class="skeleton skeleton-cover"></div>' +
+      '<div class="listing-body">' +
       '<div class="skeleton skeleton-line mid"></div>' +
       '<div class="skeleton skeleton-line short"></div>' +
-      '<div class="skeleton skeleton-line"></div>' +
-      '<div class="skeleton skeleton-queue"></div></div>';
+      '<div class="skeleton skeleton-line"></div></div></div>';
   }
   return cards;
 }
@@ -2067,29 +2661,60 @@ function renderList() {
   listSignature = signature;
 
   $('empty-list').hidden = list.length > 0;
-  listEl.hidden = listViewMode === 'map';
+  listEl.hidden = false; // inline map opens above the list, list stays
+  const countEl = $('salon-count');
+  if (countEl) {
+    countEl.textContent = list.length === 1
+      ? t('salonCountOne') : t('salonCount', { n: list.length });
+  }
   listEl.innerHTML = list.map((salon, index) => {
     const cheapest = salon.services.length ? cheapestPrice(salon) : 0;
     const hasCoords = Boolean(salonCoords(salon));
-    return '<article class="card salon-card reveal" tabindex="0" role="button" aria-label="' +
+    const waitCount = salon.isOpen ? waiting(salon) : 0;
+    // Live haal card ke upar: Khula/Band · waiting · ETA range.
+    // ETA pakka number nahi: har grahak ~10-20 min maan kar range.
+    const liveText = !salon.isOpen
+      ? t('closed') + ' · ' + hoursText(salon)
+      : salon.queuePaused
+        ? t('open') + ' · ' + t('queuePaused')
+        : queueEmpty(salon) || waitCount === 0
+          ? t('open') + ' · ' + t('walkIn')
+          : t('open') + ' · ' + t('waitingChip', { n: waitCount }) +
+            ' · ' + t('etaRange',
+              { low: waitCount * 10, high: waitCount * 20 });
+    return '<article class="card salon-card listing-card reveal' +
+      (salon.isOpen ? '' : ' is-closed') + '" tabindex="0" role="button" aria-label="' +
       esc(salon.name) + '" data-salon="' +
       esc(salon.id) + '" style="transition-delay:' + ((index % 6) * 70) + 'ms">' +
-      coverHtml(salon) + heartBtnHtml(salon, 'card-fav') +
-      '<div class="card-body">' +
-        '<h2>' + esc(salon.name) + ' ' + verifiedBadgeHtml(salon) + '</h2>' +
-        offerBannerHtml(salon) +
-        '<div class="row"><span class="meta">' + esc(salonPlaceText(salon)) +
-          ' · <span class="nowrap">' + distanceText(salon) + '</span></span>' +
-          '<span class="price">' + t('from') + ' &#8377;' + cheapest + '</span></div>' +
-        '<div class="row"><span class="meta"><span class="nowrap">' +
-          esc(salon.phone) + '</span> · <span class="nowrap">' +
-          hoursText(salon) + '</span></span>' +
+      coverHtml(salon, 'listing-photo', true).replace(/<div class="cover-badges">[\s\S]*?<\/div>/, '') +
+      heartBtnHtml(salon, 'card-fav') +
+      '<div class="card-body listing-body">' +
+        '<p class="listing-live' + (salon.isOpen ? ' is-open' : ' is-closed') +
+          '"><span class="live-dot" aria-hidden="true"></span>' +
+          esc(liveText) + '</p>' +
+        '<div class="listing-head">' +
+          '<span class="listing-avatar" aria-hidden="true">' +
+            esc(initialsOf(salon.name)) + '</span>' +
+          '<h2>' + esc(salon.name) + ' ' + verifiedBadgeHtml(salon) + '</h2>' +
+        '</div>' +
+        '<p class="listing-area">' + esc(salonPlaceText(salon)) +
+          (distanceText(salon)
+            ? ' · <span class="nowrap">' + distanceText(salon) + '</span>' : '') +
+          '</p>' +
+        '<p class="listing-hours-line">' + esc(hoursText(salon)) + '</p>' +
+        '<div class="listing-badges">' + ratingBadge(salon) +
+          (salon.offer
+            ? '<span class="badge offer-badge">' +
+              t('offerOff', { percent: salon.offer.percent }) + '</span>' : '') +
+        '</div>' +
+        '<div class="listing-foot">' +
           (hasCoords
             ? '<button class="directions" type="button" data-direction="' +
               esc(salon.id) + '">' + t('directions') + ' →</button>'
-            : '') +
+            : '<span></span>') +
+          '<span class="price listing-price">' +
+            t('priceFrom', { n: cheapest }) + '</span>' +
         '</div>' +
-        queueLineHtml(salon) +
       '</div></article>';
   }).join('');
 
@@ -2249,8 +2874,8 @@ function mapPopupHtml(salon) {
   const cheapest = salon.services.length ? cheapestPrice(salon) : 0;
   return '<div class="map-popup">' +
     '<strong>' + esc(salon.name) + '</strong>' +
-    '<div class="map-popup-meta">' + esc(salonPlaceText(salon)) + ' · ' +
-      distanceText(salon) + '</div>' +
+    '<div class="map-popup-meta">' + esc(salonPlaceText(salon)) +
+      (distanceText(salon) ? ' · ' + distanceText(salon) : '') + '</div>' +
     '<div class="map-popup-meta">&#9733; ' + salon.rating.toFixed(1) +
       ' (' + salon.reviewCount + ') · ' + t('from') + ' &#8377;' + cheapest +
       ' · ' + (salon.isOpen ? t('open') : t('closed')) +
@@ -2375,6 +3000,8 @@ function renderSalonMap(list) {
 }
 function setListViewMode(mode) {
   listViewMode = mode;
+  const toggle = $('view-toggle');
+  if (toggle) toggle.dataset.mode = mode;
   const listBtn = $('view-list-btn');
   const mapBtn = $('view-map-btn');
   if (listBtn) {
@@ -2595,7 +3222,8 @@ function renderDetail(force) {
       '<div class="detail-cover-text">' + badge(salon) + ' ' + ratingBadge(salon) +
         ' ' + verifiedBadgeHtml(salon) +
         '<h1>' + esc(salon.name) + '</h1>' +
-        '<div class="meta">' + esc(salonPlaceText(salon)) + ' · ' + distanceText(salon) +
+        '<div class="meta">' + esc(salonPlaceText(salon)) +
+          (distanceText(salon) ? ' · ' + distanceText(salon) : '') +
           ' · ' + hoursText(salon) + '<br>' +
           '<a href="tel:' + esc(salon.phone.replace(/ /g, '')) + '">' + esc(salon.phone) + '</a>' +
         '</div></div></div>' +
@@ -2694,6 +3322,10 @@ function renderDetail(force) {
     '</div>';
 
   restoreFormValues(keep);
+  if (account) {
+    if ($('cust-name') && !$('cust-name').value) $('cust-name').value = account.name;
+    if ($('cust-phone') && !$('cust-phone').value) $('cust-phone').value = account.phone;
+  }
   if (rebookPrefill) {
     if (rebookPrefill.name && $('cust-name')) $('cust-name').value = rebookPrefill.name;
     if (rebookPrefill.phone && $('cust-phone')) $('cust-phone').value = rebookPrefill.phone;
@@ -2812,6 +3444,7 @@ function issueDemoToken(salon, assignedBarber) {
   persistDemoSalon(salon);
   return token;
 }
+let guestBookingAllowed = false;
 async function book() {
   const salon = salonById(selectedSalonId);
   if (!salon || !salon.isOpen || salon.queuePaused || closedToday(salon) ||
@@ -2827,6 +3460,15 @@ async function book() {
   if (!selectedServices.length) { showError('book-error', 'errService'); return; }
   if (styleLink && !/^https?:\/\//i.test(styleLink)) {
     showError('book-error', 'errStyleLink');
+    return;
+  }
+  if (!account && !guestBookingAllowed) {
+    // Form sahi hai, ab login gate; login ke baad yahi booking poori hogi,
+    // ya chhota 'bina account token lo' rasta (account me save nahi hogi).
+    requireAccount(() => book(), 'authReasonBooking', () => {
+      guestBookingAllowed = true;
+      book().finally(() => { guestBookingAllowed = false; });
+    });
     return;
   }
   const totals = selectionTotals(salon, selectedServices);
@@ -2853,7 +3495,7 @@ async function book() {
   let created = null;
   if (liveBackend()) {
     try {
-      const data = await apiPost('/api/bookings', payload);
+      const data = await apiPost('/api/bookings', payload, accountToken || undefined);
       created = normaliseBooking(data.booking || data, salon.id);
       if (!created.token) created = null;
     } catch (err) {
@@ -2915,6 +3557,8 @@ async function book() {
     createdAt: new Date().toISOString(),
   };
   rememberBooking({ ...booking });
+  saveProfile(name, phone);
+  if (account) loadAccountBookings();
   ratingGiven = false;
   reviewStars = 0;
   barberReviewStars = 0;
@@ -3064,6 +3708,8 @@ function historyItemHtml(entry) {
     '<div class="row"><span>' + esc(entry.serviceName) +
       (entry.barber ? ' · ' + esc(entry.barber) : '') + '</span>' +
       '<span class="meta">' + t('tokenLabel') + ' ' + entry.token +
+      (entry.peopleAhead != null && ['waiting','serving'].includes(entry.status)
+        ? ' · ' + t('peopleAheadShort', { n: entry.peopleAhead }) : '') +
       (dateText ? ' · ' + dateText : '') + '</span></div>' +
     '<div class="row"><span class="meta">' +
       (entry.totalPrice != null ? '&#8377;' + entry.totalPrice + ' · ' : '') +
@@ -3080,7 +3726,7 @@ function historyItemHtml(entry) {
     '</div>';
 }
 function historyHtml() {
-  const list = mergeHistory(historyBookings, localBookings);
+  const list = mergeHistory(mergeHistory(accountBookings, historyBookings), localBookings);
   const knownPhone = booking && booking.customerPhone
     ? booking.customerPhone
     : (localBookings[0] && localBookings[0].customerPhone) || '';
@@ -3173,7 +3819,8 @@ function cancelFormHtml() {
     ['reasonPlan', 'reasonPlan'], ['reasonLate', 'reasonLate'],
     ['reasonPrice', 'reasonPrice'], ['reasonOther', 'reasonOther'],
   ];
-  return '<div class="card form cancel-form"><h2 style="margin-top:0">' +
+  return '<div class="cancel-backdrop"><div class="card form cancel-form" role="dialog" aria-modal="true" aria-label="' +
+    t('cancelReasonTitle') + '"><h2 style="margin-top:0">' +
     t('cancelReasonTitle') + '</h2><div class="chips">' +
     reasons.map(([value, key]) =>
       '<button type="button" class="chip' +
@@ -3189,21 +3836,25 @@ function cancelFormHtml() {
       '<button id="cancel-confirm" class="ghost danger" type="button">' +
         t('cancelConfirm') + '</button>' +
       '<button id="cancel-keep" class="ghost" type="button">' +
-        t('cancelKeep') + '</button></div></div>';
+        t('cancelKeep') + '</button></div></div></div>';
 }
 function renderBooking(force) {
   const el = $('booking');
   if (!booking) {
-    const sig = 'none|' + lang + '|' + historyBookings.length + '|' +
+    const sig = 'none|' + lang + '|' + (account ? account.phone : '') + '|' + accountBookings.length + '|' + historyBookings.length + '|' +
       localBookings.length + '|' + historyMsgKey + '|' +
       localBookings.map((b) => b.id + b.status).join(',');
     if (!force && sig === bookingSignature) return;
     bookingSignature = sig;
     const keepNone = captureFormValues(el);
     el.innerHTML = '<div class="empty">' + emptyArtHtml() + '<p class="empty-title">' + t('noBookingYet') +
-      '</p><p class="empty-sub">' + t('noBookingSub') + '</p></div>' + historyHtml();
+      '</p><p class="empty-sub">' + t('noBookingSub') + '</p>' +
+      '<button id="booking-go-home" class="primary empty-home-btn" type="button">' +
+      t('goHome') + '</button></div>' + historyHtml();
     restoreFormValues(keepNone);
     bindHistory(el);
+    const goHome = $('booking-go-home');
+    if (goHome) goHome.addEventListener('click', () => showView('salons'));
     return;
   }
   const salon = salonById(booking.salonId);
@@ -3217,7 +3868,7 @@ function renderBooking(force) {
     done, ratingGiven, reviewStars, barberReviewStars, backendConnected,
     booking.barber, booking.autoAssigned, beepOn, showCancelForm,
     cancelReasonPick, booking.proofCode, booking.totalPrice,
-    historyBookings.length, localBookings.length, historyMsgKey,
+    historyBookings.length, localBookings.length, historyMsgKey, account ? account.phone : '', accountBookings.length,
     bookingProofNeeded, proofVerifyMsgKey,
     localBookings.map((b) => b.id + b.status).join(',')].join('|');
   if (!force && !justBooked && signature === bookingSignature) return;
@@ -3287,7 +3938,14 @@ function renderBooking(force) {
             : t('alertBody', { n: ahead, salon: esc(salon.name) })) + '</p>' +
         '</div></div>'
       : '') +
+    '<h2 class="booking-today-title">' + t('activeBookingTitle') + '</h2>' +
     '<div class="token-card' + (justBooked ? ' pop' : '') + '">' +
+      '<span class="booking-status-pill' +
+        (cancelled ? ' cancelled' : done ? ' done' : isMyTurn() ? ' turn' : '') +
+        '">' + (cancelled ? t('statusCancelledChip')
+          : done ? t('statusDoneChip')
+          : isMyTurn() ? t('statusPillTurn') : t('statusPillWaiting')) +
+        '</span>' +
       '<span class="ticket-notch notch-left" aria-hidden="true"></span>' +
       '<span class="ticket-notch notch-right" aria-hidden="true"></span>' +
       '<span class="ticket-perforation" aria-hidden="true"></span>' +
@@ -3331,6 +3989,14 @@ function renderBooking(force) {
           (proofVerifyMsgKey ? t(proofVerifyMsgKey) : '') + '</p>' +
         '<button id="proof-verify-btn" class="primary" type="button">' +
           t('proofVerifyBtn') + '</button></div>'
+      : '') +
+    (!account && !cancelled
+      ? '<div class="card create-account-cta"><p>' + t('createAccountCta') +
+        '</p><button id="booking-create-account" class="primary" type="button">' +
+        t('createAccountBtn') + '</button>' +
+        (isDemoAccountMode()
+          ? '<p class="auth-demo-note">' + t('authDemoNote') + '</p>' : '') +
+        '</div>'
       : '') +
     (!cancelled && salonCoords(salon)
       ? '<button id="booking-direction" class="direction-cta" type="button">' +
@@ -3417,6 +4083,14 @@ function renderBooking(force) {
   });
   const submitBtn = $('submit-review');
   if (submitBtn) submitBtn.addEventListener('click', submitReview);
+  const createAccBtn = $('booking-create-account');
+  if (createAccBtn) {
+    createAccBtn.addEventListener('click', () => {
+      pendingAuthAction = () => { loadAccountBookings().then(renderAll); };
+      openAuthModal('authReasonBookings', 'register',
+        { name: booking.customerName, phone: booking.customerPhone });
+    });
+  }
   const bookingDirectionBtn = $('booking-direction');
   if (bookingDirectionBtn) {
     bookingDirectionBtn.addEventListener('click',
@@ -5033,6 +5707,29 @@ async function ownerNoShow(salon, bookingId) {
 // ---------------------------------------------------------------------------
 // Salon onboarding (register) — real submit only with a live backend.
 // ---------------------------------------------------------------------------
+
+// Demo mode me account ka salon device par live rehta hai (saaf demo note
+// UI me hai); backend judte hi wahi form asli backend par jata hai.
+function demoAccountSalons() {
+  try { return JSON.parse(localStorage.getItem('hc-demo-account-salons') || '[]'); }
+  catch (err) { return []; }
+}
+function applyDemoAccountSalons() {
+  if (!isDemoAccountMode()) return;
+  demoAccountSalons().forEach((saved) => {
+    if (!salonById(saved.id)) salons = [...salons, saved];
+  });
+}
+function persistDemoAccountSalon(salon) {
+  const all = demoAccountSalons().filter((x) => String(x.id) !== String(salon.id));
+  all.push(salon);
+  try { localStorage.setItem('hc-demo-account-salons', JSON.stringify(all)); }
+  catch (err) { /* photo badi ho toh bhi salon is session me live hai */ }
+}
+function mySalon() {
+  return mySalonId ? salonById(mySalonId) : null;
+}
+
 function renderRegister() {
   const el = $('register');
   if (registerRecoveryCode) {
@@ -5057,13 +5754,61 @@ function renderRegister() {
     });
     return;
   }
+  const mine = account ? mySalon() : null;
+  if (mine) {
+    el.innerHTML =
+      '<div class="reg-form">' +
+      '<section class="card reg-section my-salon-card">' +
+        '<h2>' + esc(mine.name) + '</h2>' +
+        '<p class="geo-note">' + esc(salonPlaceText(mine)) + ' · ' +
+          t('salonLiveNote') + '</p>' +
+        (isDemoAccountMode()
+          ? '<p class="auth-demo-note">' + t('authDemoNote') + '</p>' : '') +
+        '<label class="switch-label">' +
+          '<input id="my-salon-open" type="checkbox"' +
+            (manualOpen(mine) ? ' checked' : '') + '>' +
+          '<span>' + t('openCloseSalon') + ' — ' +
+            (manualOpen(mine) ? t('open') : t('closed')) + '</span></label>' +
+        '<div class="action-row">' +
+          '<button id="my-salon-edit" class="primary" type="button">' +
+            t('editMySalon') + '</button>' +
+          '<button id="my-salon-queue" class="ghost" type="button">' +
+            t('ownerQueue') + '</button>' +
+        '</div>' +
+        '<button id="my-salon-report" class="ghost" type="button">' +
+          t('ownerReport') + '</button>' +
+      '</section></div>';
+    const openToggle = $('my-salon-open');
+    if (openToggle) {
+      openToggle.addEventListener('change', async () => {
+        owner = { salonId: mine.id, token: accountToken };
+        await setSalonOpen(mine, openToggle.checked);
+        if (isDemoAccountMode()) persistDemoAccountSalon(mine);
+        listSignature = '';
+        renderAll();
+      });
+    }
+    const goPanel = (tab) => {
+      owner = { salonId: mine.id, token: accountToken };
+      ownerTab = tab;
+      editServiceCount = 0;
+      renderPanel();
+      showView('panel');
+      if (liveBackend()) refreshPanelBookings().then(refreshReport).then(renderPanel);
+    };
+    $('my-salon-edit').addEventListener('click', () => goPanel('salon'));
+    $('my-salon-queue').addEventListener('click', () => goPanel('queue'));
+    $('my-salon-report').addEventListener('click', () => goPanel('report'));
+    return;
+  }
   const keep = captureFormValues(el);
   const rows = [];
   for (let i = 0; i < regServiceCount; i++) {
     rows.push({ name: '', price: '', minutes: '' });
   }
   el.innerHTML =
-    '<div class="card form" style="max-width:680px">' +
+    '<div class="reg-form">' +
+    '<section class="card form reg-section"><h2>' + t('secSalonDetails') + '</h2>' +
       '<div class="form-grid-2">' +
         '<label>' + t('regSalonName') +
           '<input id="reg-name" type="text" maxlength="100" placeholder="' + t('regSalonNamePh') + '"></label>' +
@@ -5077,9 +5822,12 @@ function renderRegister() {
           '<input id="reg-phone" type="tel" inputmode="numeric" maxlength="13" placeholder="' +
           t('mobilePh') + '"></label>' +
       '</div>' +
-      '<label>' + t('regPassword') +
-        '<input id="reg-pass" type="password" placeholder="' + t('regPasswordPh') +
-        '" autocomplete="new-password"></label>' +
+      '<label>' + t('whatsappLabel') +
+        '<input id="reg-whatsapp" type="tel" inputmode="numeric" maxlength="13" placeholder="' +
+        t('whatsappPh') + '"></label>' +
+      '<p class="geo-note">' + t('whatsappNote') + '</p>' +
+    '</section>' +
+    '<section class="card form reg-section"><h2>' + t('secLocation') + '</h2>' +
       '<div class="geo-capture">' +
         '<button id="reg-geo" class="geo-btn" type="button">' + t('useMyLocation') + '</button>' +
         '<p class="geo-note">' + t('locationPublicNote') + '</p>' +
@@ -5089,26 +5837,41 @@ function renderRegister() {
                 lat: regLocation.lat.toFixed(5), lng: regLocation.lng.toFixed(5) })
             : '') + '</p>' +
       '</div>' +
+    '</section>' +
+    '<section class="card form reg-section"><h2>' + t('secServices') + '</h2>' +
+      '<div class="form" id="reg-services">' + serviceRowsHtml(rows, 'reg-svc') + '</div>' +
+      '<button id="reg-add-service" class="ghost" type="button">' +
+        t('addServiceRow') + '</button>' +
+    '</section>' +
+    '<section class="card form reg-section"><h2>' + t('secBarberTiming') + '</h2>' +
+      '<label>' + t('regBarbers') +
+        '<input id="reg-barbers" type="text" placeholder="' + t('regBarbersPh') + '"></label>' +
       '<div class="form-grid-2">' +
         '<label>' + t('openingTime') +
           '<input id="reg-open" type="time" value="10:00"></label>' +
         '<label>' + t('closingTime') +
           '<input id="reg-close" type="time" value="21:00"></label>' +
       '</div>' +
-      '<label>' + t('services') + '</label>' +
-      '<div class="form" id="reg-services">' + serviceRowsHtml(rows, 'reg-svc') + '</div>' +
-      '<button id="reg-add-service" class="ghost" type="button" style="margin-top:0">' +
-        t('addServiceRow') + '</button>' +
-      '<label>' + t('regBarbers') +
-        '<input id="reg-barbers" type="text" placeholder="' + t('regBarbersPh') + '"></label>' +
+    '</section>' +
+    '<section class="card form reg-section"><h2>' + t('secPhoto') + '</h2>' +
+      '<p class="geo-note">' + t('regPhotoNote') + '</p>' +
+      '<label class="photo-file-label">' + t('choosePhoto') +
+        '<input id="reg-photo" type="file" accept="image/*"></label>' +
+      '<p id="reg-photo-status" class="geo-status" role="status">' +
+        esc(regPhotoStatus) + '</p>' +
+    '</section>' +
+    '<section class="card form reg-section"><h2>' + t('secOwner') + '</h2>' +
+      '<label>' + t('regPassword') +
+        '<input id="reg-pass" type="password" placeholder="' + t('regPasswordPh') +
+        '" autocomplete="new-password"></label>' +
       '<label>' + t('upiId') +
         '<input id="reg-upi" type="text" placeholder="' + t('upiIdPh') + '"></label>' +
-      '<label>' + t('whatsappLabel') +
-        '<input id="reg-whatsapp" type="tel" inputmode="numeric" maxlength="13" placeholder="' +
-        t('whatsappPh') + '"></label>' +
       '<p id="reg-error" class="error" hidden></p>' +
       '<p id="reg-info" class="info-note" hidden></p>' +
+    '</section>' +
+    '<div class="reg-save-bar">' +
       '<button id="reg-submit" class="primary" type="button">' + t('regSubmit') + '</button>' +
+    '</div>' +
     '</div>';
   restoreFormValues(keep);
   $('reg-geo').addEventListener('click', () => {
@@ -5128,10 +5891,31 @@ function renderRegister() {
     regServiceCount += 1;
     renderRegister();
   });
+  const regPhotoInput = $('reg-photo');
+  if (regPhotoInput) {
+    regPhotoInput.addEventListener('change', async () => {
+      const file = regPhotoInput.files && regPhotoInput.files[0];
+      if (!file) return;
+      try {
+        const dataUri = await shrinkPhoto(file);
+        if (!dataUri) throw new Error('too big');
+        regPhoto = dataUri;
+        regPhotoStatus = t('photoReady',
+          { kb: Math.round(dataUriBytes(dataUri) / 1024) });
+      } catch (err) {
+        regPhoto = '';
+        regPhotoStatus = t('errPhoto');
+      }
+      const status = $('reg-photo-status');
+      if (status) status.textContent = regPhotoStatus;
+    });
+  }
   $('reg-submit').addEventListener('click', submitRegister);
 }
 
+let regBusy = false;
 async function submitRegister() {
+  if (regBusy) return;
   const name = $('reg-name').value.trim();
   const area = $('reg-area').value.trim();
   const city = $('reg-city').value.trim();
@@ -5159,11 +5943,53 @@ async function submitRegister() {
     showError('reg-error', 'errRegService');
     return;
   }
-  if (!liveBackend()) {
-    // No fake success: registration needs the backend.
-    showError('reg-info', 'regDemoMsg');
+  if (!account) {
+    // Save gate: account nahi toh salon save NAHI hoga; form data DOM me
+    // bacha rahega, login ke baad wahi save apne aap poora hoga.
+    requireAccount(() => { showView('register'); submitRegister(); },
+      'authReasonSave');
     return;
   }
+  if (isDemoAccountMode()) {
+    // Demo account salon: device par live (UI me demo note saaf hai).
+    regBusy = true;
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'salon';
+    const salon = normaliseSalon({
+      id: slug + '-' + phone.slice(-4),
+      name, area, city, phone,
+      whatsapp_number: whatsapp,
+      opening_time: $('reg-open').value || '10:00',
+      closing_time: $('reg-close').value || '21:00',
+      services, barbers,
+      upi_id: $('reg-upi').value.trim(),
+      photo_url: regPhoto || '',
+      latitude: regLocation ? regLocation.lat : null,
+      longitude: regLocation ? regLocation.lng : null,
+      is_open: true, current_number: 0, last_token: 0,
+      rating: 0, review_count: 0,
+    });
+    salon.distanceKm = 0.5;
+    salons = [...salons.filter((x) => String(x.id) !== String(salon.id)), salon];
+    persistDemoAccountSalon(salon);
+    mySalonId = salon.id;
+    try {
+      localStorage.setItem('hc-demo-my-salon-' + account.phone, salon.id);
+      localStorage.setItem('hc-demo-auth-' + salon.id, JSON.stringify(
+        { pass: demoHash(password) }));
+    } catch (err) { /* ignore */ }
+    owner = { salonId: salon.id, token: accountToken };
+    regBusy = false;
+    listSignature = '';
+    renderAll();
+    showView('register');
+    return;
+  }
+  if (!liveBackend()) {
+    showError('reg-info', 'authErrBackend');
+    return;
+  }
+  regBusy = true;
   const btn = $('reg-submit');
   btn.disabled = true;
   btn.textContent = t('regSubmitting');
@@ -5184,15 +6010,17 @@ async function submitRegister() {
       // Only sent when the owner pressed "use my current location".
       ...(regLocation
         ? { latitude: regLocation.lat, longitude: regLocation.lng } : {}),
-    });
+      ...(regPhoto ? { photo_url: regPhoto } : {}),
+    }, accountToken || undefined);
     const salonId = data.salon_id || data.salonId ||
       (data.salon && data.salon.id) || data.id;
     const token = data.token || data.access_token || '';
     // Shown exactly once: keep it on screen until the owner moves on.
     registerRecoveryCode = data.recovery_code || data.recoveryCode || '';
     await loadSalons();
+    if (salonId) mySalonId = salonId;
     if (salonId && salonById(salonId)) {
-      owner = { salonId, token };
+      owner = { salonId, token: token || accountToken };
       editServiceCount = 0;
       await refreshPanelBookings();
       await refreshReport();
@@ -5203,6 +6031,8 @@ async function submitRegister() {
     btn.disabled = false;
     btn.textContent = t('regSubmit');
     showError('reg-error', 'errRegFailed');
+  } finally {
+    regBusy = false;
   }
 }
 
@@ -5809,7 +6639,7 @@ async function syncBookingStatus() {
 
 async function pollLive() {
   if (document.hidden) return;
-  if (!['salons', 'detail', 'booking', 'panel'].includes(currentView)) return;
+  if (!['salons', 'detail', 'booking', 'panel', 'favourites'].includes(currentView)) return;
   if (liveBackend()) {
     await loadSalons();
     await syncBookingStatus();
@@ -5818,12 +6648,161 @@ async function pollLive() {
       await refreshReport();
     }
   }
+  if (account && currentView === 'booking') await loadAccountBookings();
   if (userIsTyping()) return;
   renderAll();
 }
 setInterval(pollLive, 5000);
 
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Profile screen: grouped white-card menu (title + subtitle + chevron).
+// Name/phone live on this phone only; language + dark mode live here too.
+// ---------------------------------------------------------------------------
+let deferredInstallPrompt = null;
+let profileSignature = '';
+let profileHelpOpen = false;
+function profileMenuRow(action, title, sub, extra) {
+  return '<button type="button" class="profile-row" data-profile-go="' +
+    action + '"><span class="profile-row-text"><strong>' + title +
+    '</strong><span>' + sub + '</span></span>' + (extra || '') +
+    '<span class="profile-chevron" aria-hidden="true">&#8250;</span></button>';
+}
+function renderProfile(force) {
+  const el = $('profile');
+  if (!el) return;
+  const profile = loadProfile();
+  const theme = document.documentElement.dataset.theme === 'dark'
+    ? 'dark' : 'light';
+  const signature = [lang, theme, profile.name, profile.phone,
+    account ? account.phone : '', favourites.size,
+    owner ? owner.salonId : '', profileHelpOpen,
+    deferredInstallPrompt ? 'install' : ''].join('|');
+  if (!force && signature === profileSignature) return;
+  profileSignature = signature;
+  const displayName = profile.name || t('guestName');
+  el.innerHTML =
+    '<div class="profile-head card">' +
+      '<span class="profile-head-avatar" aria-hidden="true">' +
+        esc(initialsOf(profile.name)) + '</span>' +
+      '<div><h2>' + esc(displayName) + '</h2>' +
+      '<p>' + (profile.phone ? esc(profile.phone) + ' · ' : '') +
+        t(account ? 'accountSub'
+          : profile.name || profile.phone
+            ? 'profileSavedSub' : 'profileGuestSub') + '</p></div>' +
+    '</div>' +
+    (account ? '' :
+    '<section class="card form profile-edit"><h2>' +
+      t('profileEditTitle') + '</h2>' +
+      '<label>' + t('yourName') +
+        '<input id="profile-name" type="text" maxlength="60" value="' +
+        esc(profile.name) + '" placeholder="' + t('yourNamePh') + '"></label>' +
+      '<label>' + t('mobileNumber') +
+        '<input id="profile-phone" type="tel" inputmode="numeric" maxlength="13" value="' +
+        esc(profile.phone) + '" placeholder="' + t('mobilePh') + '"></label>' +
+      '<p id="profile-msg" class="geo-status" role="status"></p>' +
+      '<button id="profile-save" class="primary" type="button">' +
+        t('saveProfile') + '</button>' +
+    '</section>') +
+    '<nav class="card profile-menu" aria-label="' + t('profileTitle') + '">' +
+      profileMenuRow('booking', t('tabBooking'), t('menuBookingsSub')) +
+      profileMenuRow('favourites', t('menuFav'),
+        t('menuFavSub') + (favourites.size
+          ? ' · ' + favourites.size : '')) +
+      profileMenuRow('register', t('tabList'), t('menuListSub')) +
+      profileMenuRow('panel', t('menuOwner'), t('menuOwnerSub')) +
+    '</nav>' +
+    '<div class="card profile-menu">' +
+      '<div class="profile-row static"><span class="profile-row-text">' +
+        '<strong>' + t('menuLang') + '</strong><span>' + t('menuLangSub') +
+        '</span></span>' +
+        '<span class="lang-toggle" role="group" aria-label="Language / भाषा">' +
+          '<button type="button" data-lang="en" class="lang-btn' +
+            (lang === 'en' ? ' active' : '') + '" aria-pressed="' +
+            (lang === 'en') + '" aria-label="English">EN</button>' +
+          '<button type="button" data-lang="hi" class="lang-btn' +
+            (lang === 'hi' ? ' active' : '') + '" aria-pressed="' +
+            (lang === 'hi') + '" aria-label="हिंदी">हिं</button>' +
+        '</span></div>' +
+      '<div class="profile-row static"><span class="profile-row-text">' +
+        '<strong>' + t('menuDark') + '</strong><span>' + t('menuDarkSub') +
+        '</span></span>' +
+        '<button id="theme-btn" class="theme-btn" type="button" aria-pressed="' +
+          (theme === 'dark') + '" aria-label="' +
+          t(theme === 'dark' ? 'themeLight' : 'themeDark') + '">' +
+          (theme === 'dark' ? '☀' : '☾') + '</button></div>' +
+      (deferredInstallPrompt
+        ? '<div class="profile-row static"><span class="profile-row-text">' +
+          '<strong>' + t('installApp') + '</strong><span>Haircutting</span>' +
+          '</span><button id="install-btn" class="ghost small" type="button">' +
+          t('installApp') + '</button></div>'
+        : '') +
+      profileMenuRow('help', t('menuHelp'), t('menuHelpSub')) +
+      (account
+        ? profileMenuRow('signout', t('signOut'), t('signOutSub')) : '') +
+    '</div>' +
+    (profileHelpOpen
+      ? '<section class="card profile-help"><h2>' + t('menuHelp') + '</h2>' +
+        '<p>' + t('helpStep1') + '</p><p>' + t('helpStep2') + '</p>' +
+        '<p>' + t('helpStep3') + '</p><p>' + t('helpOwner') + '</p></section>'
+      : '');
+  const profileSaveBtn = $('profile-save');
+  if (profileSaveBtn) profileSaveBtn.addEventListener('click', () => {
+    const name = $('profile-name').value.trim();
+    const phoneRaw = $('profile-phone').value.trim();
+    const phone = phoneRaw ? cleanPhone(phoneRaw) : '';
+    const msg = $('profile-msg');
+    if (phoneRaw && !validPhone(phone)) {
+      if (msg) msg.textContent = t('errProfilePhone');
+      return;
+    }
+    saveProfile(name, phone);
+    profileSignature = '';
+    renderProfile(true);
+    const savedMsg = $('profile-msg');
+    if (savedMsg) savedMsg.textContent = t('profileSaved');
+  });
+  el.querySelectorAll('[data-profile-go]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const go = btn.dataset.profileGo;
+      if (go === 'signout') { signOut(); return; }
+      if (go === 'help') {
+        profileHelpOpen = !profileHelpOpen;
+        profileSignature = '';
+        renderProfile(true);
+        return;
+      }
+      if (go === 'favourites') {
+        const fav = $('fav-only');
+        if (fav) fav.checked = true;
+        listSignature = '';
+        renderList();
+        showView('salons');
+        return;
+      }
+      showView(go);
+      if (go === 'panel' && owner) {
+        refreshPanelBookings().then(refreshReport).then(renderPanel);
+      }
+    });
+  });
+  el.querySelectorAll('.lang-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setLanguage(btn.dataset.lang));
+  });
+  const themeBtn = $('theme-btn');
+  if (themeBtn) {
+    themeBtn.addEventListener('click', () => {
+      applyTheme(document.documentElement.dataset.theme === 'dark'
+        ? 'light' : 'dark', true);
+      profileSignature = '';
+      renderProfile(true);
+    });
+  }
+  const installBtn = $('install-btn');
+  if (installBtn) installBtn.addEventListener('click', promptInstall);
+}
+
 function renderAll() {
   applyStaticStrings();
   updateBackendNote();
@@ -5832,22 +6811,38 @@ function renderAll() {
   renderBooking();
   renderPanel();
   renderRegister();
+  renderProfile();
   restoreStickyNotes();
 }
 
 document.querySelectorAll('.tab').forEach((tab) => {
   tab.addEventListener('click', () => {
-    showView(tab.dataset.view);
-    if (tab.dataset.view === 'panel' && owner) {
-      refreshPanelBookings().then(refreshReport).then(renderPanel);
+    const view = tab.dataset.view;
+    if (view === 'booking' && !account) {
+      requireAccount(() => { loadAccountBookings().then(renderAll); showView('booking'); },
+        'authReasonBookings');
+      return;
     }
+    if (view === 'booking') loadAccountBookings().then(() => renderBooking(true));
+    showView(view);
   });
 });
 $('search').addEventListener('input', renderList);
 $('open-only').addEventListener('change', renderList);
 $('rating-4').addEventListener('change', renderList);
 $('free-only').addEventListener('change', renderList);
-if ($('fav-only')) $('fav-only').addEventListener('change', renderList);
+if ($('fav-only')) $('fav-only').addEventListener('change', (event) => {
+  if (event.target.checked && !account) {
+    event.target.checked = false;
+    requireAccount(() => {
+      $('fav-only').checked = true;
+      listSignature = '';
+      renderList();
+    }, 'authReasonSave');
+    return;
+  }
+  renderList();
+});
 $('price-sort').addEventListener('change', renderList);
 $('place-search').addEventListener('input', onPlaceInput);
 $('place-search').addEventListener('keydown', (event) => {
@@ -5894,10 +6889,20 @@ function applyTheme(theme, remember) {
   }
 }
 applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', false);
-$('theme-btn').addEventListener('click', () => {
-  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
-});
 $('near-me-btn').addEventListener('click', nearMe);
+const backendRetryBtn = $('backend-retry');
+if (backendRetryBtn) {
+  backendRetryBtn.addEventListener('click', async () => {
+    if (backendRetryBtn.disabled) return; // double-tap guard
+    backendRetryBtn.disabled = true;
+    try {
+      await loadSalons();
+      listSignature = '';
+      renderAll();
+      if (account) syncAccountData().then(renderAll);
+    } finally { backendRetryBtn.disabled = false; }
+  });
+}
 $('back').addEventListener('click', () => showView('salons'));
 $('direction-back').addEventListener('click', () => {
   const target = dirState.returnView || 'salons';
@@ -5910,21 +6915,35 @@ document.addEventListener('keydown', (event) => {
     toggleMapExpand();
   }
 });
-$('add-salon-btn').addEventListener('click', () => showView('register'));
 $('add-salon-footer').addEventListener('click', () => showView('register'));
-document.querySelectorAll('.lang-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    lang = btn.dataset.lang;
-    try { localStorage.setItem('hc-lang', lang); } catch (err) { /* ignore */ }
-    applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', false);
-    renderAll();
-    if (currentView === 'direction') {
-      renderDirection();
-      if (dirState.map) setTimeout(() => dirState.map.invalidateSize(), 60);
-      if (userLocation) fetchRoute(); // steps in the new language
-    }
-  });
+$('profile-btn').addEventListener('click', () => {
+  if (!account) {
+    requireAccount(() => {
+      profileSignature = '';
+      renderProfile(true);
+      showView('profile');
+    }, 'authReasonProfile');
+    return;
+  }
+  profileSignature = '';
+  renderProfile(true);
+  showView('profile');
 });
+$('brand-home').addEventListener('click', () => showView('salons'));
+function setLanguage(next) {
+  lang = next;
+  try { localStorage.setItem('hc-lang', lang); } catch (err) { /* ignore */ }
+  profileSignature = '';
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', false);
+  renderAll();
+  moveNavPills(currentView === 'detail' || currentView === 'direction'
+    ? 'salons' : currentView);
+  if (currentView === 'direction') {
+    renderDirection();
+    if (dirState.map) setTimeout(() => dirState.map.invalidateSize(), 60);
+    if (userLocation) fetchRoute(); // steps in the new language
+  }
+}
 
 initTiltParallax();
 
@@ -5942,7 +6961,24 @@ window.addEventListener('popstate', (event) => {
     } else if (state.view === 'direction' && state.salonId &&
                salonById(state.salonId)) {
       openDirection(state.salonId, 'salons');
-    } else if (['salons', 'booking', 'panel', 'register'].includes(state.view)) {
+    } else if (state.view === 'profile' && !account) {
+      showView('salons');
+      requireAccount(() => {
+        profileSignature = ''; renderProfile(true); showView('profile');
+      }, 'authReasonProfile');
+    } else if (state.view === 'booking' && !account && !booking) {
+      showView('salons');
+      requireAccount(() => {
+        loadAccountBookings().then(renderAll); showView('booking');
+      }, 'authReasonBookings');
+    } else if (state.view === 'favourites') {
+      if (account) {
+        const fav = $('fav-only');
+        if (fav) fav.checked = true;
+        listSignature = ''; renderList();
+      }
+      showView('salons');
+    } else if (['salons', 'booking', 'panel', 'register', 'profile'].includes(state.view)) {
       showView(state.view);
     } else {
       showView('salons');
@@ -5955,7 +6991,10 @@ window.addEventListener('popstate', (event) => {
 // Skeleton first, then real (or sample) data.
 loadPersistedHistory();
 applyDemoOverrides();
+applyDemoAccountSalons();
 renderAll();
+if (account) syncAccountData().then(renderAll);
+requestAnimationFrame(() => moveNavPills('salons'));
 Promise.all([
   loadSalons(),
   new Promise((resolve) => setTimeout(resolve, 450)),
@@ -5970,33 +7009,31 @@ Promise.all([
 // The install button stays hidden until the browser says install is
 // possible; its label follows the Hindi/English toggle via data-i18n.
 // ---------------------------------------------------------------------------
-let deferredInstallPrompt = null;
+/* deferredInstallPrompt declared with profile screen above */
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();
   deferredInstallPrompt = event;
-  const btn = $('install-btn');
-  if (btn) btn.hidden = false;
+  profileSignature = '';
+  renderProfile();
 });
 window.addEventListener('appinstalled', () => {
   deferredInstallPrompt = null;
-  const btn = $('install-btn');
-  if (btn) btn.hidden = true;
+  profileSignature = '';
+  renderProfile();
 });
-const installBtn = $('install-btn');
-if (installBtn) {
-  installBtn.addEventListener('click', async () => {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    try { await deferredInstallPrompt.userChoice; } catch (err) { /* dismissed */ }
-    deferredInstallPrompt = null;
-    installBtn.hidden = true;
-  });
+async function promptInstall() {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  try { await deferredInstallPrompt.userChoice; } catch (err) { /* dismissed */ }
+  deferredInstallPrompt = null;
+  profileSignature = '';
+  renderProfile(true);
 }
 if ('serviceWorker' in navigator &&
     (location.protocol === 'https:' || location.hostname === 'localhost' ||
      location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
     // Relative path: scope follows the /Haircutting/ sub-path automatically.
-    navigator.serviceWorker.register('sw.js?v=10').catch(() => { /* offline is a bonus, never a blocker */ });
+    navigator.serviceWorker.register('sw.js?v=13').catch(() => { /* offline is a bonus, never a blocker */ });
   });
 }
