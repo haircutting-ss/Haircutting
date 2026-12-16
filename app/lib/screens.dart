@@ -110,7 +110,9 @@ Future<bool> ensureAccount(
 }) async {
   if (store.isLoggedIn) return true;
   final result = await Navigator.of(context).push<AccountGateResult>(
-    fadeSlideRoute(AccountLoginScreen(store: store, reason: reason)),
+    fadeSlideRoute<AccountGateResult>(
+      AccountLoginScreen(store: store, reason: reason),
+    ),
   );
   return result == AccountGateResult.loggedIn && store.isLoggedIn;
 }
@@ -124,7 +126,9 @@ Future<AccountGateResult> ensureAccountForBooking(
 ) async {
   if (store.isLoggedIn) return AccountGateResult.loggedIn;
   final result = await Navigator.of(context).push<AccountGateResult>(
-    fadeSlideRoute(AccountLoginScreen(store: store, allowGuest: true)),
+    fadeSlideRoute<AccountGateResult>(
+      AccountLoginScreen(store: store, allowGuest: true),
+    ),
   );
   return result ?? AccountGateResult.cancelled;
 }
@@ -1589,8 +1593,10 @@ String liveStripText(Salon salon, {bool hindi = false}) {
 }
 
 /// Fade + gentle slide page transition (detail / directions pushes).
-Route<void> fadeSlideRoute(Widget page) {
-  return PageRouteBuilder<void>(
+/// Generic so a pushed page can pop a typed result (the account gate
+/// pops [AccountGateResult]); plain pushes just use `void`/inferred.
+Route<T> fadeSlideRoute<T>(Widget page) {
+  return PageRouteBuilder<T>(
     transitionDuration: const Duration(milliseconds: 320),
     reverseTransitionDuration: const Duration(milliseconds: 240),
     pageBuilder: (context, animation, secondaryAnimation) => page,
@@ -1703,74 +1709,6 @@ class _PressScaleState extends State<PressScale> {
     );
   }
 }
-
-/// One gentle shine sweep across the hero card when home first opens.
-/// Runs once (not a loop) and not at all with reduced motion.
-class HeroShine extends StatefulWidget {
-  const HeroShine({super.key});
-
-  @override
-  State<HeroShine> createState() => _HeroShineState();
-}
-
-class _HeroShineState extends State<HeroShine>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1800),
-    );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!MediaQuery.disableAnimationsOf(context) &&
-        _controller.status == AnimationStatus.dismissed) {
-      _controller.forward();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Positioned.fill(
-      child: IgnorePointer(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, _) {
-            final t = _controller.value;
-            if (t == 0 || t == 1) return const SizedBox.shrink();
-            final x = -1.2 + 2.4 * t;
-            return DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment(x - 0.6, -1),
-                  end: Alignment(x + 0.6, 1),
-                  colors: [
-                    Colors.transparent,
-                    gold.withValues(alpha: 0.16),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
 
 /// Owner-only: capture this phone's current GPS once, after the owner
 /// taps the button. Returns (access, latitude, longitude); coordinates
@@ -2085,240 +2023,222 @@ class _SalonListScreenState extends State<SalonListScreen> {
     };
   }
 
-  /// Dark charcoal location panel: place name, live-location state,
-  /// refresh, and the white search box inside it.
+  /// Dark location panel, kept clean like a location header: round
+  /// location icon + big place name + one "Live location" line on the
+  /// left (tap it to turn GPS on), round refresh button on the right,
+  /// and the big white search box inside the panel. Nothing else —
+  /// the first screen is location, search, then salons.
   Widget _locationPanel(BuildContext context, String placeName) {
     final store = widget.store;
     final strings = store.strings;
     final hindi = store.hindi;
-    final liveText = _place != null
+    final liveText = _locating
+        ? (hindi ? 'Live location खोज रहे हैं...' : 'Finding live location...')
+        : _place != null
         ? (hindi
-              ? '${_place!.name} से दूरी दिख रही है'
-              : 'Distances are from ${_place!.name}')
+              ? 'Live location · ${_place!.name} से दूरी'
+              : 'Live location · from ${_place!.name}')
         : store.hasRealLocation
         ? (hindi
-              ? 'Live location चालू · GPS से असली दूरी'
-              : 'Live location on · real GPS distance')
+              ? 'Live location चालू · असली दूरी'
+              : 'Live location on · real distance')
         : (hindi
-              ? 'Live location बंद · नमूना दूरी दिख रही है'
-              : 'Live location off · sample distances shown');
+              ? 'Live location बंद · चालू करने के लिए दबाओ'
+              : 'Live location off · tap to turn on');
     return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       decoration: BoxDecoration(
         gradient: Hc.charcoalGradient,
         borderRadius: BorderRadius.circular(24),
         border: Hc.goldEdge(0.40),
         boxShadow: Hc.softShadow(context),
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          children: [
-            const HeroShine(),
-            Positioned(
-              right: -34,
-              top: -46,
-              child: Container(
-                width: 140,
-                height: 140,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: gold.withValues(alpha: 0.13),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: gold.withValues(alpha: 0.18),
-                          border: Border.all(
-                            color: gold.withValues(alpha: 0.55),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // Location side: tapping asks for GPS (the old wide
+              // "Live location" button's job, now on the label itself).
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  label: liveText,
+                  child: InkWell(
+                    onTap: _locating ? null : _useMyLocation,
+                    borderRadius: BorderRadius.circular(16),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: gold.withValues(alpha: 0.18),
+                            border: Border.all(
+                              color: gold.withValues(alpha: 0.55),
+                            ),
+                          ),
+                          child: Icon(
+                            store.hasRealLocation
+                                ? Icons.my_location
+                                : Icons.place_outlined,
+                            color: gold,
+                            size: 22,
                           ),
                         ),
-                        child: const Icon(
-                          Icons.place_outlined,
-                          color: gold,
-                          size: 22,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              placeName.isNotEmpty
-                                  ? placeName
-                                  : (hindi ? 'तुम्हारे आस-पास' : 'Around you'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 21,
-                                fontWeight: FontWeight.w900,
-                                height: 1.15,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Row(
-                              children: [
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: store.hasRealLocation
-                                        ? const Color(0xFF4CAF50)
-                                        : gold,
-                                  ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                placeName.isNotEmpty
+                                    ? placeName
+                                    : (hindi
+                                          ? 'तुम्हारे आस-पास'
+                                          : 'Around you'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1.15,
                                 ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    liveText,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 12.5,
+                              ),
+                              const SizedBox(height: 3),
+                              Row(
+                                children: [
+                                  if (_locating)
+                                    const SizedBox(
+                                      width: 10,
+                                      height: 10,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: gold,
+                                      ),
+                                    )
+                                  else
+                                    Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: store.hasRealLocation
+                                            ? const Color(0xFF4CAF50)
+                                            : gold,
+                                      ),
+                                    ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      liveText,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 12.5,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ],
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              // Round refresh on the right: fresh salon list (+ fresh
+              // GPS fix when location is already on, no dialog).
+              Semantics(
+                button: true,
+                label: hindi ? 'ताज़ा करो' : 'Refresh',
+                child: Tooltip(
+                  message: hindi ? 'ताज़ा करो' : 'Refresh',
+                  child: InkWell(
+                    onTap: _refreshHome,
+                    customBorder: const CircleBorder(),
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.10),
+                        border: Border.all(
+                          color: gold.withValues(alpha: 0.55),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Flexible(child: DemoChip(store: store)),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  // White search box inside the dark panel.
-                  TextField(
-                    controller: _searchController,
-                    onChanged: _onSearchChanged,
-                    textInputAction: TextInputAction.search,
-                    style: const TextStyle(color: ink, fontSize: 15),
-                    decoration: InputDecoration(
-                      hintText: strings.searchSalonHint,
-                      hintStyle: const TextStyle(color: Color(0xFF7A6F5F)),
-                      prefixIcon: const Icon(Icons.search, color: copper),
-                      suffixIcon: _placeSearching
-                          ? const Padding(
-                              padding: EdgeInsets.all(14),
-                              child: SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              ),
-                            )
-                          : _query.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: strings.clearSearch,
-                              onPressed: () {
-                                _searchController.clear();
-                                _onSearchChanged('');
-                              },
-                              icon: const Icon(Icons.close, color: copper),
-                            ),
-                      filled: true,
-                      fillColor: Colors.white,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 15,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(color: gold, width: 1.8),
+                      child: const Icon(
+                        Icons.refresh,
+                        color: Color(0xFFE8C877),
+                        size: 20,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFFE8C877),
-                            side: BorderSide(
-                              color: gold.withValues(alpha: 0.65),
-                            ),
-                            minimumSize: const Size(0, 46),
-                          ),
-                          onPressed: _locating ? null : _useMyLocation,
-                          icon: _locating
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Icon(
-                                  store.hasRealLocation
-                                      ? Icons.my_location
-                                      : Icons.location_searching,
-                                  size: 18,
-                                ),
-                          label: Text(
-                            strings.liveLocation,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          // Big white search box inside the dark panel.
+          TextField(
+            controller: _searchController,
+            onChanged: _onSearchChanged,
+            textInputAction: TextInputAction.search,
+            style: const TextStyle(color: ink, fontSize: 16),
+            decoration: InputDecoration(
+              hintText: strings.searchSalonHint,
+              hintStyle: const TextStyle(
+                color: Color(0xFF7A6F5F),
+                fontSize: 16,
+              ),
+              prefixIcon: const Icon(Icons.search, color: copper, size: 24),
+              suffixIcon: _placeSearching
+                  ? const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       ),
-                      const SizedBox(width: 10),
-                      Tooltip(
-                        message: hindi ? 'ताज़ा करो' : 'Refresh',
-                        child: InkWell(
-                          onTap: _refreshHome,
-                          customBorder: const CircleBorder(),
-                          child: Container(
-                            width: 46,
-                            height: 46,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white.withValues(alpha: 0.10),
-                              border: Border.all(
-                                color: gold.withValues(alpha: 0.55),
-                              ),
-                            ),
-                            child: const Icon(
-                              Icons.refresh,
-                              color: Color(0xFFE8C877),
-                              size: 20,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                    )
+                  : _query.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: strings.clearSearch,
+                      onPressed: () {
+                        _searchController.clear();
+                        _onSearchChanged('');
+                      },
+                      icon: const Icon(Icons.close, color: copper),
+                    ),
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 17,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide.none,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: const BorderSide(color: gold, width: 1.8),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -2828,9 +2748,16 @@ class _SalonListScreenState extends State<SalonListScreen> {
                 .firstWhere((city) => city.isNotEmpty, orElse: () => '');
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
             _locationPanel(context, placeName),
+            if (!store.api.isOnline || store.serverUnreachable) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: DemoChip(store: store),
+              ),
+            ],
             // City/place suggestions (OpenStreetMap). Local salon
             // matches filter the list below at the same time.
             if (_placeSuggestions.isNotEmpty) ...[
@@ -3016,7 +2943,7 @@ class _SalonListScreenState extends State<SalonListScreen> {
               ),
               label: Text(_showMap ? strings.listView : strings.viewMap),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
             Row(
               children: [
                 Expanded(
@@ -3043,9 +2970,12 @@ class _SalonListScreenState extends State<SalonListScreen> {
                   ),
                   child: Text(
                     '${salons.length}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w900,
-                      color: copper,
+                      // Copper is too dark on the dark-mode chip.
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFFE8C877)
+                          : copper,
                     ),
                   ),
                 ),

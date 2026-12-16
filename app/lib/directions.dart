@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'models.dart';
+import 'shell_ui.dart';
 import 'store.dart';
 
 // Same premium palette as screens.dart (kept local to avoid a circular
@@ -333,10 +334,20 @@ double _straightMetres(LatLng a, LatLng b) {
 /// "Get Directions" button that opens Google Maps. Permission problems
 /// show a clear message; Get Directions still works.
 class DirectionsCard extends StatefulWidget {
-  const DirectionsCard({super.key, required this.store, required this.salon});
+  const DirectionsCard({
+    super.key,
+    required this.store,
+    required this.salon,
+    this.onProfileTap,
+  });
 
   final HaircuttingStore store;
   final Salon salon;
+
+  /// Header profile button on the full-screen directions page. The
+  /// profile screen lives in screens.dart (which imports this file),
+  /// so the tap is handed in as a callback instead of imported.
+  final VoidCallback? onProfileTap;
 
   @override
   State<DirectionsCard> createState() => _DirectionsCardState();
@@ -394,7 +405,11 @@ class _DirectionsCardState extends State<DirectionsCard>
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) =>
-            DirectionScreen(store: widget.store, salon: widget.salon),
+            DirectionScreen(
+              store: widget.store,
+              salon: widget.salon,
+              onProfileTap: widget.onProfileTap,
+            ),
       ),
     );
   }
@@ -652,10 +667,16 @@ class _RouteStep {
 /// when the route cannot be fetched), distance + walking/bike ETA,
 /// step list when available, and the Google Maps button.
 class DirectionScreen extends StatefulWidget {
-  const DirectionScreen({super.key, required this.store, required this.salon});
+  const DirectionScreen({
+    super.key,
+    required this.store,
+    required this.salon,
+    this.onProfileTap,
+  });
 
   final HaircuttingStore store;
   final Salon salon;
+  final VoidCallback? onProfileTap;
 
   @override
   State<DirectionScreen> createState() => _DirectionScreenState();
@@ -892,6 +913,20 @@ class _DirectionScreenState extends State<DirectionScreen>
         title: Text(
           hindi ? '${salon.name} का रास्ता' : 'Directions to ${salon.name}',
         ),
+        actions: [
+          if (widget.onProfileTap != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Center(
+                child: ProfileAvatarButton(
+                  initials: initialsFor(widget.store.displayName),
+                  hindi: hindi,
+                  size: 38,
+                  onTap: widget.onProfileTap!,
+                ),
+              ),
+            ),
+        ],
       ),
       body: salonPoint == null
           ? Center(
