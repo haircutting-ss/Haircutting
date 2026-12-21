@@ -307,3 +307,12 @@ Honest list — what is real today and what is not:
 - `flutter analyze` + tests, then a v1.1 APK build via GitHub Actions
 - Automatic WhatsApp/push notifications (paid provider) and an online
   payment gateway — only if salons actually want them
+
+## Team
+
+Haircutting is built together by:
+
+- Satyam Patel ([@satyampatelz](https://github.com/satyampatelz))
+- Shivam Kumar ([@shivamkumarwoob7250-bit](https://github.com/shivamkumarwoob7250-bit))
+
+
